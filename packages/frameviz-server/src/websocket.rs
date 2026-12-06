@@ -245,6 +245,7 @@ struct ClientState {
     sender: ClientSender,
     pending_upload: Option<PendingUpload>,
     authenticated: bool,  // P0-2: Track authentication status
+    viewer_initialized: bool,
     read_only: bool,
 }
 
@@ -268,6 +269,7 @@ struct ServerState {
     client_left: Arc<Notify>,
     revision: u64,
     view_to_scene: HashMap<String, String>,
+    ready_views: HashSet<String>,
     view_camera_commands: HashMap<String, u64>,
     log_writer: Option<LogWriter>,
     log_path: Option<PathBuf>,
@@ -289,6 +291,7 @@ impl ServerState {
             client_left: Arc::new(Notify::new()),
             revision: 0,
             view_to_scene: HashMap::new(),
+            ready_views: HashSet::new(),
             view_camera_commands: HashMap::new(),
             log_writer: diagnostics.log_writer,
             log_path: diagnostics.log_path,
@@ -310,8 +313,51 @@ impl ServerState {
     }
 
     fn remove_client(&mut self, id: usize) {
-        if self.clients.remove(&id).is_some() {
+        if let Some(client) = self.clients.remove(&id) {
+            if let Some(view) = client.view_id.as_deref().filter(|_| client.viewer_initialized) {
+                self.publish_viewer_status(view, client.scene_id.as_deref());
+            }
             self.client_left.notify_one();
+        }
+    }
+
+    fn viewer_ready(&self, view: &str) -> bool {
+        let Some(scene) = self.view_to_scene.get(view) else { return false; };
+        self.clients.values().any(|client| {
+            client.client_type == ClientType::Viewer && client.authenticated
+                && client.viewer_initialized && !*client.sender.cancel.borrow()
+                && client.view_id.as_deref() == Some(view)
+                && client.scene_id.as_ref() == Some(scene)
+        })
+    }
+
+    fn publish_viewer_status(&mut self, view: &str, former_scene: Option<&str>) {
+        let ready = self.viewer_ready(view);
+        let changed = if ready {
+            self.ready_views.insert(view.to_owned())
+        } else {
+            self.ready_views.remove(view)
+        };
+        if changed {
+            let scene = self.view_to_scene.get(view).map(String::as_str).or(former_scene);
+            self.broadcast_protocol_event("viewer_status", json!({
+                "view_id": view, "scene_id": scene, "ready": ready
+            }));
+        }
+    }
+
+    fn broadcast_protocol_event(&self, name: &str, data: Value) {
+        let payload = json!({
+            "protocol_version": PROTOCOL_VERSION,
+            "type": "event",
+            "name": name,
+            "data": data
+        });
+        let packet = Outbound::new(vec![Message::Text(payload.to_string())], Vec::new(), None);
+        for client in self.clients.values().filter(|client|
+            client.client_type == ClientType::Protocol && client.authenticated)
+        {
+            let _ = client.sender.enqueue(packet.clone());
         }
     }
 
@@ -573,6 +619,7 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
                 sender: sender.clone(),
                 pending_upload: None,
                 authenticated: false,
+                viewer_initialized: false,
                 read_only,
             },
         );
@@ -967,17 +1014,9 @@ async fn handle_protocol_command(state: &SharedState, client_id: usize, mut comm
     if name == "get_viewer_status" {
         let ready = {
             let guard = state.lock().await;
-            command.args["view_id"].as_str().is_some_and(|view| {
-                let Some(scene) = guard.view_to_scene.get(view) else { return false; };
-                guard.clients.values().any(|client| {
-                    client.client_type == ClientType::Viewer && client.authenticated
-                        && !*client.sender.cancel.borrow()
-                        && client.view_id.as_deref() == Some(view)
-                        && client.scene_id.as_ref() == Some(scene)
-                })
-            })
+            command.args["view_id"].as_str().is_some_and(|view| guard.viewer_ready(view))
         };
-        send_ok_response(state, client_id, &command.id, json!({"ready": ready})).await;
+        send_ok_response(state, client_id, &command.id, json!({"ready": ready, "notifications": true})).await;
         return;
     }
 
@@ -1125,10 +1164,20 @@ async fn handle_present_view(state: &SharedState, client_id: usize, command: &Co
                 .filter(|(_, client)| client.authenticated && client.client_type == ClientType::Viewer
                     && client.browser_session.as_deref() == Some(label))
                 .map(|(id, _)| *id).collect();
+            let mut previous_views = HashSet::new();
             for id in &ids {
                 let client = guard.clients.get_mut(id).unwrap();
+                if client.view_id.as_deref() != Some(view) {
+                    if let Some(previous) = client.view_id.take().filter(|_| client.viewer_initialized) {
+                        previous_views.insert(previous);
+                    }
+                    client.viewer_initialized = false;
+                }
                 client.view_id = Some(view.to_string());
                 client.scene_id = Some(scene.clone());
+            }
+            for previous in previous_views {
+                guard.publish_viewer_status(&previous, None);
             }
             if !ids.is_empty() { guard.revision += 1; }
             (scene, ids)
@@ -1360,17 +1409,14 @@ async fn handle_mapping_updates(state: &SharedState, client_id: usize, command: 
         let view_id = result.get("view_id").and_then(|v| v.as_str());
         let scene_id = result.get("scene_id").and_then(|v| v.as_str());
         if let (Some(view_id), Some(scene_id)) = (view_id, scene_id) {
-            {
-                let mut state_guard = state.lock().await;
-                map_view_to_scene(&mut state_guard, view_id, scene_id);
-                if let Some(client) = state_guard.clients.get_mut(&client_id) {
+            let recipients = {
+                let mut guard = state.lock().await;
+                map_view_to_scene(&mut guard, view_id, scene_id);
+                if let Some(client) = guard.clients.get_mut(&client_id) {
                     if client.client_type == ClientType::Protocol {
                         client.scene_refs.insert(scene_id.to_string());
                     }
                 }
-            }
-            let recipients = {
-                let mut guard = state.lock().await;
                 let mut ids: Vec<usize> = guard.clients.iter()
                     .filter(|(_, c)| c.authenticated && !c.read_only && c.client_type == ClientType::Viewer && c.view_id.as_deref() == Some(view_id))
                     .map(|(id, _)| *id).collect();
@@ -1384,6 +1430,7 @@ async fn handle_mapping_updates(state: &SharedState, client_id: usize, command: 
                     client.view_id = Some(view_id.to_string());
                     client.scene_id = Some(scene_id.to_string());
                 }
+                guard.publish_viewer_status(view_id, None);
                 ids
             };
             for recipient in recipients {
@@ -1412,9 +1459,13 @@ async fn handle_mapping_updates(state: &SharedState, client_id: usize, command: 
                 if let Some(view_id) = &client.view_id {
                     if removed_views.contains(view_id) {
                         client.scene_id = None;
+                        client.viewer_initialized = false;
                     }
                 }
                 client.scene_refs.remove(scene_id);
+            }
+            for view in removed_views {
+                state_guard.publish_viewer_status(&view, Some(scene_id));
             }
         }
     }
@@ -1423,14 +1474,16 @@ async fn handle_mapping_updates(state: &SharedState, client_id: usize, command: 
         if let Some(view_id) = command.args.get("view_id").and_then(|v| v.as_str()) {
             let mut state_guard = state.lock().await;
             revoke_lan_view(&mut state_guard, view_id);
-            state_guard.view_to_scene.remove(view_id);
+            let scene = state_guard.view_to_scene.remove(view_id);
             state_guard.view_camera_commands.remove(view_id);
             state_guard.viewer_registry.retain(|_, registered| registered.view_id != view_id);
             for client in state_guard.clients.values_mut() {
                 if client.view_id.as_deref() == Some(view_id) {
                     client.scene_id = None;
+                    client.viewer_initialized = false;
                 }
             }
+            state_guard.publish_viewer_status(view_id, scene.as_deref());
         }
     }
 }
@@ -1606,25 +1659,7 @@ async fn broadcast_widget_change(state: &SharedState, mut data: Value) {
 }
 
 async fn broadcast_event_to_protocol(state: &SharedState, name: &str, data: Value) {
-    let payload = json!({
-        "protocol_version": PROTOCOL_VERSION,
-        "type": "event",
-        "name": name,
-        "data": data
-    });
-    let senders = {
-        let state_guard = state.lock().await;
-        state_guard
-            .clients
-            .values()
-            .filter(|client| client.client_type == ClientType::Protocol && client.authenticated)
-            .map(|client| client.sender.clone())
-            .collect::<Vec<_>>()
-    };
-    let packet = Outbound::new(vec![Message::Text(payload.to_string())], Vec::new(), None);
-    for sender in senders {
-        let _ = sender.enqueue(packet.clone());
-    }
+    state.lock().await.broadcast_protocol_event(name, data);
 }
 
 async fn send_init_and_snapshot(
@@ -1676,7 +1711,13 @@ async fn send_init_and_snapshot(
         vec![Message::Text(init_msg.to_string()), Message::Text(snapshot_msg.to_string())],
         binaries, None,
     );
-    sender.enqueue(packet).map_err(|_| HostError::new("ERR_VIEWER_DISCONNECTED", "Viewer cannot keep up with its scene"))
+    sender.enqueue(packet).map_err(|_| HostError::new("ERR_VIEWER_DISCONNECTED", "Viewer cannot keep up with its scene"))?;
+    let mut guard = state.lock().await;
+    if let Some(client) = guard.clients.get_mut(&client_id) {
+        client.viewer_initialized = true;
+        guard.publish_viewer_status(view_id, None);
+    }
+    Ok(())
 }
 
 fn collect_snapshot_binaries(state: &ServerState, snapshot: &SceneSnapshot) -> Vec<BufferTransfer> {
@@ -2222,7 +2263,7 @@ mod backpressure_tests {
                 scene_id: Some("scene".into()), scene_refs: HashSet::new(),
                 sender: ClientSender { queue, cancel, budget: Arc::new(Semaphore::new(CLIENT_QUEUE_BYTES)) },
                 pending_upload: None,
-                authenticated: true, read_only,
+                authenticated: true, viewer_initialized: true, read_only,
             });
             receivers.push((receiver, cancelled));
         }

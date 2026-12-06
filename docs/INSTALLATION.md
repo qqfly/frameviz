@@ -25,6 +25,14 @@ The installer reuses a compatible runtime or installs the matching signed Mac Ap
 
 For offline setup, obtain the official SDK wheel, its Python dependency wheels and the runtime archive for the target platform while online. Install the Python wheels from local files, then run `python -m frameviz install-host --path ./FrameViz-0.5.0-linux-x86_64-desktop.tar.xz` with the archive matching your system and display mode. The SDK verifies the archive against its embedded release manifest. The same manifest binds the version and files used for online installation.
 
+### Inspect runtime selection
+
+```sh
+python -m frameviz runtime-info
+```
+
+This command shows the local runtime that `install-host` would reuse, with its source, executable path, release and protocol version. If a release archive is needed, it shows the exact download URL. The command does not start a Host or download anything. When downloading, `install-host` reports progress on stderr and confirms the archive after size and SHA-256 verification. Download errors include the URL and error details.
+
 ## Source and standalone installations
 
 To use this checkout's built runtime while developing Python:

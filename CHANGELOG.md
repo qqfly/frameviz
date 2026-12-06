@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `install-host` shows download progress and the failing URL. `runtime-info` shows the selected local runtime and its version.
+- Runtime installation accepts cache directories reached through a symbolic link.
+- Get the current View’s local browser URL and subscribe to Viewer connection changes.
+
 ## 0.5.0
 
 ### New

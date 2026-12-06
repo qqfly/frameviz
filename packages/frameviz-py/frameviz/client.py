@@ -9,6 +9,7 @@ import time
 import traceback
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import SplitResult, urlsplit
 
 import websocket  # websocket-client library
 
@@ -232,7 +233,6 @@ class FrameVizClient:
         explicit = os.environ.get("FRAMEVIZ_AUTH_TOKEN")
         if explicit:
             return explicit
-        from urllib.parse import urlsplit
         record = read_discovery_file() or {}
         discovered = record.get("ws_url") or record.get("url")
 
@@ -246,6 +246,17 @@ class FrameVizClient:
                 and endpoint(discovered) == endpoint(self.url)):
             return record["token"]
         return get_registered_host_token(self.url)
+
+    def _local_viewer_endpoint(self) -> Tuple[SplitResult, int]:
+        loopback = ('localhost', '127.0.0.1', '::1')
+        ws = urlsplit(self.url)
+        if ws.scheme != 'ws' or ws.hostname not in loopback or not ws.port:
+            raise RuntimeError('A Viewer address requires a local FrameViz runtime.')
+        base = urlsplit(self.send_command('get_render_endpoint', {})['viewer_url'])
+        if (base.scheme != 'http' or base.hostname not in loopback
+                or base.username or base.password or base.fragment):
+            raise RuntimeError('The FrameViz runtime did not advertise a local Viewer URL.')
+        return base, ws.port
 
     def close(self) -> None:
         """Close the WebSocket connection."""

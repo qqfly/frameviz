@@ -2,8 +2,11 @@
 
 import io
 import json
+from random import Random
+import sys
 import tarfile
 from hashlib import sha256
+from urllib.error import URLError
 
 import pytest
 
@@ -50,10 +53,15 @@ def test_editable_sdk_reuses_its_checkout_and_does_not_fetch_same_version(tmp_pa
         fv.install_host()
 
 
-def test_published_host_install_is_explicit_and_reusable(tmp_path, monkeypatch):
+def test_published_host_install_is_explicit_and_reusable(tmp_path, monkeypatch, capsys):
     from frameviz import _host_install as installer
+    from frameviz.__main__ import main
 
-    monkeypatch.setenv('FRAMEVIZ_HOME', str(tmp_path / 'state'))
+    state = tmp_path / 'state'
+    state.mkdir()
+    alias = tmp_path / 'state-alias'
+    alias.symlink_to(state, target_is_directory=True)
+    monkeypatch.setenv('FRAMEVIZ_HOME', str(alias))
     monkeypatch.setattr(host, '_desktop_available', lambda: False)
     monkeypatch.setattr(host, '_get_repo_root', lambda: None)
     monkeypatch.setattr(host, '_standalone_candidates', lambda _: [])
@@ -69,6 +77,10 @@ def test_published_host_install_is_explicit_and_reusable(tmp_path, monkeypatch):
         entry = tarfile.TarInfo('frameviz-server')
         entry.mode, entry.size = 0o755, len(binary)
         archive.addfile(entry, io.BytesIO(binary))
+        payload = Random(0).randbytes(2 * 1024 * 1024)
+        content = tarfile.TarInfo('runtime-resource')
+        content.size = len(payload)
+        archive.addfile(content, io.BytesIO(payload))
     data = stream.getvalue()
     manifest = tmp_path / 'runtime-assets.json'
     monkeypatch.setattr(installer, '_ASSET_MANIFEST', manifest)
@@ -82,12 +94,34 @@ def test_published_host_install_is_explicit_and_reusable(tmp_path, monkeypatch):
     with pytest.raises(RuntimeError, match='SHA-256'):
         fv.install_host(path=bad_archive)
     assert host.find_host_executable(prefer_browser=True) is None
+    monkeypatch.setattr(sys, 'argv', ['frameviz', 'runtime-info'])
+    main()
+    report = capsys.readouterr().out
+    assert 'Runtime: not installed' in report and 'linux-x86_64-standalone.tar.xz' in report
+
+    def failed_download(url, **kwargs):
+        raise URLError('test connection timed out')
+
+    monkeypatch.setattr(installer, 'urlopen', failed_download)
+    with pytest.raises(RuntimeError, match=r'https://github.com/.+linux-x86_64-standalone\.tar\.xz'):
+        fv.install_host()
+    assert host.find_host_executable(prefer_browser=True) is None
+    assert '100%' not in capsys.readouterr().err
+
     calls = []
     monkeypatch.setattr(installer, 'urlopen', lambda url, **kwargs: calls.append(url) or io.BytesIO(data))
     path = fv.install_host()
+    progress = capsys.readouterr().err.splitlines()
+    assert any('% (' in line and '100%' not in line for line in progress)
+    assert progress[-1].strip() == '100% (archive verified)'
     assert path.read_bytes() == binary
     assert host.find_host_executable(prefer_browser=True) == path
     assert fv.install_host() == path
+    assert capsys.readouterr().err == ''
+    main()
+    report = capsys.readouterr().out
+    assert str(path) in report and 'Source: cached release archive' in report
+    assert 'Release: 0.5.0' in report and 'Protocol: 0.5.0' in report
     with pytest.raises(RuntimeError, match='SHA-256'):
         fv.install_host(path=bad_archive)
     assert calls == ['https://github.com/qqfly/frameviz/releases/download/v0.5.0/FrameViz-0.5.0-linux-x86_64-standalone.tar.xz']

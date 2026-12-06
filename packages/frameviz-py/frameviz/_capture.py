@@ -15,7 +15,6 @@ _CHROMIUM_HELP = (
     "Install the matching FrameViz wheel with the [capture] extra, "
     "then run python -m playwright install chromium."
 )
-_LOOPBACK = ("localhost", "127.0.0.1", "::1")
 
 
 class _Renderer:
@@ -94,18 +93,6 @@ def _close_renderer():
         _renderer.thread.join(timeout=4)
 
 
-def _capture_endpoint(client):
-    ws = urlsplit(client.url)
-    if ws.scheme != "ws" or ws.hostname not in _LOOPBACK or not ws.port:
-        raise RuntimeError("Automatic capture requires a local FrameViz runtime.")
-    endpoint = client.send_command("get_render_endpoint", {})["viewer_url"]
-    base = urlsplit(endpoint)
-    if (base.scheme != "http" or base.hostname not in _LOOPBACK
-            or base.username or base.password or base.fragment):
-        raise RuntimeError("The FrameViz runtime did not advertise a local rendering URL.")
-    return base, ws.port
-
-
 def _dimension(value, name):
     if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 8192:
         raise ValueError(f"{name} must be an integer between 1 and 8192")
@@ -115,7 +102,7 @@ def _dimension(value, name):
 @contextmanager
 def _capture_view(viz, camera_view=None, width=None, height=None):
     client = viz._client
-    base, port = _capture_endpoint(client)
+    base, port = client._local_viewer_endpoint()
     state = viz.get_display_state()
     width = _dimension(state["width"] if width is None else width, "width")
     height = _dimension(state["height"] if height is None else height, "height")

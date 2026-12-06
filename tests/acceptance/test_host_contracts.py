@@ -1,9 +1,11 @@
 """Real Host boundary contracts and synthetic security regression scenarios."""
 import base64,json,os,pathlib,time
+from queue import Queue
 import pytest
 from websockets.sync.client import connect
 from websockets.exceptions import ConnectionClosed
 from frameviz.client import FrameVizClient, PROTOCOL_VERSION
+from frameviz.viz import Viz
 from test_standalone_viewer import standalone_runtime
 ROOT=pathlib.Path(__file__).resolve().parents[2]
 OUT=pathlib.Path(os.environ.get('FRAMEVIZ_EVIDENCE',ROOT/'.validation/evidence'))
@@ -38,6 +40,33 @@ def h(tmp_path, request):
    for ws in session.sockets:ws.close()
    session.c.close()
    (OUT/'logs'/('host-'+request.node.name.replace('/','_')+'.log')).write_bytes(log.read_bytes())
+def test_viewer_status_reports_only_changes_for_its_view(h):
+    view = h.view('observed')
+    other = h.view('other')
+    viz = Viz(h.c, 'observed', view, owns_view=False)
+    events = Queue()
+    viz.on_viewer_status(events.put)
+    assert not viz.is_viewer_ready()
+
+    h.viewer(view, auth=False)
+    h.viewer(other)
+    first = h.viewer(view)
+    assert events.get(timeout=3) == {'view_id': view, 'scene_id': 'observed', 'ready': True}
+    mirror = h.viewer(view)
+    first.close()
+    assert viz.is_viewer_ready()
+    mirror.close()
+    assert events.get(timeout=3) == {'view_id': view, 'scene_id': 'observed', 'ready': False}
+    assert not viz.is_viewer_ready()
+
+    h.viewer(view)
+    assert events.get(timeout=3)['ready'] is True
+    h.cmd('destroy_view', view_id=view)
+    assert events.get(timeout=3)['ready'] is False
+    assert not viz.is_viewer_ready()
+    assert events.empty()
+
+
 def test_pre_auth_existing_view_attach_has_no_snapshot(h):
  v=h.view('private');obj=h.box('private');ws=h.viewer(v,auth=False)
  h.cmd('attach_scene',view_id=v,scene_id='private')

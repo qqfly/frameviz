@@ -9,7 +9,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import NamedTuple, Optional, Tuple
 from urllib.parse import urlparse
 
 from . import _host_install
@@ -143,6 +143,17 @@ def _bundled_protocol(path: Path, binary: Path, *, native: bool) -> Optional[str
 
 
 def find_host_executable(prefer_browser: bool = False, *, native_only: bool = False) -> Optional[Path]:
+    runtime = _find_host_runtime(prefer_browser, native_only=native_only)
+    return runtime.path if runtime else None
+
+
+class _HostRuntime(NamedTuple):
+    path: Path
+    source: str
+    protocol: Optional[str] = None
+
+
+def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = False) -> Optional[_HostRuntime]:
     for key in ("FRAMEVIZ_HOST_PATH", "FRAMEVIZ_TAURI_APP"):
         if not (configured := os.environ.get(key)):
             continue
@@ -153,7 +164,7 @@ def find_host_executable(prefer_browser: bool = False, *, native_only: bool = Fa
         version = _runtime_version(path, binary)
         if version and (error := host_version_error(version, PROTOCOL_VERSION)):
             raise ProtocolError(f"{key} ({path}): {error}", code="ERR_PROTOCOL_VERSION")
-        return None if native_only and binary.name == "frameviz-server" else binary
+        return None if native_only and binary.name == "frameviz-server" else _HostRuntime(binary, key, version)
 
     desktop = _desktop_available()
     # Prefer this environment's binaries for cold starts. Compatibility with
@@ -162,7 +173,7 @@ def find_host_executable(prefer_browser: bool = False, *, native_only: bool = Fa
         if (native and not desktop) or (not native and (native_only or (desktop and not prefer_browser))):
             continue
         if installed := _host_install.installed_runtime('desktop' if native else 'standalone'):
-            return installed
+            return _HostRuntime(*installed)
         if (bundled := _bundled_runtime(native=native)) is None or not bundled.exists():
             continue
         if (binary := _executable(bundled)) is None:
@@ -172,7 +183,7 @@ def find_host_executable(prefer_browser: bool = False, *, native_only: bool = Fa
             raise RuntimeError(f"Cannot determine the bundled FrameViz runtime version: {bundled}. Reinstall the matching wheel.")
         if error := host_version_error(version, PROTOCOL_VERSION):
             raise ProtocolError(f"{bundled}: {error}", code="ERR_PROTOCOL_VERSION")
-        return binary
+        return _HostRuntime(binary, 'bundled with SDK', version)
     repo_root = None if _host_install.has_release_manifest() else _get_repo_root()
     gui = _get_tauri_app_candidates(repo_root) + _get_tauri_exec_candidates(repo_root) + _get_appimage_candidates(repo_root)
     server = [] if native_only else _standalone_candidates(repo_root)
@@ -189,12 +200,13 @@ def find_host_executable(prefer_browser: bool = False, *, native_only: bool = Fa
             if is_source != source or (binary := _executable(path)) is None:
                 continue
             version = _runtime_version(path, binary)
+            runtime = _HostRuntime(binary, 'source build' if is_source else 'system installation', version)
             if version is None:
-                unknown = unknown or binary
+                unknown = unknown or runtime
             elif error := host_version_error(version, PROTOCOL_VERSION):
                 first_error = first_error or f"{path}: {error}"
             else:
-                return binary
+                return runtime
     if unknown is None and first_error and not native_only:
         raise ProtocolError(first_error, code="ERR_PROTOCOL_VERSION")
     return unknown

@@ -95,6 +95,22 @@ def test_http_cannot_serve_discovery_or_local_paths(standalone):
         assert error.value.code == 404
 
 
+def test_viewer_url_uses_the_authenticated_host(standalone, monkeypatch):
+    info, *_ = standalone
+    client = FrameVizClient(info['ws_url'], token=info['token'])
+    client.connect()
+    try:
+        view = client.send_command('create_view', {})
+        viz = Viz(client, view['scene_id'], view['view_id'], owns_view=False)
+        monkeypatch.setenv('FRAMEVIZ_AUTH_TOKEN', 'token-for-a-different-host')
+        url = urlsplit(viz.get_viewer_url())
+        assert url.netloc == urlsplit(info['viewer_url']).netloc
+        assert parse_qs(url.query) == {'view_id': [viz.view_id], 'ws_port': [str(info['port'])]}
+        assert parse_qs(url.fragment) == {'token': [info['token']]}
+    finally:
+        client.close()
+
+
 def test_real_browser_mouse_picking_dragging_and_authentication(standalone):
     from playwright.sync_api import sync_playwright
     info, *_ = standalone

@@ -2,6 +2,7 @@
 
 from importlib.metadata import PackageNotFoundError, version
 import hashlib
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -151,26 +152,40 @@ def _archive_app(directory, key):
 
 
 def installed_runtime(role):
-    """Find a registered or previously installed runtime on disk."""
+    """Find a registered or cached release runtime and its source."""
     if binary := _registered(role):
-        return binary
-    if asset := _asset(role):
-        return _binary(_archive_app(_destination(asset), asset[1]))
+        return binary, 'registered local runtime'
+    if (asset := _asset(role)) and (binary := _binary(_archive_app(_destination(asset), asset[1]))):
+        return binary, 'cached release archive'
     return None
 
 
-def _copy_verified(source, target, entry):
+def _download_url(asset):
+    release, key, _ = asset
+    name = f'FrameViz-{release}-{key}.tar.xz'
+    return f'{_RELEASES}/v{quote(release, safe="")}/{quote(name, safe="")}'
+
+
+def _copy_verified(source, target, entry, *, progress=False):
     size = 0
+    total = entry['size']
+    next_percent = 10
     digest = hashlib.sha256()
     with target.open('xb') as stream:
         for block in iter(lambda: source.read(1024 * 1024), b''):
             size += len(block)
-            if size > entry['size']:
+            if size > total:
                 raise ValueError('FrameViz runtime archive exceeds its expected size')
             stream.write(block)
             digest.update(block)
-    if size != entry['size'] or digest.hexdigest() != entry['sha256']:
+            percent = 100 * size // total
+            if progress and next_percent <= percent < 100:
+                print(f'  {percent}% ({size / 2**20:.1f}/{total / 2**20:.1f} MiB)', file=sys.stderr, flush=True)
+                next_percent = (percent // 10 + 1) * 10
+    if size != total or digest.hexdigest() != entry['sha256']:
         raise ValueError('FrameViz runtime archive size or SHA-256 does not match the SDK manifest')
+    if progress:
+        print('  100% (archive verified)', file=sys.stderr, flush=True)
 
 
 def _verify_mac_app(app, source):
@@ -194,11 +209,13 @@ def _install_asset(asset, path):
             with path.open('rb') as source:
                 _copy_verified(source, archive, entry)
         else:
-            name = f'FrameViz-{release}-{key}.tar.xz'
-            url = f'{_RELEASES}/v{quote(release, safe="")}/{quote(name, safe="")}'
-            print(f"Downloading FrameViz {release} runtime ({entry['size'] / 2**20:.1f} MiB)", file=sys.stderr)
-            with urlopen(url, timeout=30) as source:
-                _copy_verified(source, archive, entry)
+            url = _download_url(asset)
+            print(f"Downloading FrameViz {release} runtime ({entry['size'] / 2**20:.1f} MiB)", file=sys.stderr, flush=True)
+            try:
+                with urlopen(url, timeout=30) as source:
+                    _copy_verified(source, archive, entry, progress=True)
+            except (OSError, HTTPException) as error:
+                raise RuntimeError(f'Could not download FrameViz runtime from {url}: {error}') from error
         if binary := _binary(_archive_app(destination, key)):
             return binary
         stage = directory / 'contents'
@@ -246,3 +263,29 @@ def install_host(path=None):
         return _install_asset(asset, path)
     except (OSError, ValueError, tarfile.TarError, subprocess.SubprocessError) as error:
         raise RuntimeError(f'FrameViz runtime installation failed. {error}') from error
+
+
+def runtime_info():
+    """Describe the local selection used by install-host without starting a service."""
+    from . import host
+
+    desktop = host._desktop_available()
+    role = 'desktop' if desktop else 'standalone'
+    lines = [f'SDK: {_sdk_release() or "source checkout"}', f'Target: {role}']
+    runtime = host._find_host_runtime(prefer_browser=not desktop, native_only=desktop)
+    if not runtime:
+        lines.append('Runtime: not installed')
+        if asset := _asset(role):
+            lines.extend(['Source: GitHub Release', f'Download: {_download_url(asset)}'])
+        else:
+            lines.append(host._installation_hint())
+        return '\n'.join(lines)
+
+    lines.extend([f'Runtime: {runtime.path}', f'Source: {runtime.source}'])
+    try:
+        build = _probe(runtime.path)
+    except ValueError:
+        lines.extend(['Release: unknown', f'Protocol: {runtime.protocol or "unknown"}'])
+    else:
+        lines.extend([f'Release: {build["release"]}', f'Protocol: {build["protocol"]}'])
+    return '\n'.join(lines)

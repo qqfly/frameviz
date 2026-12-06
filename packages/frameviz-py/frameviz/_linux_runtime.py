@@ -21,6 +21,7 @@ def _digest(path):
 def _unpack(archive, root):
     # The AppDir needs relative symlinks for the dynamic loader and GTK data.
     # Extract only those, directories and regular files under the fresh root.
+    root = root.resolve()
     with tarfile.open(archive, mode="r|xz") as entries:
         for member in entries:
             relative = PurePosixPath(member.name)

@@ -241,6 +241,23 @@ class Viz:
         """Wait until this view has a connected Viewer."""
         return _wait_for_viewer(self._client, self._view_id, timeout=timeout)
 
+    def is_viewer_ready(self) -> bool:
+        """Return whether this View has an available Viewer right now."""
+        return self._client.send_command("get_viewer_status", {"view_id": self._view_id})["ready"]
+
+    def get_viewer_url(self) -> str:
+        """Return the authenticated loopback browser URL for embedding this View.
+
+        The URL contains a Host credential in its fragment. Only hand it to a
+        trusted local UI. For read-only LAN sharing use get_lan_view_link().
+        """
+        base, port = self._client._local_viewer_endpoint()
+        token = self._client._auth_token
+        if not token:
+            raise RuntimeError("The FrameViz client has no authenticated session.")
+        query = urlencode({"view_id": self._view_id, "ws_port": port})
+        return base._replace(query=query, fragment=urlencode({"token": token})).geturl()
+
     @classmethod
     def _from_viewer(cls, client: FrameVizClient, view_id: str, scene_id: str) -> "Viz":
         """
@@ -2291,6 +2308,28 @@ class Viz:
     def on_pick(self, handler: EventHandler) -> None:
         """Register a handler for pick events."""
         self.on("picked", handler)
+
+    def on_viewer_status(self, handler: EventHandler) -> Callable[[], None]:
+        """Subscribe to availability changes for this View. Return an unsubscribe function.
+
+        The event contains view_id, scene_id and ready. Query is_viewer_ready()
+        for the initial state. Older runtimes can be polled with that method.
+        """
+        if not callable(handler):
+            raise TypeError("Viewer status handler must be callable")
+        status = self._client.send_command("get_viewer_status", {"view_id": self._view_id})
+        if status.get("notifications") is not True:
+            raise RuntimeError(
+                "This FrameViz runtime does not support Viewer status notifications. "
+                "Upgrade the runtime or poll is_viewer_ready()."
+            )
+
+        def scoped(data):
+            if data.get("view_id") == self._view_id:
+                handler(data)
+
+        self._client.on_event("viewer_status", scoped)
+        return lambda: self._client.off_event("viewer_status", scoped)
 
     def on_transform(self, handler: EventHandler) -> None:
         """Register a handler for gizmo transform events."""
