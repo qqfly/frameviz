@@ -79,11 +79,12 @@ class FrameVizClient:
 
     _send_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
-    _event_queue: "queue.Queue[Tuple[str, Dict[str, Any]]]" = field(
+    _event_queue: "queue.Queue[Tuple[str, Dict[str, Any], int]]" = field(
         default_factory=lambda: queue.Queue(maxsize=4096), init=False, repr=False)
     _query_events: Dict[str, Tuple[str, Dict[str, Any]]] = field(default_factory=dict, init=False, repr=False)
     _event_handlers: Dict[str, List[EventHandler]] = field(default_factory=dict,
                                                            init=False)
+    _live_event_handlers: Dict[str, Dict[EventHandler, int]] = field(default_factory=dict, init=False, repr=False)
 
     _widget_handlers: Dict[Tuple[str, str], List[EventHandler]] = field(
         default_factory=dict, init=False, repr=False)
@@ -440,6 +441,20 @@ class FrameVizClient:
         with self._lock:
             self._event_handlers.setdefault(name, []).append(handler)
 
+    def _on_live_event(self, name: str, handler: EventHandler) -> Callable[[], None]:
+        with self._lock:
+            self._live_event_handlers.setdefault(name, {})[handler] = self._event_sequence
+
+        def unsubscribe():
+            with self._lock:
+                handlers = self._live_event_handlers.get(name)
+                if handlers is not None:
+                    handlers.pop(handler, None)
+                    if not handlers:
+                        del self._live_event_handlers[name]
+
+        return unsubscribe
+
     def _on_widget_change(self, scene_id: str, widget_id: str,
                           handler: EventHandler, *, append: bool) -> None:
         if not callable(handler):
@@ -552,10 +567,12 @@ class FrameVizClient:
             except queue.Empty:
                 pass
 
-    def _dispatch_event(self, event_name: str, data: Dict[str, Any]) -> None:
+    def _dispatch_event(self, event_name: str, data: Dict[str, Any], sequence: int = 0) -> None:
         """Internal helper to call handlers for a single event."""
         with self._lock:
             handlers = tuple(self._event_handlers.get(event_name, []))
+            handlers += tuple(handler for handler, after in self._live_event_handlers.get(event_name, {}).items()
+                              if sequence > after)
             if event_name == "widget_changed":
                 scene, widget = data.get("scene_id"), data.get("widget_id")
                 if isinstance(scene, str) and isinstance(widget, str):
@@ -631,15 +648,16 @@ class FrameVizClient:
                     self._query_events[data["request_id"]] = (event_name, data)
                     self._event_condition.notify_all()
                 return
-            if self.auto_events:
-                with self._lock:
-                    self._event_sequence += 1
+            with self._lock:
+                self._event_sequence += 1
+                sequence = self._event_sequence
+                if self.auto_events:
                     if len(self._event_history) >= 4096:
                         self._event_history.pop(next(iter(self._event_history)))
-                    self._event_history[self._event_sequence] = (event_name, data)
+                    self._event_history[sequence] = (event_name, data)
                     self._event_condition.notify_all()
             try:
-                self._event_queue.put_nowait((event_name, data))
+                self._event_queue.put_nowait((event_name, data, sequence))
             except queue.Full:
                 self._connect_error = ProtocolError("Event queue overflow; reconnect required", code="ERR_EVENT_OVERFLOW")
                 if self._ws is not None:

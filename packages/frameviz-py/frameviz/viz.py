@@ -2312,7 +2312,8 @@ class Viz:
     def on_viewer_status(self, handler: EventHandler) -> Callable[[], None]:
         """Subscribe to availability changes for this View. Return an unsubscribe function.
 
-        The event contains view_id, scene_id and ready. Query is_viewer_ready()
+        The event contains view_id, scene_id and ready. Previously received events
+        are excluded. Query is_viewer_ready()
         for the initial state. Older runtimes can be polled with that method.
         """
         if not callable(handler):
@@ -2328,8 +2329,7 @@ class Viz:
             if data.get("view_id") == self._view_id:
                 handler(data)
 
-        self._client.on_event("viewer_status", scoped)
-        return lambda: self._client.off_event("viewer_status", scoped)
+        return self._client._on_live_event("viewer_status", scoped)
 
     def on_transform(self, handler: EventHandler) -> None:
         """Register a handler for gizmo transform events."""

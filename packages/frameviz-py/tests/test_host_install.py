@@ -6,12 +6,49 @@ from random import Random
 import sys
 import tarfile
 from hashlib import sha256
+from http.client import HTTPResponse
 from urllib.error import URLError
 
 import pytest
 
 import frameviz as fv
 from frameviz import host
+
+
+@pytest.mark.parametrize('command', ['runtime-info', 'install-host'])
+def test_explicit_host_rejects_incompatible_build_info(command, tmp_path, monkeypatch, capsys):
+    from frameviz.__main__ import main
+
+    binary = tmp_path / 'frameviz'
+    binary.write_text("""#!/bin/sh
+if [ "$1" = "--build-info" ]; then
+    echo '{"role":"desktop","release":"0.5.0","protocol":"0.4.0"}'
+else
+    echo 'FrameViz Host v0.5.0'
+fi
+""")
+    binary.chmod(0o755)
+    monkeypatch.setenv('FRAMEVIZ_HOST_PATH', str(binary))
+    monkeypatch.setattr(sys, 'argv', ['frameviz', command])
+    with pytest.raises(SystemExit) as failed:
+        main()
+    assert failed.value.code == 1
+    output = capsys.readouterr()
+    assert not output.out
+    assert str(binary) in output.err and 'Host protocol 0.4.0' in output.err
+
+
+def test_runtime_info_reports_legacy_release_and_unknown_protocol(tmp_path, monkeypatch):
+    from frameviz._host_install import runtime_info
+
+    binary = tmp_path / 'frameviz'
+    binary.write_text("#!/bin/sh\necho 'FrameViz Host v0.5.0'\n")
+    binary.chmod(0o755)
+    monkeypatch.setenv('FRAMEVIZ_HOST_PATH', str(binary))
+    report = runtime_info()
+    assert 'Release: 0.5.0' in report
+    assert 'Protocol: unknown' in report
+    assert fv.install_host() == binary
 
 
 def test_local_host_can_be_registered_for_later_discovery(tmp_path, monkeypatch):
@@ -105,6 +142,32 @@ def test_published_host_install_is_explicit_and_reusable(tmp_path, monkeypatch, 
     monkeypatch.setattr(installer, 'urlopen', failed_download)
     with pytest.raises(RuntimeError, match=r'https://github.com/.+linux-x86_64-standalone\.tar\.xz'):
         fv.install_host()
+    assert host.find_host_executable(prefer_browser=True) is None
+    assert '100%' not in capsys.readouterr().err
+
+    class TruncatedResponse:
+        def makefile(self, *args, **kwargs):
+            return io.BytesIO(f'HTTP/1.1 200 OK\r\nContent-Length: {len(data)}\r\n\r\n'.encode()
+                              + data[:1024 * 1024])
+
+    def interrupted_download(url, **kwargs):
+        response = HTTPResponse(TruncatedResponse())
+        response.begin()
+        return response
+
+    monkeypatch.setattr(installer, 'urlopen', interrupted_download)
+    with pytest.raises(RuntimeError, match='download ended early') as failed:
+        fv.install_host()
+    assert 'linux-x86_64-standalone.tar.xz' in str(failed.value)
+    assert f'got 1048576 of {len(data)} bytes' in str(failed.value)
+    assert host.find_host_executable(prefer_browser=True) is None
+    assert '100%' not in capsys.readouterr().err
+
+    monkeypatch.setattr(installer, 'urlopen', lambda *a, **k: io.BytesIO(bytes(len(data))))
+    with pytest.raises(RuntimeError, match='SHA-256') as failed:
+        fv.install_host()
+    assert 'linux-x86_64-standalone.tar.xz' in str(failed.value)
+    assert 'download ended early' not in str(failed.value)
     assert host.find_host_executable(prefer_browser=True) is None
     assert '100%' not in capsys.readouterr().err
 

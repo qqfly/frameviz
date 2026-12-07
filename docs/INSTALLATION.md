@@ -31,7 +31,9 @@ For offline setup, obtain the official SDK wheel, its Python dependency wheels a
 python -m frameviz runtime-info
 ```
 
-This command shows the local runtime that `install-host` would reuse, with its source, executable path, release and protocol version. If a release archive is needed, it shows the exact download URL. The command does not start a Host or download anything. When downloading, `install-host` reports progress on stderr and confirms the archive after size and SHA-256 verification. Download errors include the URL and error details.
+This command shows the local runtime that `install-host` would reuse, with its source, executable path, release and protocol version. Legacy runtimes may report a release only. An incompatible protocol reported by an explicitly selected runtime causes both commands to fail with the path and actual protocol. If a release archive is needed, `runtime-info` shows the exact download URL without starting a Host or downloading anything.
+
+When downloading, `install-host` reports progress on stderr and confirms the archive after size and SHA-256 verification. Download errors include the URL. If the response ends early, the error shows how many bytes arrived and how many were expected.
 
 ## Source and standalone installations
 

@@ -220,18 +220,12 @@ struct ClientSender {
 }
 
 impl ClientSender {
-    fn send(&self, message: Message) -> Result<(), ()> {
-        self.enqueue(Outbound::new(vec![message], Vec::new(), None))
-    }
-
     fn enqueue(&self, packet: Arc<Outbound>) -> Result<(), ()> {
         if *self.cancel.borrow() { return Err(()); }
         let queued = u32::try_from(packet.bytes).ok()
             .and_then(|bytes| self.budget.clone().try_acquire_many_owned(bytes).ok())
             .is_some_and(|permit| self.queue.try_send((packet, permit)).is_ok());
-        if queued { return Ok(()); }
-        let _ = self.cancel.send(true);
-        Err(())
+        queued.then_some(()).ok_or(())
     }
 }
 
@@ -321,6 +315,25 @@ impl ServerState {
         }
     }
 
+    fn cancel_client(&mut self, id: usize) {
+        let Some(client) = self.clients.get(&id) else { return; };
+        client.sender.cancel.send_replace(true);
+        // Publish while holding the state lock. A replacement can authenticate
+        // before the cancelled connection's reader task finishes.
+        if let Some(view) = client.view_id.clone().filter(|_| client.viewer_initialized) {
+            let scene = client.scene_id.clone();
+            self.publish_viewer_status(&view, scene.as_deref());
+        }
+    }
+
+    fn enqueue_to_client(&mut self, id: usize, packet: Arc<Outbound>) -> Result<(), ()> {
+        let result = self.clients.get(&id).ok_or(())?.sender.enqueue(packet);
+        if result.is_err() {
+            self.cancel_client(id);
+        }
+        result
+    }
+
     fn viewer_ready(&self, view: &str) -> bool {
         let Some(scene) = self.view_to_scene.get(view) else { return false; };
         self.clients.values().any(|client| {
@@ -357,7 +370,10 @@ impl ServerState {
         for client in self.clients.values().filter(|client|
             client.client_type == ClientType::Protocol && client.authenticated)
         {
-            let _ = client.sender.enqueue(packet.clone());
+            if client.sender.enqueue(packet.clone()).is_err() {
+                // Protocol peers do not contribute to View readiness.
+                client.sender.cancel.send_replace(true);
+            }
         }
     }
 
@@ -646,7 +662,7 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
     let mut outgoing = receiver;
 
     let mut reader_cancelled = sender.cancel.subscribe();
-    let writer_cancel = sender.cancel.clone();
+    let writer_state = state.clone();
     let auth_deadline = time::Instant::now() + Duration::from_secs(5);
     let write_task = tokio::spawn(async move {
         loop {
@@ -664,7 +680,7 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
                 result = packet.write(&mut ws_sender) => result,
             };
             if result.is_err() {
-                let _ = writer_cancel.send(true);
+                writer_state.lock().await.cancel_client(client_id);
                 break;
             }
         }
@@ -805,8 +821,8 @@ async fn handle_text_message(state: &SharedState, client_id: usize, text: String
             if let Some(error) = client_version_error(parsed.get("protocol_version").and_then(Value::as_str), PROTOCOL_VERSION) {
                 if let Some(id) = parsed.get("id").and_then(Value::as_str) {
                     send_error_response(state, client_id, id, "ERR_PROTOCOL_VERSION", &error).await;
-                } else if let Some(client) = state.lock().await.clients.get(&client_id) {
-                    let _ = client.sender.cancel.send(true);
+                } else {
+                    state.lock().await.cancel_client(client_id);
                 }
                 return;
             }
@@ -839,12 +855,12 @@ async fn handle_text_message(state: &SharedState, client_id: usize, text: String
                         return;
                     }
                     if !matches!(name, "picked" | "transformed" | "camera_pose_response" | "pick_config_response" | "pick_info_response" | "object_ready" | "object_failed" | "key_down" | "view_destroyed") { return; }
-                    let guard = state.lock().await;
-                    let Some(client) = guard.clients.get(&client_id) else { return; };
+                    let mut guard = state.lock().await;
                     if !data.is_object() {
-                        let _ = client.sender.cancel.send(true);
+                        guard.cancel_client(client_id);
                         return;
                     }
+                    let Some(client) = guard.clients.get(&client_id) else { return; };
                     if name == "view_destroyed" && (client.view_id.is_none() || client.scene_id.is_some()) {
                         return;
                     }
@@ -1550,7 +1566,7 @@ fn revoke_lan_view(state: &mut ServerState, view: &str) {
     for client in state.clients.values_mut() {
         if client.read_only && client.view_id.as_deref() == Some(view) {
             client.authenticated = false;
-            let _ = client.sender.cancel.send(true);
+            client.sender.cancel.send_replace(true);
         }
     }
 }
@@ -1612,12 +1628,12 @@ async fn forward_to_viewers(
     target_scene_id: Option<&str>,
     target_view_id: Option<&str>,
 ) {
-    let senders = {
-        let state_guard = state.lock().await;
+    let mut state_guard = state.lock().await;
+    let recipients: Vec<_> = {
         state_guard
             .clients
-            .values()
-            .filter_map(|client| {
+            .iter()
+            .filter_map(|(&id, client)| {
                 if client.client_type != ClientType::Viewer || !client.authenticated {
                     return None;
                 }
@@ -1642,12 +1658,12 @@ async fn forward_to_viewers(
                         return None;
                     }
                 }
-                Some(client.sender.clone())
+                Some(id)
             })
-            .collect::<Vec<_>>()
+            .collect()
     };
-    for sender in senders {
-        let _ = sender.enqueue(packet.clone());
+    for id in recipients {
+        let _ = state_guard.enqueue_to_client(id, packet.clone());
     }
 }
 
@@ -1668,7 +1684,7 @@ async fn send_init_and_snapshot(
     view_id: &str,
     scene_id: &str,
 ) -> Result<(), HostError> {
-    let (sender, read_only) = {
+    let read_only = {
         let guard = state.lock().await;
         let client = guard.clients.get(&client_id)
             .filter(|c| c.authenticated && c.client_type == ClientType::Viewer
@@ -1677,7 +1693,7 @@ async fn send_init_and_snapshot(
         if client.read_only && !guard.lan_grants.get(view_id).is_some_and(|grant| grant.scene == scene_id) {
             return Err(HostError::new("ERR_FORBIDDEN", "LAN view link was revoked"));
         }
-        (client.sender.clone(), client.read_only)
+        client.read_only
     };
     let init_msg = json!({
         "type": "init",
@@ -1711,8 +1727,9 @@ async fn send_init_and_snapshot(
         vec![Message::Text(init_msg.to_string()), Message::Text(snapshot_msg.to_string())],
         binaries, None,
     );
-    sender.enqueue(packet).map_err(|_| HostError::new("ERR_VIEWER_DISCONNECTED", "Viewer cannot keep up with its scene"))?;
     let mut guard = state.lock().await;
+    guard.enqueue_to_client(client_id, packet)
+        .map_err(|_| HostError::new("ERR_VIEWER_DISCONNECTED", "Viewer cannot keep up with its scene"))?;
     if let Some(client) = guard.clients.get_mut(&client_id) {
         client.viewer_initialized = true;
         guard.publish_viewer_status(view_id, None);
@@ -1778,17 +1795,11 @@ async fn send_auth_response(state: &SharedState, client_id: usize, success: bool
 }
 
 async fn send_to_client(state: &SharedState, client_id: usize, message: Message) {
-    let sender = {
-        let state_guard = state.lock().await;
-        state_guard
-            .clients
-            .get(&client_id)
-            .map(|client| client.sender.clone())
-    };
-    if let Some(sender) = sender {
-        if sender.send(message).is_err() {
-            log_event(state, "warn", "client_backpressure_disconnect", json!({ "client_id": client_id })).await;
-        }
+    let packet = Outbound::new(vec![message], Vec::new(), None);
+    let mut guard = state.lock().await;
+    if guard.clients.contains_key(&client_id) && guard.enqueue_to_client(client_id, packet).is_err() {
+        drop(guard);
+        log_event(state, "warn", "client_backpressure_disconnect", json!({ "client_id": client_id })).await;
     }
 }
 
@@ -2244,6 +2255,80 @@ pub fn local_auth_token(port: u16) -> Option<String> {
 #[cfg(test)]
 mod backpressure_tests {
     use super::*;
+
+    fn add_peer(state: &mut ServerState, client_type: ClientType, view: Option<&str>) -> (usize, mpsc::Receiver<QueuedOutbound>, watch::Receiver<bool>) {
+        let id = state.next_id();
+        let (queue, receiver) = mpsc::channel(CLIENT_QUEUE_MESSAGES);
+        let (cancel, cancelled) = watch::channel(false);
+        state.clients.insert(id, ClientState {
+            client_type, view_id: view.map(str::to_owned), browser_session: view.map(str::to_owned),
+            scene_id: view.map(|_| "original".into()), scene_refs: HashSet::new(),
+            sender: ClientSender { queue, cancel, budget: Arc::new(Semaphore::new(CLIENT_QUEUE_BYTES)) },
+            pending_upload: None, authenticated: true, viewer_initialized: false, read_only: false,
+        });
+        (id, receiver, cancelled)
+    }
+
+    async fn check_reconnect_on_full_queue(remove_first: bool) {
+        let diagnostics = ServerDiagnostics {
+            log_writer: None, log_path: None, discovery_path: None, http_port: None, owner_release: None,
+        };
+        let mut state = ServerState::new(Host::new(None), diagnostics, 0);
+        let (sdk, mut events, _sdk_cancelled) = add_peer(&mut state, ClientType::Protocol, None);
+        let state = Arc::new(Mutex::new(state));
+        handle_protocol_command(&state, sdk, CommandEnvelope {
+            name: "create_view".into(), id: "create".into(),
+            args: json!({"view_id": "view", "scene_id": "original"}),
+        }).await;
+        let (slow, _paused_receiver, cancelled) = add_peer(&mut *state.lock().await, ClientType::Viewer, Some("view"));
+        assert!(!state.lock().await.viewer_ready("view"));
+        // Pause the writer while sending complete snapshots into its real queue.
+        for _ in 0..CLIENT_QUEUE_MESSAGES {
+            send_init_and_snapshot(&state, slow, "view", "original").await.unwrap();
+        }
+        assert!(state.lock().await.viewer_ready("view"));
+        handle_protocol_command(&state, sdk, CommandEnvelope {
+            name: "attach_scene".into(), id: "attach".into(),
+            args: json!({"view_id": "view", "scene_id": "new"}),
+        }).await;
+        assert!(*cancelled.borrow());
+        assert!(!state.lock().await.viewer_ready("view"));
+
+        if remove_first { state.lock().await.remove_client(slow); }
+        let (replacement, _receiver, _replacement_cancelled) = {
+            let mut guard = state.lock().await;
+            let peer = add_peer(&mut guard, ClientType::Viewer, Some("view"));
+            guard.clients.get_mut(&peer.0).unwrap().authenticated = false;
+            peer
+        };
+        let token = state.lock().await.auth_token.clone();
+        handle_text_message(&state, replacement, json!({"type": "auth", "token": token}).to_string()).await;
+        if !remove_first { state.lock().await.remove_client(slow); }
+        assert!(state.lock().await.viewer_ready("view"));
+
+        let mut transitions = Vec::new();
+        while let Ok((packet, _)) = events.try_recv() {
+            let event: Value = serde_json::from_str(packet.before[0].to_text().unwrap()).unwrap();
+            if event["name"] == "viewer_status" {
+                transitions.push(event["data"].clone());
+            }
+        }
+        assert_eq!(transitions, [
+            json!({"view_id": "view", "scene_id": "original", "ready": true}),
+            json!({"view_id": "view", "scene_id": "new", "ready": false}),
+            json!({"view_id": "view", "scene_id": "new", "ready": true}),
+        ]);
+    }
+
+    #[tokio::test]
+    async fn full_viewer_queue_publishes_status_before_old_reader_cleans_up() {
+        check_reconnect_on_full_queue(false).await;
+    }
+
+    #[tokio::test]
+    async fn full_viewer_queue_publishes_status_after_old_reader_cleans_up() {
+        check_reconnect_on_full_queue(true).await;
+    }
 
     #[tokio::test]
     async fn slow_lan_viewer_does_not_block_ordered_delivery() {

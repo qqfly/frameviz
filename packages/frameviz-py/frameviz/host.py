@@ -87,8 +87,8 @@ def _executable(path: Path) -> Optional[Path]:
     return path if path.is_file() and os.access(path,os.X_OK) else None
 
 
-def _runtime_version(path: Path, binary: Path) -> Optional[str]:
-    """Read bundle metadata or use the side-effect-free executable version probe."""
+def _legacy_release(path: Path, binary: Path) -> Optional[str]:
+    """Read the old release string for hosts without structured build info."""
     if path.suffix == ".app":
         try:
             with (path / "Contents/Info.plist").open("rb") as source:
@@ -127,10 +127,10 @@ def _bundled_runtime(*, native: bool) -> Optional[Path]:
     return None
 
 
-def _bundled_protocol(path: Path, binary: Path, *, native: bool) -> Optional[str]:
+def _bundled_protocol(*, native: bool) -> Optional[str]:
     receipt = _RUNTIME_DIRECTORY / "build.json"
     if not receipt.exists():
-        return _runtime_version(path, binary)
+        return None
     try:
         role = "desktop" if native else "standalone"
         matches = [item for item in json.loads(receipt.read_text())["runtimes"]
@@ -150,7 +150,25 @@ def find_host_executable(prefer_browser: bool = False, *, native_only: bool = Fa
 class _HostRuntime(NamedTuple):
     path: Path
     source: str
+    release: Optional[str] = None
     protocol: Optional[str] = None
+
+
+def _inspect_runtime(path: Path, binary: Path, source: str, *, legacy_protocol: Optional[str] = None) -> _HostRuntime:
+    info = _host_install._read_build_info(binary)
+    if info is not None:
+        release = info.get("release")
+        protocol = info.get("protocol")
+        error = host_version_error(protocol, PROTOCOL_VERSION)
+        if error:
+            raise ProtocolError(f"{source} ({path}): {error}", code="ERR_PROTOCOL_VERSION")
+        return _HostRuntime(binary, source, release if isinstance(release, str) else None, protocol)
+
+    release = _legacy_release(path, binary)
+    version_hint = legacy_protocol or release
+    if version_hint and (error := host_version_error(version_hint, PROTOCOL_VERSION)):
+        raise ProtocolError(f"{source} ({path}): {error}", code="ERR_PROTOCOL_VERSION")
+    return _HostRuntime(binary, source, release, legacy_protocol)
 
 
 def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = False) -> Optional[_HostRuntime]:
@@ -161,10 +179,8 @@ def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = Fals
         binary = _executable(path)
         if binary is None:
             raise RuntimeError(f"{key} is not an executable FrameViz runtime: {path}. {_installation_hint()}")
-        version = _runtime_version(path, binary)
-        if version and (error := host_version_error(version, PROTOCOL_VERSION)):
-            raise ProtocolError(f"{key} ({path}): {error}", code="ERR_PROTOCOL_VERSION")
-        return None if native_only and binary.name == "frameviz-server" else _HostRuntime(binary, key, version)
+        runtime = _inspect_runtime(path, binary, key)
+        return None if native_only and binary.name == "frameviz-server" else runtime
 
     desktop = _desktop_available()
     # Prefer this environment's binaries for cold starts. Compatibility with
@@ -173,17 +189,19 @@ def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = Fals
         if (native and not desktop) or (not native and (native_only or (desktop and not prefer_browser))):
             continue
         if installed := _host_install.installed_runtime('desktop' if native else 'standalone'):
-            return _HostRuntime(*installed)
+            binary, source = installed
+            return _inspect_runtime(binary, binary, source)
         if (bundled := _bundled_runtime(native=native)) is None or not bundled.exists():
             continue
         if (binary := _executable(bundled)) is None:
             raise RuntimeError(f"Incomplete FrameViz runtime in the Python wheel: {bundled}. Reinstall the matching wheel.")
-        version = _bundled_protocol(bundled, binary, native=native)
-        if version is None:
-            raise RuntimeError(f"Cannot determine the bundled FrameViz runtime version: {bundled}. Reinstall the matching wheel.")
-        if error := host_version_error(version, PROTOCOL_VERSION):
+        receipt_protocol = _bundled_protocol(native=native)
+        if receipt_protocol and (error := host_version_error(receipt_protocol, PROTOCOL_VERSION)):
             raise ProtocolError(f"{bundled}: {error}", code="ERR_PROTOCOL_VERSION")
-        return _HostRuntime(binary, 'bundled with SDK', version)
+        runtime = _inspect_runtime(bundled, binary, 'bundled with SDK', legacy_protocol=receipt_protocol)
+        if runtime.release is None and runtime.protocol is None:
+            raise RuntimeError(f"Cannot determine the bundled FrameViz runtime version: {bundled}. Reinstall the matching wheel.")
+        return runtime
     repo_root = None if _host_install.has_release_manifest() else _get_repo_root()
     gui = _get_tauri_app_candidates(repo_root) + _get_tauri_exec_candidates(repo_root) + _get_appimage_candidates(repo_root)
     server = [] if native_only else _standalone_candidates(repo_root)
@@ -199,16 +217,17 @@ def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = Fals
             is_source = repo_root is not None and path.is_relative_to(repo_root)
             if is_source != source or (binary := _executable(path)) is None:
                 continue
-            version = _runtime_version(path, binary)
-            runtime = _HostRuntime(binary, 'source build' if is_source else 'system installation', version)
-            if version is None:
+            try:
+                runtime = _inspect_runtime(path, binary, 'source build' if is_source else 'system installation')
+            except (ProtocolError, RuntimeError) as error:
+                first_error = first_error or error
+                continue
+            if runtime.release is None and runtime.protocol is None:
                 unknown = unknown or runtime
-            elif error := host_version_error(version, PROTOCOL_VERSION):
-                first_error = first_error or f"{path}: {error}"
             else:
                 return runtime
     if unknown is None and first_error and not native_only:
-        raise ProtocolError(first_error, code="ERR_PROTOCOL_VERSION")
+        raise first_error
     return unknown
 
 

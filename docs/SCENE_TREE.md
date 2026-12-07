@@ -139,7 +139,7 @@ viewer_url = viz.get_viewer_url()
 
 可把 `viewer_url` 设为本机应用里 iframe 的 `src`，也可从浏览器打开。地址使用当前已认证的 Host、View ID 和会话凭据，无需读取 discovery 文件。凭据放在 URL 片段中，只应交给可信的本机界面。向其他设备共享时使用下节的只读链接。
 
-第一个 Viewer 认证成功且 Host 将初始场景加入其发送队列后，回调收到 `{"view_id": ..., "scene_id": ..., "ready": True}`。最后一个可用 Viewer 离开时收到 `ready=False`。多个 Viewer 同时观看时，单个 Viewer 的刷新通常不会改变可用状态。场景保存在运行中的 Host，重连使用同一 View。回调反映连接状态，模型与材质可能仍在加载。订阅后可调用 `is_viewer_ready()` 读取当前状态，结束监听时调用 `unsubscribe()`。
+第一个 Viewer 认证成功且 Host 将初始场景加入其发送队列后，回调收到 `{"view_id": ..., "scene_id": ..., "ready": True}`。最后一个可用 Viewer 离开时收到 `ready=False`，包括发送队列积压导致断开的情况。多个 Viewer 同时观看时，单个 Viewer 的刷新通常不会改变可用状态。场景保存在运行中的 Host，重连使用同一 View。回调反映连接状态，模型与材质可能仍在加载。订阅只接收注册后 SDK 收到的事件。注册后可调用 `is_viewer_ready()` 读取当前状态，结束监听时调用 `unsubscribe()`。
 
 状态通知需要支持 `viewer_status` 事件的新版 Host。旧 Host 可用 `is_viewer_ready()` 查询。C++ 可用 `onEvent("viewer_status", handler)` 并按 `viewId()` 过滤事件。
 

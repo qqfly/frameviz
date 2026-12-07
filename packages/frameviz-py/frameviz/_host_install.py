@@ -2,7 +2,7 @@
 
 from importlib.metadata import PackageNotFoundError, version
 import hashlib
-from http.client import HTTPException
+from http.client import HTTPException, IncompleteRead
 import json
 import os
 from pathlib import Path
@@ -89,18 +89,26 @@ def _binary(path):
     return path if path.is_file() and os.access(path, os.X_OK) else None
 
 
-def _probe(binary):
+def _read_build_info(binary):
+    """Read the structured metadata, including for an incompatible runtime."""
     try:
         result = subprocess.run([binary, '--build-info', '--version'], stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, check=True, timeout=10)
         info = json.loads(result.stdout)
-        if info['role'] not in ('desktop', 'standalone') or not isinstance(info['release'], str):
-            raise ValueError('invalid role or release')
-        if error := host_version_error(info['protocol'], PROTOCOL_VERSION):
-            raise ValueError(error)
-        return info
-    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
-        raise ValueError(f'Could not verify FrameViz runtime {binary}. {error}') from error
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError(f'Timed out reading FrameViz runtime build information from {binary}.') from error
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+    return info if isinstance(info, dict) else None
+
+
+def _probe(binary):
+    info = _read_build_info(binary)
+    if not info or info.get('role') not in ('desktop', 'standalone') or not isinstance(info.get('release'), str):
+        raise ValueError(f'Could not verify FrameViz runtime {binary}. Missing or invalid build information.')
+    if error := host_version_error(info.get('protocol'), PROTOCOL_VERSION):
+        raise ValueError(f'Could not verify FrameViz runtime {binary}. {error}')
+    return info
 
 
 def _registration(role):
@@ -172,18 +180,28 @@ def _copy_verified(source, target, entry, *, progress=False):
     next_percent = 10
     digest = hashlib.sha256()
     with target.open('xb') as stream:
-        for block in iter(lambda: source.read(1024 * 1024), b''):
+        while True:
+            try:
+                block = source.read(1024 * 1024)
+            except IncompleteRead as error:
+                received = size + len(error.partial)
+                raise ValueError(f'FrameViz runtime download ended early (got {received} of {total} bytes)') from error
+            if not block:
+                break
             size += len(block)
             if size > total:
-                raise ValueError('FrameViz runtime archive exceeds its expected size')
+                raise ValueError(f'FrameViz runtime archive exceeds its expected size (got {size} of {total} bytes)')
             stream.write(block)
             digest.update(block)
             percent = 100 * size // total
             if progress and next_percent <= percent < 100:
                 print(f'  {percent}% ({size / 2**20:.1f}/{total / 2**20:.1f} MiB)', file=sys.stderr, flush=True)
                 next_percent = (percent // 10 + 1) * 10
-    if size != total or digest.hexdigest() != entry['sha256']:
-        raise ValueError('FrameViz runtime archive size or SHA-256 does not match the SDK manifest')
+    if size != total:
+        subject = 'download ended early' if progress else 'archive is incomplete'
+        raise ValueError(f'FrameViz runtime {subject} (got {size} of {total} bytes)')
+    if digest.hexdigest() != entry['sha256']:
+        raise ValueError(f'FrameViz runtime archive SHA-256 does not match the SDK manifest ({total} bytes)')
     if progress:
         print('  100% (archive verified)', file=sys.stderr, flush=True)
 
@@ -214,7 +232,7 @@ def _install_asset(asset, path):
             try:
                 with urlopen(url, timeout=30) as source:
                     _copy_verified(source, archive, entry, progress=True)
-            except (OSError, HTTPException) as error:
+            except (OSError, HTTPException, ValueError) as error:
                 raise RuntimeError(f'Could not download FrameViz runtime from {url}: {error}') from error
         if binary := _binary(_archive_app(destination, key)):
             return binary
@@ -282,10 +300,5 @@ def runtime_info():
         return '\n'.join(lines)
 
     lines.extend([f'Runtime: {runtime.path}', f'Source: {runtime.source}'])
-    try:
-        build = _probe(runtime.path)
-    except ValueError:
-        lines.extend(['Release: unknown', f'Protocol: {runtime.protocol or "unknown"}'])
-    else:
-        lines.extend([f'Release: {build["release"]}', f'Protocol: {build["protocol"]}'])
+    lines.extend([f'Release: {runtime.release or "unknown"}', f'Protocol: {runtime.protocol or "unknown"}'])
     return '\n'.join(lines)
