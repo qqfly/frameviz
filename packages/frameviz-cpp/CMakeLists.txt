@@ -105,6 +105,7 @@ target_link_libraries(frameviz-cpp
         ixwebsocket::ixwebsocket
 )
 target_compile_definitions(frameviz-cpp PRIVATE FRAMEVIZ_SDK_RELEASE="${PROJECT_VERSION}")
+target_compile_features(frameviz-cpp PUBLIC cxx_std_17)
 if(APPLE)
     target_link_libraries(frameviz-cpp PRIVATE "-framework CoreFoundation")
 elseif(WIN32)
