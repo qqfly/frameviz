@@ -265,7 +265,8 @@ class TransformControlsGizmo extends Object3D {
         space: string,
         size: number,
         dragging: boolean,
-        scaleMode: 'screen' | 'world' = 'screen'
+        scaleMode: 'screen' | 'world' = 'screen',
+        verticalSpan = 2 / Math.abs(camera.projectionMatrix.elements[5])
     ) {
         // Collect all handles
         this.traverse((child: any) => {
@@ -304,9 +305,9 @@ class TransformControlsGizmo extends Object3D {
                 let factor = 1;
                 if (scaleMode === 'screen') {
                     if (camera instanceof OrthographicCamera) {
-                        factor = (camera.top - camera.bottom) / camera.zoom;
+                        factor = verticalSpan;
                     } else if (camera instanceof PerspectiveCamera) {
-                        factor = worldPosition.distanceTo(camera.position) * Math.min(1.9 * Math.tan(Math.PI * camera.fov / 360) / camera.zoom, 7);
+                        factor = worldPosition.distanceTo(camera.position) * Math.min(0.95 * verticalSpan, 7);
                     }
                 }
 
@@ -404,6 +405,7 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
     public domElement: HTMLElement;
     public camera: Camera;
     public pointer?: PointerProjection;
+    public screenVerticalSpan?: () => number;
     public object: Object3D | undefined;
     public enabled: boolean = true;
     public axis: string | null = null;
@@ -543,57 +545,77 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
             this.space,
             this.size,
             this.dragging,
-            this.scaleMode
+            this.scaleMode,
+            this.screenVerticalSpan?.()
         );
         this._plane.update(this.worldPosition, this.worldQuaternion, this.eye, this.axis, this._currentMode, this.space);
     }
 
-    // Interaction Logic
+    private visibleHandle(axis: string, near: number, far: number): boolean {
+        const point = this._startNorm;
+        const matrix = new Matrix4();
+        return this._gizmo.children.some(group => group !== this._gizmo.picker && group.children.some(part => {
+            if (part.name !== axis || !part.visible || !(part instanceof Mesh || part instanceof Line)) return false;
+            matrix.multiplyMatrices(this.camera.matrixWorldInverse, part.matrixWorld);
+            const vertices = part.geometry.getAttribute('position');
+            let min = Infinity;
+            let max = -Infinity;
+            for (let i = 0; i < vertices.count; i++) {
+                const z = -point.fromBufferAttribute(vertices, i).applyMatrix4(matrix).z;
+                min = Math.min(min, z);
+                max = Math.max(max, z);
+            }
+            return min <= far && max >= near;
+        }));
+    }
+
+    private pointerAxis(pointer: Vector2): string | null {
+        const camera = this.camera;
+        // Hit-test the matrices from the last rendered frame, including for
+        // handles under a rotated scene node.
+        _raycaster.setFromCamera(pointer, camera);
+        const hits = _raycaster.intersectObject(this._gizmo.picker, true);
+        const clippedCamera = camera instanceof PerspectiveCamera || camera instanceof OrthographicCamera;
+        const hit = hits.find(hit => {
+            if (!hit.object.visible) return false;
+            if (!clippedCamera) return true;
+            const depth = -this._endNorm.copy(hit.point).applyMatrix4(camera.matrixWorldInverse).z;
+            return depth >= camera.near && depth <= camera.far && this.visibleHandle(hit.object.name, camera.near, camera.far);
+        });
+        return hit?.object.name ?? null;
+    }
+
     private onPointerHover(event: PointerEvent) {
         if (!this.enabled || !this.object || this.dragging) return;
         const pointer = this.getPointer(event);
-        if (!pointer) { this.axis = null; return; }
-        _raycaster.setFromCamera(pointer, this.camera);
-
-        const intersect = intersectObjectWithRay(this._gizmo.picker, _raycaster);
-        if (intersect) {
-            this.axis = intersect.object.name;
-        } else {
-            this.axis = null;
-        }
+        this.axis = pointer ? this.pointerAxis(pointer) : null;
     }
 
     private onPointerDown(event: PointerEvent) {
         if (!this.enabled || !this.object || this.dragging || event.button !== 0) return;
         const pointer = this.getPointer(event);
+        this.axis = pointer ? this.pointerAxis(pointer) : null;
+        if (!this.axis) return;
 
-        if (this.axis !== null && pointer) {
-            _raycaster.setFromCamera(pointer, this.camera);
-            const planeIntersect = intersectObjectWithRay(this._plane, _raycaster, true);
+        this._currentMode = this.axis.startsWith('ROT_') ? 'rotate' : 'translate';
+        this._plane.update(this.worldPosition, this.worldQuaternion, this.eye, this.axis, this._currentMode, this.space);
+        this._plane.updateMatrixWorld(true);
+        const planeIntersect = intersectObjectWithRay(this._plane, _raycaster, true);
+        if (!planeIntersect) return;
 
-            if (planeIntersect) {
-                // Determine mode based on axis name
-                if (this.axis.startsWith('TR_')) this._currentMode = 'translate';
-                else if (this.axis.startsWith('ROT_')) this._currentMode = 'rotate';
+        this.object.updateMatrixWorld();
+        if (this.object.parent) this.object.parent.updateMatrixWorld();
+        this._positionStart.copy(this.object.position);
+        this._quaternionStart.copy(this.object.quaternion);
+        this._scaleStart.copy(this.object.scale);
+        this.object.matrixWorld.decompose(this.worldPositionStart, this.worldQuaternionStart, this._worldScaleStart);
+        this.pointStart.copy(planeIntersect.point).sub(this.worldPositionStart);
 
-                this.object.updateMatrixWorld();
-                if (this.object.parent) this.object.parent.updateMatrixWorld();
-
-                this._positionStart.copy(this.object.position);
-                this._quaternionStart.copy(this.object.quaternion);
-                this._scaleStart.copy(this.object.scale);
-
-                this.object.matrixWorld.decompose(this.worldPositionStart, this.worldQuaternionStart, this._worldScaleStart);
-                this.pointStart.copy(planeIntersect.point).sub(this.worldPositionStart);
-            }
-
-            this.dragging = true;
-            _mouseDownEvent.mode = this._currentMode;
-            this.dispatchEvent(_mouseDownEvent);
-
-            this.domElement.setPointerCapture(event.pointerId);
-            this.domElement.addEventListener('pointermove', this._onPointerMove);
-        }
+        this.dragging = true;
+        _mouseDownEvent.mode = this._currentMode;
+        this.dispatchEvent(_mouseDownEvent);
+        this.domElement.setPointerCapture(event.pointerId);
+        this.domElement.addEventListener('pointermove', this._onPointerMove);
     }
 
     private onPointerMove(event: PointerEvent) {

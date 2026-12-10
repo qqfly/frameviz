@@ -36,6 +36,7 @@ export interface CameraControllerOptions {
  */
 export class CameraController {
   private orbit: OrbitControls;
+  private readonly orbitUp: THREE.Vector3;
   private animationFrame: number | undefined;
 
   get controls(): OrbitControls { return this.orbit; }
@@ -75,6 +76,7 @@ export class CameraController {
     // (TrackballControls, ArcballControls) remove this restriction but lose the
     // fixed up-direction, which is undesirable for Z-up robotics/industrial scenes.
     // Decision: keep current behavior. See docs/INTERACTION.md
+    this.orbitUp = this.camera.up.clone().normalize();
     this.orbit = new OrbitControls(this.camera, this.domElement);
     this.controls.enableDamping = false;  // P1-1: Default off for precise control
     this.controls.enableZoom = false;
@@ -115,12 +117,13 @@ export class CameraController {
   setPose(eye: number[], target: number[], up?: number[]): boolean {
     this.cancelAnimation();
     const previous = this.controls;
-    const axis = up && new THREE.Vector3().fromArray(up);
-    const rebind = !!axis && !axis.clone().normalize().equals(this.camera.up.clone().normalize());
+    const axis = (up ? new THREE.Vector3().fromArray(up) : this.camera.up.clone()).normalize();
+    const rebind = !axis.equals(this.orbitUp);
 
     if (rebind) {
       // OrbitControls captures camera.up at construction.
-      this.camera.up.copy(axis.clone().normalize());
+      this.camera.up.copy(axis);
+      this.orbitUp.copy(axis);
       previous.dispose();
       this.orbit = new OrbitControls(this.camera, this.domElement);
       const { enabled, enableDamping, dampingFactor, enableRotate, enablePan, enableZoom,
@@ -134,7 +137,7 @@ export class CameraController {
       previous.enableDamping = true;
     }
 
-    if (axis) this.camera.up.copy(axis);
+    this.camera.up.copy(axis);
     this.camera.position.fromArray(eye);
     this.controls.target.fromArray(target);
     this.controls.update();

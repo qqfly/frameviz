@@ -15,10 +15,12 @@ class Session:
  def cmd(self,name,**args):return self.c.send_command(name,args)
  def view(self,scene):return self.cmd('create_view',scene_id=scene)['view_id']
  def box(self,scene):return self.cmd('add_primitive',scene_id=scene,type='box',color=[1,1,1])['handle']
- def viewer(self,view=None,auth=True):
-  ws=connect(self.url+'?type=viewer'+('' if view is None else '&view_id='+view),origin='http://localhost:8888');self.sockets.append(ws)
+ def viewer(self,view=None,auth=True,camera_v2=False,browser_session=None):
+  query='?type=viewer'+('' if view is None else '&view_id='+view)
+  if browser_session:query+='&browser_session='+browser_session
+  ws=connect(self.url+query,origin='http://localhost:8888');self.sockets.append(ws)
   if auth:
-   ws.send(json.dumps({'type':'auth','token':self.token}));assert json.loads(ws.recv(timeout=2))['ok']
+   ws.send(json.dumps({'type':'auth','token':self.token,'camera_view_v2':camera_v2}));assert json.loads(ws.recv(timeout=2))['ok']
    if view:
     assert json.loads(ws.recv(timeout=2))['type']=='init';assert json.loads(ws.recv(timeout=2))['type']=='scene_snapshot'
   return ws
@@ -248,6 +250,64 @@ def test_delayed_camera_event_cannot_override_new_camera_command(h):
     ws.send(json.dumps({'type': 'event', 'protocol_version': '0.5.0', 'name': 'camera_view_changed',
                         'data': {**desired, 'eye': [9, 8, 7], 'revision': before}}))
     assert h.request(ws, 'get_camera_view', {})['result'] == {**desired, 'clipping': 'auto'}
+
+
+def test_browser_rebind_discards_old_camera_events_and_accepts_current_ones(h):
+    a, b = h.view('scene'), h.view('scene')
+    h.cmd('set_camera_view', view_id=b, camera_view={
+        'eye': [11, 0, 2], 'target': [11, 0, 1], 'up': [0, 1, 0],
+        'projection': {'type': 'orthographic', 'ortho_height': 4},
+    })
+    page = h.viewer(a, camera_v2=True, browser_session='reuse')
+    observer = h.viewer(b, camera_v2=True)
+    initial = h.cmd('get_scene_snapshot', scene_id='scene')['revision']
+    pose = {'eye': [0, 0, 3], 'target': [0, 0, 0], 'up': [0, 1, 0]}
+
+    def send(revision, view_id):
+        page.send(json.dumps({'type': 'event', 'protocol_version': '0.5.0', 'name': 'camera_view_changed',
+                              'data': {**pose, 'view_id': view_id, 'revision': revision}}))
+
+    assert h.cmd('present_view', view_id=b, browser_session='reuse')['viewer_count'] == 1
+    assert json.loads(page.recv(timeout=2))['view_id'] == b
+    snapshot = json.loads(page.recv(timeout=2))
+    send(initial, a)
+    assert h.request(page, 'get_camera_view', {})['result']['eye'] == [11, 0, 2]
+    with pytest.raises(TimeoutError):
+        observer.recv(timeout=.1)
+    send(snapshot['revision'], b)
+    assert h.request(page, 'get_camera_view', {})['result']['eye'] == pose['eye']
+    assert json.loads(observer.recv(timeout=2))['args']['camera_view']['eye'] == pose['eye']
+
+    assert h.cmd('present_view', view_id=a, browser_session='reuse')['viewer_count'] == 1
+    assert json.loads(page.recv(timeout=2))['view_id'] == a
+    restored = json.loads(page.recv(timeout=2))
+    assert restored['revision'] > initial
+    send(initial, a)
+    assert h.request(page, 'get_camera_view', {})['result']['eye'] == restored['camera_view']['eye']
+
+
+def test_incompatible_viewer_preserves_presentation_and_registration(h):
+    free, sensor = h.view('scene'), h.view('scene')
+    h.cmd('set_camera_view', view_id=sensor, camera_view={
+        'projection': {'type': 'orthographic', 'ortho_height': 4},
+    })
+    old = h.viewer(free, browser_session='legacy')
+    modern = h.viewer(sensor, camera_v2=True)
+    assert h.request(modern, 'register_viewer', {'viewer_name': 'camera'})['ok']
+    assert json.loads(modern.recv(timeout=2))['type'] == 'init'
+    assert json.loads(modern.recv(timeout=2))['type'] == 'scene_snapshot'
+
+    with pytest.raises(RuntimeError, match='ERR_UNSUPPORTED'):
+        h.cmd('present_view', view_id=sensor, browser_session='legacy')
+    assert h.cmd('get_viewer_status', view_id=free)['ready']
+    assert h.request(old, 'get_camera_view', {})['result']['projection']['type'] == 'perspective'
+
+    unsupported = h.viewer()
+    response = h.request(unsupported, 'register_viewer', {'viewer_name': 'camera'})
+    assert response['error']['code'] == 'ERR_UNSUPPORTED'
+    assert h.cmd('get_viewer_status', view_id=sensor)['ready']
+    assert h.request(modern, 'get_camera_view', {})['result']['projection']['type'] == 'orthographic'
+    assert h.request(unsupported, 'get_camera_view', {})['error']['code'] == 'ERR_INVALID_SCOPE'
 
 
 def test_automatic_scene_ids_and_rejected_view_creation_preserve_existing_scenes(h):

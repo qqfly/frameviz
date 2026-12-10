@@ -209,6 +209,15 @@ export class SceneManager {
     }
   }
 
+  readonly screenVerticalSpan = (): number => {
+    const projection = this.projection.value;
+    // The warped render target is enlarged. Use the actual calibrated image
+    // height here rather than the overscan matrix used for the render pass.
+    return projection.type === 'pinhole'
+      ? projection.image_size[1] / projection.fy
+      : 2 / Math.abs(this.camera.projectionMatrix.elements[5]);
+  };
+
   readonly pointer = (x: number, y: number, out: THREE.Vector2): boolean =>
     this.projection.pointer(x, y, out);
 

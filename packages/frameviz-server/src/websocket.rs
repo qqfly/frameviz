@@ -241,6 +241,7 @@ struct ClientState {
     authenticated: bool,  // P0-2: Track authentication status
     viewer_initialized: bool,
     camera_v2: bool,
+    camera_input_since: u64,
     read_only: bool,
 }
 
@@ -303,7 +304,7 @@ impl ServerState {
 
     fn note_camera_command(&mut self, command: &CommandEnvelope) {
         if !matches!(command.name.as_str(), "set_camera_pose" | "set_camera_view" |
-            "set_camera_controls" | "set_view" | "reset_camera") { return; }
+            "set_camera_controls" | "set_view" | "reset_camera" | "attach_scene") { return; }
         if let Some(view) = command.args["view_id"].as_str() {
             self.view_camera_commands.insert(view.to_owned(), self.revision);
         }
@@ -318,8 +319,14 @@ impl ServerState {
                 .map(|(view,_)| view.clone()).collect();
             for view in views {
                 self.captures.remove(&view);
-                self.view_to_scene.remove(&view);
+                let scene = self.view_to_scene.remove(&view);
+                self.view_camera_commands.remove(&view);
                 let _ = self.host.handle_command("destroy_view", &mut json!({"view_id":view}));
+                let viewers: Vec<_> = self.clients.iter()
+                    .filter(|(_, client)| client.view_id.as_deref() == Some(&view))
+                    .map(|(&id, _)| id).collect();
+                for id in viewers { self.cancel_client(id); }
+                self.publish_viewer_status(&view, scene.as_deref());
             }
             self.client_left.notify_one();
         }
@@ -645,7 +652,7 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
                 sender: sender.clone(),
                 pending_upload: None,
                 authenticated: false,
-                viewer_initialized: false, camera_v2: false,
+                viewer_initialized: false, camera_v2: false, camera_input_since: 0,
                 read_only,
             },
         );
@@ -854,12 +861,23 @@ async fn handle_text_message(state: &SharedState, client_id: usize, text: String
                     let mut data = parsed.get("data").cloned().unwrap_or_else(|| json!({}));
                     if name == "camera_view_changed" {
                         let mut guard = state.lock().await;
-                        let view = guard.clients.get(&client_id).and_then(|c| c.view_id.clone());
-                        if let Some(view) = view {
+                        let binding = guard.clients.get(&client_id)
+                            .filter(|client| client.viewer_initialized && !*client.sender.cancel.borrow())
+                            .and_then(|client| Some((client.view_id.clone()?, client.camera_input_since)));
+                        if let Some((view, since)) = binding {
                             if guard.captures.contains_key(&view) { return; }
+                            // A legacy embedded Viewer may omit the View ID. Its input
+                            // still needs the revision of a snapshot in this binding.
+                            if data.get("view_id").is_some() && data["view_id"].as_str() != Some(&view) {
+                                return;
+                            }
+                            if data.get("scene_id").is_some()
+                                && data["scene_id"].as_str() != guard.view_to_scene.get(&view).map(String::as_str) {
+                                return;
+                            }
                             let command_revision = guard.view_camera_commands.get(&view).copied().unwrap_or(0);
-                            let current = data["revision"].as_u64().is_none_or(|rev|
-                                (command_revision..=guard.revision).contains(&rev));
+                            let current = data["revision"].as_u64().is_some_and(|rev|
+                                (since.max(command_revision)..=guard.revision).contains(&rev));
                             if current && guard.host.update_view_camera_from_renderer(&view, &data) {
                                 guard.revision += 1;
                                 let state = guard.host.view_snapshot(&view);
@@ -1153,12 +1171,6 @@ async fn handle_protocol_command(state: &SharedState, client_id: usize, mut comm
                 .and_then(|v| v.as_str())
                 .map(|s| s.to_string());
 
-            {
-                let mut guard = state.lock().await;
-                if !name.starts_with("get_") && !name.starts_with("list_") && !name.starts_with("is_") { guard.revision += 1; }
-                guard.note_camera_command(&command);
-                if name == "get_scene_snapshot" { result["revision"] = json!(guard.revision); }
-            }
             let widget_event = if name == "set_widget_value" { result.as_object_mut().and_then(|r| r.remove("event")) } else { None };
             if viewer_query { result["request_id"] = command.args["request_id"].clone(); }
             send_ok_response(state, client_id, &command.id, result.clone()).await;
@@ -1193,44 +1205,53 @@ async fn handle_present_view(state: &SharedState, client_id: usize, command: &Co
         return;
     }
     let (label, view) = (label.unwrap(), view.unwrap());
-    let selection = {
+    let presentation = {
         let mut guard = state.lock().await;
-        guard.view_to_scene.get(view).cloned().map(|scene| {
-            let ids: Vec<usize> = guard.clients.iter()
-                .filter(|(_, client)| client.authenticated && client.client_type == ClientType::Viewer
-                    && client.browser_session.as_deref() == Some(label))
-                .map(|(id, _)| *id).collect();
-            let mut previous_views = HashSet::new();
-            for id in &ids {
-                let client = guard.clients.get_mut(id).unwrap();
-                if client.view_id.as_deref() != Some(view) {
-                    if let Some(previous) = client.view_id.take().filter(|_| client.viewer_initialized) {
-                        previous_views.insert(previous);
-                    }
-                    client.viewer_initialized = false;
-                }
-                client.view_id = Some(view.to_string());
-                client.scene_id = Some(scene.clone());
-            }
-            for previous in previous_views {
-                guard.publish_viewer_status(&previous, None);
-            }
-            if !ids.is_empty() { guard.revision += 1; }
-            (scene, ids)
-        })
+        present_view(&mut guard, label, view)
     };
-    let Some((scene, ids)) = selection else {
-        send_error_response(state, client_id, &command.id, "ERR_NOT_FOUND", "Destination view does not exist").await;
-        return;
-    };
-    let mut count = 0;
-    for recipient in ids {
-        if send_init_and_snapshot(state, recipient, view, &scene).await.is_ok() {
-            count += 1;
-            broadcast_event_to_protocol(state, "viewer_ready", json!({"view_id":view,"scene_id":scene})).await;
+    match presentation {
+        Ok((scene, count)) => {
+            for _ in 0..count {
+                broadcast_event_to_protocol(state, "viewer_ready", json!({"view_id":view,"scene_id":scene})).await;
+            }
+            send_ok_response(state, client_id, &command.id, json!({"viewer_count":count})).await;
         }
+        Err(err) => send_error_response(state, client_id, &command.id, &err.code, &err.message).await,
     }
-    send_ok_response(state, client_id, &command.id, json!({"viewer_count":count})).await;
+}
+
+fn present_view(state: &mut ServerState, label: &str, view: &str) -> Result<(String, usize), HostError> {
+    let scene = state.view_to_scene.get(view).cloned()
+        .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "Destination view does not exist"))?;
+    if state.captures.contains_key(view) {
+        return Err(HostError::new("ERR_INVALID_SCOPE", "A capture View cannot be presented"));
+    }
+    let ids: Vec<_> = state.clients.iter()
+        .filter(|(_, client)| client.authenticated && client.client_type == ClientType::Viewer
+            && !*client.sender.cancel.borrow() && client.browser_session.as_deref() == Some(label))
+        .map(|(&id, _)| id).collect();
+    for id in &ids {
+        check_camera_viewer(state, &state.clients[id], view)?;
+    }
+    let mut previous_views = HashSet::new();
+    for id in &ids {
+        let client = state.clients.get_mut(id).unwrap();
+        if client.view_id.as_deref() != Some(view) {
+            if let Some(previous) = client.view_id.take().filter(|_| client.viewer_initialized) {
+                previous_views.insert(previous);
+            }
+            client.viewer_initialized = false;
+        }
+        client.view_id = Some(view.to_owned());
+        client.scene_id = Some(scene.clone());
+    }
+    for previous in previous_views {
+        state.publish_viewer_status(&previous, None);
+    }
+    if !ids.is_empty() { state.revision += 1; }
+    let count = ids.into_iter()
+        .filter(|&id| enqueue_view_snapshot(state, id, view, &scene).is_ok()).count();
+    Ok((scene, count))
 }
 
 async fn handle_viewer_command(state: &SharedState, client_id: usize, mut command: CommandEnvelope) {
@@ -1277,15 +1298,18 @@ async fn handle_viewer_command(state: &SharedState, client_id: usize, mut comman
         let registration = {
             let mut guard = state.lock().await;
             register_viewer(&mut guard, client_id, name, view_id.as_deref(), requested_scene)
+                .map(|(view, scene, changed)| {
+                    let response = ok_response(&command.id,
+                        json!({"view_id":view,"scene_id":scene,"viewer_name":name}));
+                    let _ = guard.enqueue_to_client(client_id, Outbound::new(vec![response], Vec::new(), None));
+                    let ready = enqueue_view_snapshot(&mut guard, client_id, &view, &scene).is_ok();
+                    (view, scene, changed && ready)
+                })
         };
         match registration {
-            Ok((view, scene, changed)) => {
-                send_ok_response(state, client_id, &command.id,
-                    json!({"view_id": view, "scene_id": scene, "viewer_name": name})).await;
-                if send_init_and_snapshot(state, client_id, &view, &scene).await.is_ok() && changed {
-                    broadcast_event_to_protocol(state, "viewer_ready", json!({"view_id": view, "scene_id": scene})).await;
-                }
-            }
+            Ok((view, scene, true)) => broadcast_event_to_protocol(
+                state, "viewer_ready", json!({"view_id":view,"scene_id":scene})).await,
+            Ok(_) => (),
             Err(error) => send_error_response(state, client_id, &command.id, &error.code, &error.message).await,
         }
         return;
@@ -1320,12 +1344,6 @@ async fn handle_viewer_command(state: &SharedState, client_id: usize, mut comman
     };
     match response {
         Ok(mut result) => {
-            {
-                let mut guard = state.lock().await;
-                if !command.name.starts_with("get_") && !command.name.starts_with("list_") { guard.revision += 1; }
-                guard.note_camera_command(&command);
-                if command.name == "get_scene_snapshot" { result["revision"] = json!(guard.revision); }
-            }
             let widget_event = if command.name == "set_widget_value" { result.as_object_mut().and_then(|r| r.remove("event")) } else { None };
             let target_view = if matches!(command.name.as_str(), "set_transform" | "set_object_transforms" | "set_widget_value") { None } else { view_id.as_deref() };
             forward_sync_to_viewers(state, &command, &result, scene_id.as_deref(), target_view).await;
@@ -1484,17 +1502,16 @@ async fn handle_mapping_updates(state: &SharedState, client_id: usize, command: 
             let removed_views: HashSet<String> = state_guard
                 .view_to_scene
                 .iter()
-                .filter(|(_, value)| value.as_str() == scene_id)
+                .filter(|(view, value)| value.as_str() == scene_id && !state_guard.captures.contains_key(*view))
                 .map(|(view_id, _)| view_id.clone())
                 .collect();
             for view in &removed_views {
                 revoke_lan_view(&mut state_guard, view);
-                state_guard.captures.remove(view);
             }
             state_guard.viewer_registry.retain(|_, registered| !removed_views.contains(&registered.view_id));
             state_guard
                 .view_to_scene
-                .retain(|_, value| value != scene_id);
+                .retain(|view, _| !removed_views.contains(view));
             for client in state_guard.clients.values_mut() {
                 if let Some(view_id) = &client.view_id {
                     if removed_views.contains(view_id) {
@@ -1543,6 +1560,12 @@ fn register_viewer(
         }
     }
     let existing_view = registered.map(|viewer| viewer.view_id.as_str()).or(requested_view);
+    if let Some(view) = existing_view {
+        if state.captures.contains_key(view) {
+            return Err(HostError::new("ERR_INVALID_SCOPE", "A capture View cannot be registered"));
+        }
+        check_camera_viewer(state, &state.clients[&client_id], view)?;
+    }
     let binding = existing_view.and_then(|view| state.view_to_scene.get(view).map(|scene| (view, scene)));
     let (view, scene) = if let Some((view, scene)) = binding {
         // Re-registration can carry stale application props after an explicit attach_scene.
@@ -1571,8 +1594,16 @@ fn register_viewer(
     map_view_to_scene(state, &view, &scene);
     let client = state.clients.get_mut(&client_id).expect("registered socket exists");
     let changed = client.view_id.as_ref() != Some(&view) || client.scene_id.as_ref() != Some(&scene);
+    let previous = client.view_id.clone().filter(|_| changed && client.viewer_initialized);
+    if changed {
+        client.viewer_initialized = false;
+        state.revision += 1;
+    }
     client.view_id = Some(view.clone());
     client.scene_id = Some(scene.clone());
+    if let Some(previous) = previous {
+        state.publish_viewer_status(&previous, None);
+    }
     Ok((view, scene, changed))
 }
 
@@ -1743,8 +1774,11 @@ fn execute_protocol_command(
             return Err(HostError::new("ERR_UNSUPPORTED", "Update the Viewer to use these camera settings"));
         }
     }
+    if command.name == "attach_scene" && command.args["view_id"].as_str().is_some_and(|view| state.captures.contains_key(view)) {
+        return Err(HostError::new("ERR_INVALID_SCOPE", "A capture View has a frozen scene"));
+    }
     let capture = command.name == "create_view" && command.args.get("capture_from").is_some();
-    let result = state.host.handle_command(&command.name, &mut command.args)?;
+    let mut result = state.host.handle_command(&command.name, &mut command.args)?;
     if capture {
         let view = result["view_id"].as_str().unwrap();
         let scene = result["scene_id"].as_str().unwrap();
@@ -1756,13 +1790,32 @@ fn execute_protocol_command(
         }
         state.captures.insert(view.into(), (client_id,packet));
     }
+    let name = command.name.as_str();
+    if !name.starts_with("get_") && !name.starts_with("list_") && !name.starts_with("is_") {
+        state.revision += 1;
+    }
+    state.note_camera_command(command);
+    if name == "get_scene_snapshot" { result["revision"] = json!(state.revision); }
     Ok(result)
+}
+
+fn check_camera_viewer(state: &ServerState, client: &ClientState, view_id: &str) -> Result<(), HostError> {
+    if !client.camera_v2 && state.host.needs_camera_v2(view_id) {
+        return Err(HostError::new("ERR_UNSUPPORTED", "Update this Viewer for the camera settings"));
+    }
+    Ok(())
 }
 
 async fn send_init_and_snapshot(
     state: &SharedState, client_id: usize, view_id: &str, scene_id: &str,
 ) -> Result<(), HostError> {
     let mut guard = state.lock().await;
+    enqueue_view_snapshot(&mut guard, client_id, view_id, scene_id)
+}
+
+fn enqueue_view_snapshot(
+    guard: &mut ServerState, client_id: usize, view_id: &str, scene_id: &str,
+) -> Result<(), HostError> {
     let client = guard.clients.get(&client_id)
         .filter(|c| c.authenticated && c.client_type == ClientType::Viewer
             && c.view_id.as_deref() == Some(view_id) && c.scene_id.as_deref() == Some(scene_id))
@@ -1771,21 +1824,22 @@ async fn send_init_and_snapshot(
     if read_only && !guard.lan_grants.get(view_id).is_some_and(|grant| grant.scene == scene_id) {
         return Err(HostError::new("ERR_FORBIDDEN", "LAN view link was revoked"));
     }
-    if !client.camera_v2 && guard.host.needs_camera_v2(view_id) {
-        let msg = json!({"type":"view_unavailable","view_id":view_id,"error":"Update this Viewer for the camera settings"});
+    if let Err(error) = check_camera_viewer(guard, client, view_id) {
+        let msg = json!({"type":"view_unavailable","view_id":view_id,"error":error.message});
         let _ = guard.enqueue_to_client(client_id, Outbound::new(
             vec![Message::Text(msg.to_string())], Vec::new(), None));
-        return Err(HostError::new("ERR_UNSUPPORTED", "Viewer lacks Camera View support"));
+        return Err(error);
     }
     let packet = if let Some((_, packet)) = guard.captures.get(view_id) {
         packet.clone()
     } else {
-        snapshot_packet(&guard, view_id, scene_id, read_only)?
+        snapshot_packet(guard, view_id, scene_id, read_only)?
     };
     guard.enqueue_to_client(client_id, packet)
         .map_err(|_| HostError::new("ERR_VIEWER_DISCONNECTED", "Viewer cannot keep up with its scene"))?;
     if let Some(client) = guard.clients.get_mut(&client_id) {
         client.viewer_initialized = true;
+        client.camera_input_since = guard.revision;
         guard.publish_viewer_status(view_id, None);
     }
     Ok(())
@@ -1799,7 +1853,7 @@ fn collect_snapshot_binaries(state: &ServerState, snapshot: &SceneSnapshot) -> V
     }).collect()
 }
 
-async fn send_ok_response(state: &SharedState, client_id: usize, id: &str, result: Value) {
+fn ok_response(id: &str, result: Value) -> Message {
     let payload = json!({
         "protocol_version": PROTOCOL_VERSION,
         "type": "resp",
@@ -1808,7 +1862,11 @@ async fn send_ok_response(state: &SharedState, client_id: usize, id: &str, resul
         "result": result,
         "error": null
     });
-    send_to_client(state, client_id, Message::Text(payload.to_string())).await;
+    Message::Text(payload.to_string())
+}
+
+async fn send_ok_response(state: &SharedState, client_id: usize, id: &str, result: Value) {
+    send_to_client(state, client_id, ok_response(id, result)).await;
 }
 
 async fn send_error_response(
@@ -2318,7 +2376,7 @@ mod backpressure_tests {
             client_type, view_id: view.map(str::to_owned), browser_session: view.map(str::to_owned),
             scene_id: view.map(|_| "original".into()), scene_refs: HashSet::new(),
             sender: ClientSender { queue, cancel, budget: Arc::new(Semaphore::new(CLIENT_QUEUE_BYTES)) },
-            pending_upload: None, authenticated: true, viewer_initialized: false, camera_v2: false, read_only: false,
+            pending_upload: None, authenticated: true, viewer_initialized: false, camera_v2: false, camera_input_since: 0, read_only: false,
         });
         (id, receiver, cancelled)
     }
@@ -2402,7 +2460,7 @@ mod backpressure_tests {
                 scene_id: Some("scene".into()), scene_refs: HashSet::new(),
                 sender: ClientSender { queue, cancel, budget: Arc::new(Semaphore::new(CLIENT_QUEUE_BYTES)) },
                 pending_upload: None,
-                authenticated: true, viewer_initialized: true, camera_v2: false, read_only,
+                authenticated: true, viewer_initialized: true, camera_v2: false, camera_input_since: 0, read_only,
             });
             receivers.push((receiver, cancelled));
         }

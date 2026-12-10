@@ -109,6 +109,7 @@ export class FrameVizCore {
         this.sceneManager.scene
       );
       this.gizmoManager.controls.pointer = this.sceneManager.pointer;
+      this.gizmoManager.controls.screenVerticalSpan = this.sceneManager.screenVerticalSpan;
       this.gizmoManager.setTransformChangeCallback((handle, pose) => this.onGizmoTransform(handle, pose));
       this.pickingManager = new PickingManager({
         scene: this.sceneManager.scene,
@@ -171,6 +172,7 @@ export class FrameVizCore {
   }
 
   setViewId(viewId: string | undefined): void {
+    if (this.viewId !== viewId) this.cameraViewDirty = false;
     this.viewId = viewId;
     this.pickingManager?.setViewId(viewId);
   }
@@ -872,6 +874,7 @@ export class FrameVizCore {
             this.sceneManager.scene
           );
           this.gizmoManager.controls.pointer = this.sceneManager.pointer;
+          this.gizmoManager.controls.screenVerticalSpan = this.sceneManager.screenVerticalSpan;
           this.gizmoManager.setTransformChangeCallback((handle, pose) => this.onGizmoTransform(handle, pose));
         }
 
@@ -1380,7 +1383,7 @@ export class FrameVizCore {
     if (this.cameraViewDirty) {
       this.cameraViewDirty = false;
       const camera = this.getCameraView();
-      if (camera && this.viewId && !this.cameraMount) this.emitEvent("camera_view_changed", { ...camera, revision: this.sceneRevision });
+      if (camera && this.viewId && !this.cameraMount) this.emitEvent("camera_view_changed", { ...camera, view_id: this.viewId, revision: this.sceneRevision });
     }
   }
 

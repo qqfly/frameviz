@@ -4,7 +4,7 @@ import pytest
 
 import frameviz as fv
 from test_python_scene_tree import standalone, tree_viz
-from test_scene_tree_browser import frames, wait_drawable
+from test_scene_tree_browser import frames, screen, wait_drawable
 from test_widget_browser import widget_pages
 
 
@@ -100,6 +100,17 @@ def test_mounted_pinhole_pixels_picking_and_lock(widget_pages):
     radial = 1+0.12*(xn*xn+yn*yn)
     gx = rect['x']+(rect['width']-640*scale)/2+(318.5+600*xn*radial)*scale
     gy = rect['y']+(rect['height']-480*scale)/2+(236.5+600*yn*radial)*scale
+    for clipping in ([2, 4], [0.2, 0.75]):
+        viz.set_camera_view(clipping=clipping)
+        page.wait_for_function('clip => String(window.__FRAMEVIZ_CORE__.getCameraView().clipping) === String(clip)',
+                               arg=clipping)
+        page.mouse.move(gx, gy)
+        page.mouse.down()
+        page.mouse.move(gx+28, gy, steps=8)
+        page.mouse.up()
+        assert viz.get_transform(mark)['position'] == pytest.approx([0, 0, -1])
+    viz.set_camera_view(clipping=(0.2, 4))
+    page.wait_for_function("String(window.__FRAMEVIZ_CORE__.getCameraView().clipping) === '0.2,4'")
     page.mouse.move(gx, gy)
     page.mouse.down()
     page.mouse.move(gx+45, gy, steps=12)
@@ -123,6 +134,13 @@ def test_mounted_pinhole_pixels_picking_and_lock(widget_pages):
     assert other.evaluate("window.__FRAMEVIZ_CORE__.getCameraView().eye") == pytest.approx([1.5]*3)
     page.reload()
     page.wait_for_function("Math.abs(window.__FRAMEVIZ_CORE__?.getCameraView().eye[0] - 0.2) < 0.000001")
+    viz.remove(mount)
+    page.wait_for_function("!window.__FRAMEVIZ_CORE__.cameraMount")
+    page.mouse.move(450, 240)
+    page.mouse.down()
+    page.mouse.move(500, 240, steps=12)
+    page.mouse.up()
+    page.wait_for_function("Math.abs(window.__FRAMEVIZ_CORE__.getCameraView().eye[0] - 0.2) > 0.05")
 
 
 def test_pending_capture_keeps_camera_and_objects_at_one_revision(tree_viz):
@@ -143,6 +161,82 @@ def test_pending_capture_keeps_camera_and_objects_at_one_revision(tree_viz):
     assert camera['projection'] == {"type": "orthographic", "ortho_height": 2}
     assert position == pytest.approx([0, 0, 0])
     assert viz.get_camera_view()['eye'] == pytest.approx([10, 0, 2])
+
+
+def test_frozen_capture_survives_scene_destruction_and_reclaims_disconnected_owner(tree_viz):
+    import time
+
+    from frameviz._capture import _capture_view, _with_page
+    from frameviz.client import FrameVizClient
+
+    viz, info = tree_viz
+    mount = viz.add_node()
+    box = viz.add_box(parent=mount)
+    viz.set_camera_view(reference_frame=mount, position=[0, 0, 2], quaternion=[0, 0, 0, 1])
+    owner = FrameVizClient(info['ws_url'], token=info['token'])
+    owner.connect()
+    try:
+        interrupted = owner.send_command('create_view', {'capture_from': viz.view_id})['view_id']
+        with _capture_view(viz) as (url, token, width, height):
+            viz._client.send_command('destroy_scene', {'scene_id': viz.scene_id})
+            result = _with_page(url, token, width, height, lambda page: page.evaluate("""box => {
+                const core=window.__FRAMEVIZ_CORE__;
+                return [core.getCameraView().eye, core.objects.has(box)];
+            }""", box))
+            assert result[0] == pytest.approx([0, 0, 2])
+            assert result[1] is True
+    finally:
+        owner.close()
+    deadline = time.monotonic() + 3
+    while interrupted in {view['view_id'] for view in viz._client.send_command('list_views', {})['views']}:
+        assert time.monotonic() < deadline, 'Disconnected owner left a capture View behind'
+        time.sleep(.02)
+
+
+def test_point_tolerance_uses_vertex_depth_at_the_near_plane(widget_pages):
+    viz, _, (page, _) = widget_pages
+    viz.set_camera_view(eye=[0, 0, 0], target=[0, 0, -1], up=[0, 1, 0], fov=90, clipping=(1, 5))
+    viz.set_pick_config(enabled=True, button=0, mode='point', ctrl_modifier=False)
+    page.wait_for_function("window.__FRAMEVIZ_CORE__.getCameraView().clipping[0] === 1")
+    x, y = screen(page, [0.5, 0, -1])
+    for position, visible in (([.508, 0, -.999], False), ([.492, 0, -1.001], True)):
+        point = viz.add_points([[0, 0, 0]], position=position)
+        wait_drawable(page, point)
+        page.mouse.click(x, y)
+        event = viz._client.wait_for_event('picked', timeout=3)
+        assert event is not None, page.evaluate("""([x,y]) => {
+            const core=window.__FRAMEVIZ_CORE__;
+            return [x, y, document.elementFromPoint(x,y)?.tagName, core.pickingManager.getConfig(), core.getCameraView()];
+        }""", [x,y])
+        assert event['hit_type'] == ('point' if visible else 'none')
+        if visible:
+            assert event['handle'] == point
+            assert event['point_world'] == pytest.approx(position)
+        viz.remove(point)
+
+
+def test_pinhole_gizmo_screen_size_is_independent_of_previous_fov(widget_pages):
+    viz, _, (page, _) = widget_pages
+    box = viz.add_box(position=[0, 0, -1])
+    viz.set_camera_view(eye=[0, 0, 0], target=[0, 0, -1], up=[0, 1, 0])
+    viz.attach_gizmo(box, mask=1, scale_mode='screen')
+    wait_drawable(page, box)
+    pinhole = fv.Pinhole(fx=600, fy=600, cx=319.5, cy=239.5, image_size=(640, 480))
+    scales = []
+    for fov in (30, 90):
+        viz.set_camera_view(fov=fov)
+        page.wait_for_function('fov => window.__FRAMEVIZ_CORE__.getCameraView().projection.fov === fov', arg=fov)
+        viz.set_camera_view(projection=pinhole)
+        page.wait_for_function("window.__FRAMEVIZ_CORE__.getCameraView().projection.type === 'pinhole'")
+        frames(page)
+        scales.append(page.evaluate("""() => {
+            const values=[];
+            window.__FRAMEVIZ_CORE__.gizmoManager.controls._gizmo.traverse(part => {
+                if (part.name==='TR_X' && part.visible && part.material.visible) values.push(part.scale.x);
+            });
+            return values;
+        }"""))
+    assert scales[0] and scales[1] == pytest.approx(scales[0])
 
 
 def test_initial_camera_and_old_viewer_rejection(tree_viz, monkeypatch):
