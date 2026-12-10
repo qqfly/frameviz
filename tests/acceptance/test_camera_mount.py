@@ -198,6 +198,8 @@ def test_point_tolerance_uses_vertex_depth_at_the_near_plane(widget_pages):
     viz.set_camera_view(eye=[0, 0, 0], target=[0, 0, -1], up=[0, 1, 0], fov=90, clipping=(1, 5))
     viz.set_pick_config(enabled=True, button=0, mode='point', ctrl_modifier=False)
     page.wait_for_function("window.__FRAMEVIZ_CORE__.getCameraView().clipping[0] === 1")
+    # Project the click after Three.js has rendered with the new camera matrices.
+    frames(page)
     x, y = screen(page, [0.5, 0, -1])
     for position, visible in (([.508, 0, -.999], False), ([.492, 0, -1.001], True)):
         point = viz.add_points([[0, 0, 0]], position=position)

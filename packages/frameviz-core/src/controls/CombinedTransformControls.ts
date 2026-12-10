@@ -125,11 +125,6 @@ const pickerRotateGeometry = new RingGeometry(0.5, 0.65, 12, 1, 0, Math.PI * 2);
 class TransformControlsGizmo extends Object3D {
     public picker: Object3D;
 
-    // Maps to store created objects by name
-    private gizmoMap: Map<string, Object3D> = new Map();
-    private helperMap: Map<string, Object3D> = new Map();
-    private pickerMap: Map<string, Object3D> = new Map();
-
     constructor() {
         super();
         (this as any).type = 'TransformControlsGizmo';
@@ -200,19 +195,19 @@ class TransformControlsGizmo extends Object3D {
             ]
         };
 
-        this.add(this.setupGizmo(gizmoTranslate, this.gizmoMap));
-        this.add(this.setupGizmo(gizmoRotate, this.gizmoMap));
+        this.add(this.setupGizmo(gizmoTranslate, 2));
+        this.add(this.setupGizmo(gizmoRotate));
 
         this.picker = new Object3D();
         this.add(this.picker);
-        this.picker.add(this.setupGizmo(pickerTranslate, this.pickerMap));
-        this.picker.add(this.setupGizmo(pickerRotate, this.pickerMap));
+        this.picker.add(this.setupGizmo(pickerTranslate));
+        this.picker.add(this.setupGizmo(pickerRotate));
 
         // Hide pickers
         this.picker.traverse((child: any) => { child.visible = false; });
     }
 
-    private setupGizmo(gizmoMapDef: any, storeMap: Map<string, Object3D>): Object3D {
+    private setupGizmo(gizmoMapDef: any, partsPerHandle = 1): Object3D {
         const gizmo = new Object3D();
 
         for (const name in gizmoMapDef) {
@@ -221,10 +216,10 @@ class TransformControlsGizmo extends Object3D {
                 const position = gizmoMapDef[name][i][1];
                 const rotation = gizmoMapDef[name][i][2];
                 const scale = gizmoMapDef[name][i][3];
-                const tag = gizmoMapDef[name][i][4];
 
                 object.name = name;
-                object.tag = tag;
+                // Each end of a translation axis has a head and shaft but only one picker.
+                object.userData.handleIndex = Math.floor(i / partsPerHandle);
 
                 if (position) object.position.set(position[0], position[1], position[2]);
                 if (rotation) object.rotation.set(rotation[0], rotation[1], rotation[2]);
@@ -248,8 +243,6 @@ class TransformControlsGizmo extends Object3D {
 
                 gizmo.add(object);
 
-                // Track objects for updates (last one wins if multiple parts per name, usually fine for main handle)
-                storeMap.set(name, object);
             }
         }
         return gizmo;
@@ -551,22 +544,38 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
         this._plane.update(this.worldPosition, this.worldQuaternion, this.eye, this.axis, this._currentMode, this.space);
     }
 
-    private visibleHandle(axis: string, near: number, far: number): boolean {
+    private hitsVisibleHandle(picker: Object3D, camera: PerspectiveCamera | OrthographicCamera): boolean {
+        const view = camera.matrixWorldInverse;
         const point = this._startNorm;
         const matrix = new Matrix4();
-        return this._gizmo.children.some(group => group !== this._gizmo.picker && group.children.some(part => {
-            if (part.name !== axis || !part.visible || !(part instanceof Mesh || part instanceof Line)) return false;
-            matrix.multiplyMatrices(this.camera.matrixWorldInverse, part.matrixWorld);
-            const vertices = part.geometry.getAttribute('position');
-            let min = Infinity;
-            let max = -Infinity;
-            for (let i = 0; i < vertices.count; i++) {
-                const z = -point.fromBufferAttribute(vertices, i).applyMatrix4(matrix).z;
-                min = Math.min(min, z);
-                max = Math.max(max, z);
+        const visibleParts: Mesh[] = [];
+        let fullyVisible = true;
+        for (const group of this._gizmo.children) {
+            if (group === this._gizmo.picker) continue;
+            for (const part of group.children) {
+                if (!(part instanceof Mesh) || !part.visible || part.name !== picker.name
+                    || part.userData.handleIndex !== picker.userData.handleIndex) continue;
+                matrix.multiplyMatrices(view, part.matrixWorld);
+                const vertices = part.geometry.getAttribute('position');
+                let min = Infinity;
+                let max = -Infinity;
+                for (let i = 0; i < vertices.count; i++) {
+                    const depth = -point.fromBufferAttribute(vertices, i).applyMatrix4(matrix).z;
+                    min = Math.min(min, depth);
+                    max = Math.max(max, depth);
+                }
+                if (min < camera.near || max > camera.far) fullyVisible = false;
+                if (min <= camera.far && max >= camera.near) visibleParts.push(part);
             }
-            return min <= far && max >= near;
-        }));
+        }
+        if (visibleParts.length === 0) return false;
+        if (fullyVisible) return true;
+        // The proxy only supplies picking tolerance. When clipping cuts the
+        // handle, only the rendered surface at the pointer can take the drag.
+        return _raycaster.intersectObjects(visibleParts, false).some(hit => {
+            const depth = -point.copy(hit.point).applyMatrix4(view).z;
+            return depth >= camera.near && depth <= camera.far;
+        });
     }
 
     private pointerAxis(pointer: Vector2): string | null {
@@ -576,12 +585,8 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
         _raycaster.setFromCamera(pointer, camera);
         const hits = _raycaster.intersectObject(this._gizmo.picker, true);
         const clippedCamera = camera instanceof PerspectiveCamera || camera instanceof OrthographicCamera;
-        const hit = hits.find(hit => {
-            if (!hit.object.visible) return false;
-            if (!clippedCamera) return true;
-            const depth = -this._endNorm.copy(hit.point).applyMatrix4(camera.matrixWorldInverse).z;
-            return depth >= camera.near && depth <= camera.far && this.visibleHandle(hit.object.name, camera.near, camera.far);
-        });
+        const hit = hits.find(hit => hit.object.visible
+            && (!clippedCamera || this.hitsVisibleHandle(hit.object, camera)));
         return hit?.object.name ?? null;
     }
 

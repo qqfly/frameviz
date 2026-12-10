@@ -1658,7 +1658,7 @@ class Viz:
     def get_camera_pose(self) -> Dict[str, Any]:
         """Get the current camera pose (viewer-side).
 
-        Raises an error if no authenticated viewer is available or the correlated response times out.
+        Raises an error if no initialized viewer is available or the correlated response times out.
         """
         result = self._client.send_command(
             "get_camera_pose",

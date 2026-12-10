@@ -310,6 +310,69 @@ def test_incompatible_viewer_preserves_presentation_and_registration(h):
     assert h.request(unsupported, 'get_camera_view', {})['error']['code'] == 'ERR_INVALID_SCOPE'
 
 
+def test_rejected_direct_viewer_cannot_answer_live_queries_or_receive_updates(h):
+    scene = 'camera'
+    view = h.view(scene)
+    pose = {'eye': [9, 5, 4], 'target': [0, 0, 0], 'up': [0, 0, 1]}
+    h.cmd('set_camera_view', view_id=view, camera_view={
+        **pose, 'projection': {'type': 'orthographic', 'ortho_height': 4},
+    })
+
+    old = h.viewer(view, auth=False)
+    old.send(json.dumps({'type': 'auth', 'token': h.token}))
+    assert json.loads(old.recv(timeout=2))['ok']
+    assert json.loads(old.recv(timeout=2))['type'] == 'view_unavailable'
+    viz = Viz(h.c, scene, view, owns_view=False)
+    assert not viz.is_viewer_ready()
+    assert h.cmd('get_camera_view', view_id=view)['eye'] == pose['eye']
+    with pytest.raises(RuntimeError, match='ERR_VIEWER_UNAVAILABLE'):
+        viz.get_camera_pose()
+    for command in ('get_pick_config', 'get_picked_info'):
+        with pytest.raises(RuntimeError, match='ERR_VIEWER_UNAVAILABLE'):
+            h.cmd(command, view_id=view)
+
+    modern = h.viewer(view, camera_v2=True)
+    assert viz.is_viewer_ready()
+    h.box(scene)
+    assert json.loads(modern.recv(timeout=2))['command'] == 'add_primitive'
+    result = h.cmd('get_camera_pose', view_id=view)
+    query = json.loads(modern.recv(timeout=2))
+    assert query['command'] == 'get_camera_pose'
+    request_id = result['request_id']
+    assert query['args']['request_id'] == request_id
+    with pytest.raises(TimeoutError):
+        old.recv(timeout=.15)
+
+    def answer(socket, eye):
+        socket.send(json.dumps({
+            'type': 'event', 'protocol_version': PROTOCOL_VERSION,
+            'name': 'camera_pose_response', 'data': {**pose, 'eye': eye, 'request_id': request_id},
+        }))
+
+    answer(old, [1.5, 1.5, 1.5])
+    assert h.request(old, 'get_camera_view', {})['ok']
+    answer(modern, pose['eye'])
+    matches_query = lambda event: event.get('request_id') == request_id
+    reply = h.c.wait_for_event('camera_pose_response', timeout=2, filter_fn=matches_query)
+    assert reply['eye'] == pose['eye']
+
+
+def test_incompatible_unbound_viewer_can_join_next_compatible_view(h):
+    old = h.viewer()
+    advanced = h.cmd('create_view', scene_id='camera', camera_view={
+        'projection': {'type': 'orthographic', 'ortho_height': 4},
+    })['view_id']
+    assert not h.cmd('get_viewer_status', view_id=advanced)['ready']
+    with pytest.raises(TimeoutError):
+        old.recv(timeout=.15)
+
+    free = h.view('camera')
+    init = json.loads(old.recv(timeout=2))
+    assert init['type'] == 'init' and init['view_id'] == free
+    assert json.loads(old.recv(timeout=2))['type'] == 'scene_snapshot'
+    assert h.cmd('get_viewer_status', view_id=free)['ready']
+
+
 def test_automatic_scene_ids_and_rejected_view_creation_preserve_existing_scenes(h):
     first = h.cmd('create_view', view_id='v_1', scene_id='s_1')
     with pytest.raises(RuntimeError, match='ERR_ALREADY_EXISTS'):
