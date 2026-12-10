@@ -77,10 +77,10 @@ def test_rigid_frames_drag_pick_reload_and_independent_cameras(standalone):
                     assert world(page, child) == pytest.approx([0, 2, 0], abs=1e-7)
 
                 p, q = pages
-                first.set_camera_pose((0, -7, 6), (0, 1, 0), up=(0, 0, 1))
-                second.set_camera_pose((6, -8, 4), (0, 1, 0), up=(0, 0, 1))
-                first.set_camera_controls(fov=42)
-                second.set_camera_controls(fov=57)
+                first.set_camera_view(eye=(0, -7, 6), target=(0, 1, 0), up=(0, 0, 1))
+                second.set_camera_view(eye=(6, -8, 4), target=(0, 1, 0), up=(0, 0, 1))
+                first.set_camera_view(fov=42)
+                second.set_camera_view(fov=57)
                 first.set_pick_config(enabled=True, mode="object", button=0, ctrl_modifier=False)
                 frames(p)
                 frames(q)
@@ -187,7 +187,7 @@ def test_point_pick_reports_global_index_for_second_render_chunk(standalone):
                 page = browser.new_page(viewport={"width": 920, "height": 660})
                 page.goto(f"{info['viewer_url']}?view_id={view['view_id']}&ws_port={info['port']}#token={info['token']}")
                 wait_drawable(page, handle)
-                viz.set_camera_pose((0, -8, 5), (0, 0, 0), up=(0, 0, 1))
+                viz.set_camera_view(eye=(0, -8, 5), target=(0, 0, 0), up=(0, 0, 1))
                 viz.set_pick_config(enabled=True, mode="point", button=0, ctrl_modifier=False, point_threshold=.08)
                 frames(page)
                 page.mouse.click(*screen(page, [2, 0, 0]))

@@ -22,7 +22,7 @@ int main(int argc, char **argv) {
     label.parent = model;
     viz->addText3D("3D label - moves with model", {0, 0, 1}, 14, {0, 0, 0}, "rgba(255,255,255,0.9)", label);
     viz->addText2D("Screen label - stays here", 24, 65, 14, {0, 0, 0});
-    viz->setCameraPose({2.3f, -3.5f, 2.2f}, {0.25f, 0, 0.45f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{2.3f, -3.5f, 2.2f}, {0.25f, 0, 0.45f}, {0, 0, 1}}});
     auto ready = viz->waitForEvent("object_ready", [&](const json &event) {
         return event.value("handle", "") == model;
     }, std::chrono::seconds(10));

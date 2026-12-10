@@ -165,7 +165,7 @@ def mock_viz(mock_client):
     mock_server.configure_response("set_color", {})
     mock_server.configure_response("set_visible", {})
     mock_server.configure_response("remove_object", {})
-    mock_server.configure_response("set_camera_pose", {})
+    mock_server.configure_response("set_camera_view", {})
     mock_server.configure_response("set_camera_controls", {})
     mock_server.configure_response("reset_camera", {})
     mock_server.configure_response("set_view", {})

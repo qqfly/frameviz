@@ -73,7 +73,7 @@ def run():
                 second=browser.new_page();second.goto(f'http://127.0.0.1:{server.server_port}/?ws_port={port}&view_id={sibling["view_id"]}#token={token}')
                 second.wait_for_function('document.querySelector("#status").textContent.includes("→")')
                 sibling_viz=Viz(clients[0],scene,sibling['view_id'],owns_view=False)
-                viz[0].set_camera_pose((3,4,5),(0,0,0));sibling_viz.set_camera_pose((7,8,9),(0,0,0))
+                viz[0].set_camera_view(eye=(3,4,5),target=(0,0,0));sibling_viz.set_camera_view(eye=(7,8,9),target=(0,0,0))
                 def cross_query(i):
                     pose=(viz[0] if i%2==0 else sibling_viz).get_camera_pose()
                     assert np.allclose(pose['eye'],[3,4,5] if i%2==0 else [7,8,9]);return pose

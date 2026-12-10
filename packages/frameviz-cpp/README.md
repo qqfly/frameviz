@@ -22,6 +22,7 @@ viz->onWidgetChange(number, [&, box](const frameviz::json &event) {
   viz->setTransform(box, frameviz::RigidPose{{event.at("value").get<float>(), 0, 0}});
 });
 viz->setWidgetValue(number, 0);         // Update the views silently.
+viz->setCameraView({frameviz::CameraPose{{3, -4, 5}, {0, 0, 0}}, 45.0f});
 auto camera = viz->getCameraView();     // Same JSON fields as Python.
 auto scene = viz->getDisplayState(true); // Include available bounds.
 ```

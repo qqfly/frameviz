@@ -6,7 +6,7 @@ import numpy as np
 def build(viz):
     target = viz.add_axes(length=.45, position=[1, 1, .5], name="Goal")
     viz.set_view_config(show_axes=False, show_grid=True)
-    viz.set_camera_pose([4, -5, 3], [0, 0, .5])
+    viz.set_camera_view(eye=[4, -5, 3], target=[0, 0, .5])
     viz.attach_gizmo(target, mask=7, size=.6)
     path = None
 

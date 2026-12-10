@@ -53,7 +53,7 @@ def test_real_pick_callback_can_command_and_query_without_polling(standalone, au
                 page = browser.new_page(viewport={'width': 1000, 'height': 720})
                 page.goto(f"{info['viewer_url']}?view_id={view}&ws_port={info['port']}#token={info['token']}")
                 page.wait_for_function('(h)=>window.__FRAMEVIZ_CORE__?.objects.has(h)', arg=handle)
-                viz.set_camera_pose((0, -8, 6), (0, 0, 0), up=(0, 0, 1))
+                viz.set_camera_view(eye=(0, -8, 6), target=(0, 0, 0), up=(0, 0, 1))
                 viz.set_pick_config(enabled=True, mode='object', button=0, ctrl_modifier=False)
                 assert viz.get_pick_config()['enabled']
                 page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')

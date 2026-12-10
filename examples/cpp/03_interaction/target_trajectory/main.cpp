@@ -13,7 +13,7 @@ int main() {
     goalOptions.name = "Goal";
     const auto goal = viz->addAxes(0.45f, 0.02f, {1, 1, 0.5f}, {0, 0, 0, 1}, goalOptions);
     viz->setViewConfig({{"show_axes", false}, {"show_grid", true}});
-    viz->setCameraPose({4, -5, 3}, {0, 0, 0.5f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{4, -5, 3}, {0, 0, 0.5f}, {0, 0, 1}}});
     viz->attachGizmo(goal, 0x07, 0.6f);
     Handle path;
     auto redraw = [&](const Vec3 &position) {

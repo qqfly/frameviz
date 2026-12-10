@@ -66,7 +66,14 @@ int main(int argc, char **argv) {
     require(calls == 1, "Manual poll did not dispatch the widget event");
     viz->removeWidget(slider);
     require(viz->listWidgets().empty(), "Widget removal did not persist");
+    const auto originalCamera = viz->getCameraView();
+    viz->setCameraView({std::nullopt, 51.0f});
+    require(viz->getCameraView().at("eye") == originalCamera.at("eye"),
+            "Changing the field of view moved the camera");
+    viz->setCameraView({CameraPose{{6, -4, 5}, {0, 0, 0}}});
     const auto camera = viz->getCameraView();
+    require(camera.at("projection").at("fov") == 51,
+            "Changing the pose reset the field of view");
     const auto closer = viz->addWidget("button", "Close SDK connection");
     std::promise<void> closed;
     auto closeResult = closed.get_future();

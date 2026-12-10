@@ -16,14 +16,15 @@ def test_installed_cpp_auto_and_manual_widget_callbacks_and_state(h, tmp_path):
     view = h.view("interop")
     python = Viz(h.c, "interop", view, owns_view=False)
     camera = {"eye": [3, -4, 5], "target": [0, 0, 0], "up": [0, 0, 1],
-              "projection": {"type": "perspective", "fov": 42}}
-    python.set_camera_view(camera)
+              "projection": {"type": "perspective", "fov": 42}, "clipping": "auto"}
+    python.set_camera_view(eye=camera["eye"], target=camera["target"], fov=42)
     env = dict(os.environ, FRAMEVIZ_AUTH_TOKEN=h.token,
                FRAMEVIZ_DISCOVERY_PATH=str(tmp_path / "unused.json"))
     result = subprocess.run([binary, h.url, view], env=env, capture_output=True,
                             text=True, timeout=15)
     assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout) == python.get_camera_view() == camera
+    updated_camera = {**camera, "eye": [6, -4, 5], "projection": {"type": "perspective", "fov": 51}}
+    assert json.loads(result.stdout) == python.get_camera_view() == updated_camera
     state = python.get_display_state(include_bounds=True)
     box = state["objects"][0]
     assert box["world_transform"]["position"] == [2.5, 0, 0]

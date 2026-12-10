@@ -133,7 +133,7 @@ viz.keep_running()
 ```python
 second = fv.open(title="Top view", share_scene=viz.scene_id)
 second.set_view_config(show_axes=False)
-second.set_camera_pose(eye=(0.01, 0, 8), target=(0, 0, 0.4), up=(0, 1, 0))
+second.set_camera_view(eye=(0.01, 0, 8), target=(0, 0, 0.4), up=(0, 1, 0))
 ```
 
 ![透视与俯视窗口中的共享对象更新](docs/media/multi-view.webp)
@@ -191,7 +191,7 @@ python examples/apps/simple_slider/python/run_browser_demo.py
 
 ## C++ 与更多案例
 
-C++ SDK 使用同一 Host/协议与对象句柄流程，API 采用 `addMesh`、`updateInstances`、`setCameraPose`、`attachGizmo` 等驼峰命名。参见 [C++ 安装](packages/frameviz-cpp/README.md)、[C++ 示例](examples/cpp/README.md)和[示例索引](examples/README.md)。上述动图由 Python 驱动，Vue 案例使用真实组件；并非逐项重新录制了 C++ 示例。
+C++ SDK 使用同一 Host/协议与对象句柄流程，API 采用 `addMesh`、`updateInstances`、`setCameraView`、`attachGizmo` 等驼峰命名。参见 [C++ 安装](packages/frameviz-cpp/README.md)、[C++ 示例](examples/cpp/README.md)和[示例索引](examples/README.md)。上述动图由 Python 驱动，Vue 案例使用真实组件；并非逐项重新录制了 C++ 示例。
 
 应用场景还包括[合成机械臂](examples/python/04_robotics/use_robot_arm.py)、[占据格实例](examples/python/01_basic_primitives/use_instancing.py)和[独立应用](examples/apps/README.md)。
 

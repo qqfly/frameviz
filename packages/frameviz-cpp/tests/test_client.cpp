@@ -686,7 +686,7 @@ TEST(VizTest, DISABLED_SetCameraPose)
         GTEST_SKIP() << "Viewer not ready; skipping camera pose test.";
     }
 
-    viz->setCameraPose({5, 5, 3}, {0, 0, 0}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{5, 5, 3}, {0, 0, 0}, {0, 0, 1}}});
 
     CameraPose cam = viz->getCameraPose();
     EXPECT_FLOAT_EQ(cam.eye[0], 5.0f);

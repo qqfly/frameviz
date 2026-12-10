@@ -19,6 +19,27 @@ describe("command argument validation", () => {
     expect(result.ok).toBe(false);
   });
 
+  it("allows an empty instance frame but rejects negative buffer dimensions", () => {
+    expect(validateCommandArgs("create_buffer", {
+      size_bytes: 0,
+      dtype: "f32",
+      shape: [0, 3],
+    }).ok).toBe(true);
+    expect(validateCommandArgs("update_instances", {
+      handle: "h_1",
+      positions: { buffer_id: "b_1", dtype: "f32", shape: [0, 3] },
+    }).ok).toBe(true);
+    expect(validateCommandArgs("create_buffer", {
+      size_bytes: 0,
+      dtype: "f32",
+      shape: [-1, 3],
+    }).ok).toBe(false);
+    expect(validateCommandArgs("add_points", {
+      scene_id: "s_1",
+      chunks: [{ positions: { buffer_id: "b_1", dtype: "f32", shape: [0, 3] } }],
+    }).ok).toBe(false);
+  });
+
   it("rejects remove_object with both scene_id and view_id", () => {
     const result = validateCommandArgs("remove_object", {
       handle: "h_1",
@@ -34,6 +55,16 @@ describe("command argument validation", () => {
       mode: "fit_object",
     });
     expect(result.ok).toBe(false);
+  });
+
+  it("accepts a separate camera projection or a complete look-at pose", () => {
+    const validate = (camera_view: object) =>
+      validateCommandArgs("set_camera_view", { view_id: "v_1", camera_view }).ok;
+    expect(validate({ projection: { type: "perspective", fov: 50 } })).toBe(true);
+    expect(validate({ eye: [1, 1, 1], target: [0, 0, 0], up: [0, 0, 1] })).toBe(true);
+    expect(validate({ eye: [1, 1, 1] })).toBe(false);
+    expect(validate({ projection: { type: "perspective", fov: 200 } })).toBe(false);
+    expect(validate({})).toBe(false);
   });
 
   it("rejects invalid add_points positions shape", () => {

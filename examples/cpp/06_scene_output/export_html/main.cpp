@@ -9,7 +9,7 @@ int main() {
     auto viz = frameviz::Viz::open("ws://127.0.0.1:9527", "Lesson", 800, 600, true, std::nullopt, 0);
     auto box = viz->addBox({0.6f, 0.6f, 0.6f}, {0, 0, 0.3f}, {0, 0, 0, 1}, {0.192f, 0.522f, 0.745f});
     viz->addPlane(4, 3, {0, 0, 0}, {0, 0, 0, 1}, {0.886f, 0.910f, 0.941f});
-    viz->setCameraPose({3, -4, 3}, {0.5f, 0, 0.3f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{3, -4, 3}, {0.5f, 0, 0.3f}, {0, 0, 1}}});
     viz->setViewConfig({{"show_axes", false}, {"show_grid", false}});
     // Times are seconds. Poses contain xyz translation and xyzw rotation.
     const json tracks = {{box, json::array({

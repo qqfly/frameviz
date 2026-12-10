@@ -36,7 +36,7 @@ def main():
         viz.add_plane(width=6, height=6, color=[0.3, 0.3, 0.3, 0.5])
         viz.add_axes(length=1)
         joints, _ = build_arm(viz)
-        viz.set_camera_pose(eye=[4, 4, 3], target=[1.2, 0, 0.1], up=[0, 0, 1])
+        viz.set_camera_view(eye=[4, 4, 3], target=[1.2, 0, 0.1], up=[0, 0, 1])
         viz.add_text_2d("Planar arm · local joint poses", x=12, y=12, color="white")
         for step in range(200):
             t = step * 0.05

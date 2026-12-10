@@ -41,7 +41,7 @@ def main():
     # Set camera position
     print("\n--- Camera Control ---")
     print("Setting camera to view from above-front")
-    viz.set_camera_pose(eye=[5, 5, 4], target=[0, 0, 0], up=[0, 0, 1])
+    viz.set_camera_view(eye=[5, 5, 4], target=[0, 0, 0], up=[0, 0, 1])
     time.sleep(1)
     
     # Attach gizmo to box
@@ -83,7 +83,7 @@ def main():
         angle = i * 10 * np.pi / 180
         x = 5 * np.cos(angle)
         y = 5 * np.sin(angle)
-        viz.set_camera_pose(eye=[x, y, 4], target=[0, 0, 0], up=[0, 0, 1])
+        viz.set_camera_view(eye=[x, y, 4], target=[0, 0, 0], up=[0, 0, 1])
         time.sleep(0.1)
     
     print("\n✅ Test complete!")

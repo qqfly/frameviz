@@ -1,3 +1,4 @@
+import type { PointerProjection, RenderCamera } from './CameraProjection.js';
 import * as THREE from "three";
 
 export type PickMode = "object" | "point";
@@ -26,7 +27,8 @@ type Highlight = { object: Drawable; original: THREE.Material | THREE.Material[]
 
 export interface PickingManagerOptions {
   scene: THREE.Scene;
-  camera: THREE.Camera;
+  camera: RenderCamera;
+  pointer?: PointerProjection;
   domElement: HTMLElement;
   objects: Map<string, THREE.Object3D>;
   viewId?: string;
@@ -50,7 +52,8 @@ const DEFAULT_PICK_CONFIG: Required<PickConfig> = {
  */
 export class PickingManager {
   private scene: THREE.Scene;
-  private camera: THREE.Camera;
+  camera: RenderCamera;
+  private pointer?: PointerProjection;
   private domElement: HTMLElement;
   private objects: Map<string, THREE.Object3D>;
   private onEvent?: (name: string, data: Record<string, unknown>) => void;
@@ -78,6 +81,7 @@ export class PickingManager {
   constructor(options: PickingManagerOptions) {
     this.scene = options.scene;
     this.camera = options.camera;
+    this.pointer = options.pointer;
     this.domElement = options.domElement;
     this.objects = options.objects;
     this.onEvent = options.onEvent;
@@ -142,6 +146,14 @@ export class PickingManager {
     this.domElement.removeEventListener("contextmenu", this.onContextMenu);
   }
 
+  private hitPosition(hit: THREE.Intersection, out: THREE.Vector3): THREE.Vector3 {
+    if (hit.object instanceof THREE.Points && hit.index !== undefined) {
+      const positions = hit.object.geometry.attributes.position;
+      return out.fromBufferAttribute(positions, hit.index).applyMatrix4(hit.object.matrixWorld);
+    }
+    return out.copy(hit.point);
+  }
+
   private handleMouseDown(event: MouseEvent): void {
     if (!this.config.enabled) return;
     if (event.button !== this.config.button) return;
@@ -152,8 +164,11 @@ export class PickingManager {
     }
 
     const rect = this.domElement.getBoundingClientRect();
-    this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+    const x = event.clientX - rect.left;
+    const y = event.clientY - rect.top;
+    const inImage = this.pointer ? this.pointer(x, y, this.mouse) : true;
+    if (!this.pointer) this.mouse.set(x/rect.width*2-1, 1-y/rect.height*2);
+    this.camera.updateMatrixWorld();
     this.raycaster.setFromCamera(this.mouse, this.camera);
 
     const visible = (object: THREE.Object3D): boolean => {
@@ -166,7 +181,11 @@ export class PickingManager {
     this.raycaster.params.Points.threshold = this.config.point_threshold;
     this.raycaster.params.Line.threshold = this.config.line_threshold;
     const drawables = [...this.objects.values()].filter(visible);
-    const allIntersects = this.raycaster.intersectObjects(drawables, true).filter(hit => visible(hit.object));
+    const point = new THREE.Vector3();
+    const allIntersects = inImage ? this.raycaster.intersectObjects(drawables, true).filter(hit => {
+      const depth = -this.hitPosition(hit, point).applyMatrix4(this.camera.matrixWorldInverse).z;
+      return depth >= this.camera.near && depth <= this.camera.far && visible(hit.object);
+    }) : [];
 
     const modifiers = {
       ctrl: event.ctrlKey,
@@ -206,18 +225,13 @@ export class PickingManager {
     if (isPointCloud) hitType = "point";
     else if (isLine) hitType = "line";
 
-    let pointWorld: number[] = hit.point.toArray();
+    const pointWorld = this.hitPosition(hit, point).toArray();
     let normalWorld: number[] = [0, 0, 1];
     let pointIndex: number | null = null;
 
     if (isPointCloud && hit.index !== undefined) {
-      const positions = (hit.object as THREE.Points).geometry.attributes.position;
-      pointWorld = new THREE.Vector3(
-        positions.getX(hit.index), positions.getY(hit.index), positions.getZ(hit.index)
-      ).applyMatrix4(hit.object.matrixWorld).toArray();
       pointIndex = hit.index + (hit.object.userData.pointOffset ?? 0);
     } else if (isLine && hit.index !== undefined) {
-      pointWorld = hit.point.toArray();
       pointIndex = hit.index;
     } else if (hit.face) {
       normalWorld = hit.face.normal

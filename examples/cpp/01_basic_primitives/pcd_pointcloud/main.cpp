@@ -187,8 +187,7 @@ int main(int argc, char **argv)
     auto viz = Viz::open();
     auto handle = viz->addPoints(positions, colors, 2.0f);
     viz->addAxes(0.5f);
-    viz->setCameraPose({2.0f, -2.0f, 1.5f}, {0.0f, 0.0f, 0.0f},
-                       {0.0f, 0.0f, 1.0f});
+    viz->setCameraView({frameviz::CameraPose{{2.0f, -2.0f, 1.5f}, {0.0f, 0.0f, 0.0f}}});
     viz->addText2D("PCD loaded (ASCII). Press Enter to exit.", 12, 12, 14,
                    {1, 1, 1});
 

@@ -42,7 +42,7 @@ const isRgba = (value: unknown): boolean =>
   isArrayOf(value, isColorComponent, 4);
 
 const isShape = (value: unknown): boolean =>
-  isArrayOf(value, (item) => isInteger(item) && item > 0);
+  isArrayOf(value, (item) => isInteger(item) && item >= 0);
 
 const isBufferRef = (
   value: unknown,
@@ -387,7 +387,7 @@ const COMMAND_VALIDATORS: Record<string, (args: unknown) => string | null> = {
       ...nodeOptions, positions, colors, color: isColor, size: isNumber, group_id: isNonEmptyString,
       chunks: (value) => Array.isArray(value) && value.length > 0 &&
         value.every(chunk => isObject(chunk) && isObject(chunk.positions) &&
-          Array.isArray(chunk.positions.shape) &&
+          Array.isArray(chunk.positions.shape) && chunk.positions.shape[0] > 0 &&
           validateObject(chunk, { positions }, { colors }) === null &&
           (chunk.colors === undefined || (isObject(chunk.colors) && Array.isArray(chunk.colors.shape) &&
             chunk.colors.shape[0] === chunk.positions.shape[0]))),
@@ -535,6 +535,20 @@ const COMMAND_VALIDATORS: Record<string, (args: unknown) => string | null> = {
       { view_id: isNonEmptyString, eye: isVec3, target: isVec3, up: isVec3 },
       {}
     ),
+  set_camera_view: (args) =>
+    validateObject(args, {
+      view_id: isNonEmptyString,
+      camera_view: (value) => {
+        if (!isObject(value)) return false;
+        const hasPose = ["eye", "target", "up"].some(key => key in value);
+        if (hasPose && ![value.eye, value.target, value.up].every(isVec3)) return false;
+        if (!("projection" in value)) return hasPose;
+        const projection = value.projection;
+        return isObject(projection) && projection.type === "perspective"
+          && typeof projection.fov === "number" && projection.fov >= 10 && projection.fov <= 120;
+      },
+    }),
+  get_camera_view: (args) => validateObject(args, { view_id: isNonEmptyString }),
   get_camera_pose: (args) => validateObject(args, { view_id: isNonEmptyString }),
   reset_camera: validateResetCamera,
   set_camera_controls: (args) =>

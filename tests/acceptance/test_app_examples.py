@@ -1,7 +1,9 @@
 """Opt-in browser walkthrough of the two original applications and both backends."""
 from contextlib import ExitStack, contextmanager
+import html
 import json
 import os
+from queue import Queue
 import secrets
 import socket
 import subprocess
@@ -99,7 +101,8 @@ def test_existing_app_slider_changes_the_real_scene(app, language, tree_viz, sta
         stack.callback(browser.close)
         page = browser.new_page(viewport={"width": 1280, "height": 800})
         fragment = urlencode({"token": info["token"], "business_token": token})
-        page.goto(f"http://127.0.0.1:{vite_port}/?ws_port={info['port']}#{fragment}")
+        app_url = f"http://127.0.0.1:{vite_port}/?ws_port={info['port']}#{fragment}"
+        page.goto(app_url)
         expect(page.get_by_text("Backend: Connected", exact=True)).to_be_visible(timeout=15000)
         deadline = time.monotonic() + 10
         before = []
@@ -124,7 +127,7 @@ def test_existing_app_slider_changes_the_real_scene(app, language, tree_viz, sta
         else:
             pytest.fail("Application slider did not change any Host pose")
         assert page.locator("canvas").count() >= (1 if slider_app else 2)
-        if slider_app and language == "cpp":
+        if slider_app:
             import frameviz as fv
 
             monkeypatch.setenv("FRAMEVIZ_DISCOVERY_PATH", str(discovery))
@@ -133,8 +136,37 @@ def test_existing_app_slider_changes_the_real_scene(app, language, tree_viz, sta
             attached = fv.connect(view_id=viewer["view_id"])
             try:
                 handle = current[0]["handle"]
-                attached.set_transform(handle, position=[-.75, 0, .5])
-                state = viz._client.send_command("get_scene_snapshot", query)
-                assert next(o for o in state["objects"] if o["handle"] == handle)["pose"]["pos"] == [-.75, 0, .5]
+                if language == "cpp":
+                    attached.set_transform(handle, position=[-.75, 0, .5])
+                    state = viz._client.send_command("get_scene_snapshot", query)
+                    assert next(o for o in state["objects"] if o["handle"] == handle)["pose"]["pos"] == [-.75, 0, .5]
+                else:
+                    events = Queue()
+                    unsubscribe = attached.on_viewer_status(events.put)
+                    assert attached.is_viewer_ready()
+
+                    mirror = browser.new_page()
+                    url = html.escape(attached.get_viewer_url(), quote=True)
+                    mirror.set_content(f'<iframe src="{url}" width="800" height="600"></iframe>')
+                    iframe = mirror.locator("iframe").element_handle().content_frame()
+                    iframe.wait_for_function("(h) => window.__FRAMEVIZ_CORE__?.objects.has(h)", arg=handle)
+                    with mirror.expect_event("framenavigated", predicate=lambda frame: frame == iframe):
+                        iframe.evaluate("location.reload()")
+                    iframe.wait_for_function("(h) => window.__FRAMEVIZ_CORE__?.objects.has(h)", arg=handle)
+                    mirror.close()
+                    assert attached.is_viewer_ready()
+
+                    page.goto("about:blank")
+                    binding = {"view_id": attached.view_id, "scene_id": viewer["scene_id"]}
+                    assert events.get(timeout=5) == {**binding, "ready": False}
+                    assert not attached.is_viewer_ready()
+                    page.goto(app_url)
+                    expect(page.get_by_text(f"View: {attached.view_id}", exact=True)).to_be_visible(timeout=15000)
+                    expect(page.get_by_text(f"Scene: {viewer['scene_id']}", exact=True)).to_be_visible()
+                    assert events.get(timeout=5) == {**binding, "ready": True}
+                    assert attached.is_viewer_ready()
+                    state = viz._client.send_command("get_scene_snapshot", query)
+                    assert any(obj["handle"] == handle for obj in state["objects"])
+                    unsubscribe()
             finally:
                 attached.close()

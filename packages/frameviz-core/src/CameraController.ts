@@ -1,3 +1,4 @@
+import type { PointerProjection, RenderCamera } from './CameraProjection.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
@@ -23,7 +24,8 @@ export const VIEW_PRESETS: Record<ViewPresetName, ViewPreset> = {
 };
 
 export interface CameraControllerOptions {
-  camera: THREE.PerspectiveCamera;
+  camera: RenderCamera;
+  pointer?: PointerProjection;
   domElement: HTMLElement;
   initialDistance?: number;
 }
@@ -34,10 +36,13 @@ export interface CameraControllerOptions {
  */
 export class CameraController {
   private orbit: OrbitControls;
+  private readonly orbitUp: THREE.Vector3;
   private animationFrame: number | undefined;
 
   get controls(): OrbitControls { return this.orbit; }
-  private camera: THREE.PerspectiveCamera;
+  private camera: RenderCamera;
+  private pointer?: PointerProjection;
+  private locked = false;
   private domElement: HTMLElement;
   private initialDistance: number;
 
@@ -60,6 +65,7 @@ export class CameraController {
 
   constructor(options: CameraControllerOptions) {
     this.camera = options.camera;
+    this.pointer = options.pointer;
     this.domElement = options.domElement;
     this.initialDistance = options.initialDistance ?? 1.5;
 
@@ -70,6 +76,7 @@ export class CameraController {
     // (TrackballControls, ArcballControls) remove this restriction but lose the
     // fixed up-direction, which is undesirable for Z-up robotics/industrial scenes.
     // Decision: keep current behavior. See docs/INTERACTION.md
+    this.orbitUp = this.camera.up.clone().normalize();
     this.orbit = new OrbitControls(this.camera, this.domElement);
     this.controls.enableDamping = false;  // P1-1: Default off for precise control
     this.controls.enableZoom = false;
@@ -91,15 +98,32 @@ export class CameraController {
     this.domElement.addEventListener('wheel', this.wheelHandler, { passive: false });
   }
 
+  setCamera(camera: RenderCamera): void {
+    this.camera = camera;
+    this.controls.object = camera;
+  }
+
+  setLocked(locked: boolean): void {
+    if (this.locked === locked) return;
+    this.cancelAnimation();
+    this.locked = locked;
+    this.controls.enabled = !locked;
+  }
+
+  get isLocked(): boolean {
+    return this.locked;
+  }
+
   setPose(eye: number[], target: number[], up?: number[]): boolean {
     this.cancelAnimation();
     const previous = this.controls;
-    const axis = up && new THREE.Vector3().fromArray(up);
-    const rebind = !!axis && !axis.clone().normalize().equals(this.camera.up.clone().normalize());
+    const axis = (up ? new THREE.Vector3().fromArray(up) : this.camera.up.clone()).normalize();
+    const rebind = !axis.equals(this.orbitUp);
 
     if (rebind) {
       // OrbitControls captures camera.up at construction.
-      this.camera.up.copy(axis.clone().normalize());
+      this.camera.up.copy(axis);
+      this.orbitUp.copy(axis);
       previous.dispose();
       this.orbit = new OrbitControls(this.camera, this.domElement);
       const { enabled, enableDamping, dampingFactor, enableRotate, enablePan, enableZoom,
@@ -113,7 +137,7 @@ export class CameraController {
       previous.enableDamping = true;
     }
 
-    if (axis) this.camera.up.copy(axis);
+    this.camera.up.copy(axis);
     this.camera.position.fromArray(eye);
     this.controls.target.fromArray(target);
     this.controls.update();
@@ -136,6 +160,7 @@ export class CameraController {
     fitAll: boolean = false,
     objects?: Map<string, THREE.Object3D>
   ): void {
+    if (this.locked) return;
     const preset = VIEW_PRESETS[viewName];
     if (!preset) return;
 
@@ -153,7 +178,8 @@ export class CameraController {
         box.getSize(size);
         const maxDim = Math.max(size.x, size.y, size.z);
         if (Number.isFinite(maxDim) && maxDim > 0) {
-          distance = maxDim * 2.5; // Adjust distance to fit all
+          distance = maxDim * 2.5;
+          this.fitOrthographic(size.length());
         }
       }
     }
@@ -217,7 +243,7 @@ export class CameraController {
   handleZoom(event: WheelEvent, objects?: Map<string, THREE.Object3D>): void {
     event.preventDefault();
 
-    if (!this.zoomEnabled) {
+    if (this.locked || !this.zoomEnabled) {
       return;
     }
 
@@ -226,24 +252,45 @@ export class CameraController {
     const deltaY = this.invertWheelZoom ? -event.deltaY : event.deltaY;
     const delta = deltaY > 0 ? zoomFactor : 1 / zoomFactor;
 
+    const rect = this.domElement.getBoundingClientRect();
+    if (this.pointer && !this.pointer(event.clientX - rect.left, event.clientY - rect.top, this.mouseZoom)) return;
+    if (this.camera instanceof THREE.OrthographicCamera) {
+      const before = this.pointer && this.zoomToCursorEnabled
+        ? new THREE.Vector3(this.mouseZoom.x, this.mouseZoom.y, 0).unproject(this.camera)
+        : undefined;
+      this.camera.zoom = THREE.MathUtils.clamp(this.camera.zoom / delta, 1e-5, 1e5);
+      this.camera.updateProjectionMatrix();
+      if (before) {
+        const offset = before.sub(new THREE.Vector3(this.mouseZoom.x, this.mouseZoom.y, 0).unproject(this.camera));
+        this.camera.position.add(offset);
+        this.controls.target.add(offset);
+      }
+      this.controls.update();
+      this.controls.dispatchEvent({ type: 'change' });
+      return;
+    }
+
     if (!objects && this.objectsProvider) {
       objects = this.objectsProvider();
     }
 
     if (this.zoomToCursorEnabled && objects) {
       // Get mouse position in normalized device coordinates
-      const rect = this.domElement.getBoundingClientRect();
-      this.mouseZoom.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-      this.mouseZoom.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      if (!this.pointer) {
+        this.mouseZoom.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        this.mouseZoom.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      }
 
       // Raycast to find point under cursor
       this.raycasterZoom.setFromCamera(this.mouseZoom, this.camera);
       this.raycasterZoom.params.Points.threshold = 0.05;
       this.raycasterZoom.params.Line.threshold = 0.05;
-      const intersects = this.raycasterZoom.intersectObjects(
-        Array.from(objects.values()),
-        true
-      );
+      const point = new THREE.Vector3();
+      const intersects = this.raycasterZoom.intersectObjects(Array.from(objects.values()), true)
+        .filter(hit => {
+          const depth = -point.copy(hit.point).applyMatrix4(this.camera.matrixWorldInverse).z;
+          return depth >= this.camera.near && depth <= this.camera.far;
+        });
 
       let zoomPoint: THREE.Vector3 | null = null;
       if (intersects.length > 0) {
@@ -453,15 +500,17 @@ export class CameraController {
     if (!Number.isFinite(fov) || fov < 10 || fov > 120) {
       throw new RangeError('Camera fov must be between 10 and 120 degrees');
     }
-    this.camera.fov = fov;
-    this.camera.updateProjectionMatrix();
+    if (this.camera instanceof THREE.PerspectiveCamera) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
   }
 
   /**
    * Get current FOV.
    */
   getFov(): number {
-    return this.camera.fov;
+    return this.camera instanceof THREE.PerspectiveCamera ? this.camera.fov : 30;
   }
 
   getConfig(): Record<string, unknown> {
@@ -476,7 +525,7 @@ export class CameraController {
       damping: this.controls.enableDamping,
       mouse_preset: this.mousePreset,
       mouse_buttons: { ...this.mouseButtons },
-      fov: this.camera.fov,
+      fov: this.getFov(),
     };
   }
 
@@ -498,7 +547,7 @@ export class CameraController {
    * Fit camera to show all provided objects.
    */
   fitToObjects(objects: THREE.Object3D[]): void {
-    if (objects.length === 0) return;
+    if (this.locked || objects.length === 0) return;
 
     const box = this.computeFiniteBounds(objects);
     if (!box || box.isEmpty()) return;
@@ -512,6 +561,8 @@ export class CameraController {
     if (!Number.isFinite(maxDim) || maxDim <= 0) return;
     const distance = maxDim * 2.5;
 
+    this.fitOrthographic(size.length());
+
     // Get current view direction
     const currentDir = this.camera.position.clone().sub(this.controls.target).normalize();
 
@@ -524,6 +575,13 @@ export class CameraController {
       this.controls.target.clone(),
       center
     );
+  }
+
+  private fitOrthographic(diameter: number): void {
+    if (!(this.camera instanceof THREE.OrthographicCamera)) return;
+    this.camera.zoom = Math.min(this.camera.top-this.camera.bottom, this.camera.right-this.camera.left) / (diameter*1.1);
+    this.camera.updateProjectionMatrix();
+    this.controls.dispatchEvent({ type: 'change' });
   }
 
   private computeFiniteBounds(objects: Iterable<THREE.Object3D>): THREE.Box3 | null {

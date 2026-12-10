@@ -55,7 +55,7 @@ def test_hundred_mouse_clicks_with_callback_commands_have_no_loss(standalone):
                 page.on('pageerror', lambda error: errors.append(str(error)))
                 page.goto(f"{info['viewer_url']}?view_id={view}&ws_port={info['port']}#token={info['token']}")
                 page.wait_for_function('hs=>hs.every(h=>window.__FRAMEVIZ_CORE__?.objects.has(h))', arg=list(poses))
-                viz.set_camera_pose((0, -12, 9), (0, 0, 0), up=(0, 0, 1))
+                viz.set_camera_view(eye=(0, -12, 9), target=(0, 0, 0), up=(0, 0, 1))
                 viz.set_view_config(show_axes=False)
                 viz.set_pick_config(enabled=True, mode='object', button=0, ctrl_modifier=False)
                 assert viz.get_pick_config()['enabled']

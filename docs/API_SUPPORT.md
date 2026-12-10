@@ -29,6 +29,7 @@ This table records command-name literals in the implementation. Presence does no
 | `get_camera_controls` | present | present | present | present |
 | `get_camera_pose` | present | present | present | present |
 | `get_camera_view` | present | not directly referenced | present | present |
+| `get_capabilities` | present | not directly referenced | not directly referenced | present |
 | `get_color` | present | present | present | present |
 | `get_display_state` | present | not directly referenced | present | present |
 | `get_lan_view_link` | present | not directly referenced | present | not directly referenced |
@@ -61,7 +62,7 @@ This table records command-name literals in the implementation. Presence does no
 | `reset_camera` | present | present | present | present |
 | `set_alpha` | present | present | present | present |
 | `set_camera_controls` | present | present | present | present |
-| `set_camera_pose` | present | present | present | present |
+| `set_camera_pose` | present | present | not directly referenced | not directly referenced |
 | `set_camera_view` | present | present | present | present |
 | `set_color` | present | present | present | present |
 | `set_geometry_scale` | present | present | present | present |

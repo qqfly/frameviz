@@ -60,7 +60,7 @@ def main():
     
     # 3. 设置相机
     print("\n[3] 设置相机...")
-    viz.set_camera_pose(
+    viz.set_camera_view(
         eye=[5, 5, 3],
         target=[0, 0, 0.5],
         up=[0, 0, 1]

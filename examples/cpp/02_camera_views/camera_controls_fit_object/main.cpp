@@ -51,9 +51,7 @@ int main() {
     viz->setCameraControls({{"zoom_enabled", false}});
     if (!waitStep("Step 5: zoom disabled. Press Enter...")) return 130;
     viz->setCameraControls({{"zoom_enabled", true}});
-    auto camera = viz->getCameraView();
-    camera["projection"]["fov"] = 40; // Vertical field of view, in degrees.
-    viz->setCameraView(camera);
+    viz->setCameraView({std::nullopt, 40.0f}); // Vertical field of view, in degrees.
     viz->setViewConfig({{"show_axes", false}, {"show_grid", false}});
     std::cout << viz->getCameraView() << '\n';
     if (!waitStep("Press Enter to exit.")) return 130;

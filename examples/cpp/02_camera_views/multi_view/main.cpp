@@ -28,8 +28,8 @@ int main(int argc, char **argv) {
                            independent ? std::nullopt : std::optional<std::string>(left->sceneId()), windowMode);
     auto box = left->addBox({0.8f, 0.6f, 0.6f}, {0, 0, 0.3f}, {0, 0, 0, 1}, {0.275f, 0.51f, 0.706f});
     if (independent) right->addSphere(0.3f, {0, 0, 0.3f}, {0, 0, 0, 1}, {1, 0.65f, 0});
-    left->setCameraPose({3, -4, 2}, {0, 0, 0.3f}, {0, 0, 1});
-    right->setCameraPose({0, 0, 4}, {0, 0, 0.3f}, {0, 1, 0});
+    left->setCameraView({frameviz::CameraPose{{3, -4, 2}, {0, 0, 0.3f}, {0, 0, 1}}});
+    right->setCameraView({frameviz::CameraPose{{0, 0, 4}, {0, 0, 0.3f}, {0, 1, 0}}});
     for (auto *view : {left.get(), right.get()}) {
         std::cout << "scene_id=" << view->sceneId() << " view_id=" << view->viewId() << '\n';
     }

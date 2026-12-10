@@ -23,7 +23,7 @@ def test_headless_png_file_dimensions_live_updates_and_browser_reuse(tree_viz, t
 
     viz, _ = tree_viz
     viz.set_view_config(show_axes=False, background="white")
-    viz.set_camera_view(camera([3, -4, 3], 35))
+    viz.set_camera_view(eye=[3, -4, 3], target=[0, 0, 0], fov=35)
     box = viz.add_box(size=[1.2, .6, .8], color="red")
     before_views = viz._client.send_command("list_views", {})
     path = tmp_path / "headless.png"
@@ -42,7 +42,7 @@ def test_temporary_camera_leaves_existing_view_and_viewport(widget_pages):
     viz, _, (page, _) = widget_pages
     box = viz.add_box(size=[1.3, .6, .9], color="red")
     viz.add_sphere(.3, position=[1, 0, 0], color="blue")
-    viz.set_camera_view(camera([3, -4, 3], 35))
+    viz.set_camera_view(eye=[3, -4, 3], target=[0, 0, 0], fov=35)
     wait_drawable(page, box)
     before = page.evaluate("""() => {
         const c = window.__FRAMEVIZ_CORE__, canvas = c.getSceneManager().renderer.domElement;
@@ -91,7 +91,7 @@ def test_screenshot_waits_for_delayed_mesh_and_reports_missing_model(tree_viz):
     try:
         url = f"http://127.0.0.1:{server.server_port}"
         viz.set_view_config(show_axes=False, background="white")
-        viz.set_camera_view(camera([.8, -.8, .7], 35))
+        viz.set_camera_view(eye=[.8, -.8, .7], target=[0, 0, 0], fov=35)
         viz.load_mesh(url + "/ready.stl", color="red", scale=[2, 2, 2])
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(viz.screenshot, width=480, height=320)
@@ -118,7 +118,7 @@ def test_capture_preserves_wireframe_without_changing_live_view(widget_pages, mo
 
     viz, _, (live, _) = widget_pages
     handle = viz.add_box(size=[1.3, .6, .9], color="red")
-    viz.set_camera_view(camera([4, -5, 3], 50))
+    viz.set_camera_view(eye=[4, -5, 3], target=[0, 0, 0], fov=50)
     wait_drawable(live, handle)
     solid = viz.screenshot(width=480, height=300)
     viz.set_render_mode("wireframe")

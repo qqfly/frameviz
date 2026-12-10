@@ -13,7 +13,7 @@ def main():
         viz.add_mesh(vertices, faces, position=[-1, 0, 0], color="#4682b4")
         viz.add_mesh(vertices, faces, color="#4682b4", alpha=0.4)
         viz.add_mesh(vertices, faces, position=[1, 0, 0], color="#4682b4", alpha=0.4, wireframe=True)
-        viz.set_camera_pose([3, -5, 3], [0, 0, 0.4])
+        viz.set_camera_view(eye=[3, -5, 3], target=[0, 0, 0.4])
         input("Opaque, translucent, then translucent with edges. Enter for View wireframe. ")
         viz.set_render_mode("wireframe")
         input("All three are now in wireframe. Enter to exit. ")

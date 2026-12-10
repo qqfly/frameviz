@@ -31,7 +31,7 @@ int main(int argc, char **argv) {
     }
     viz->setPickConfig({{"enabled", true}, {"mode", points ? "point" : "object"},
                         {"button", 0}, {"ctrl_modifier", false}, {"point_threshold", 0.12}});
-    viz->setCameraPose({2, -3, 2}, {0, 0, 0.2f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{2, -3, 2}, {0, 0, 0.2f}, {0, 0, 1}}});
     viz->onEvent("picked", [&, handle](const json &event) {
         if (event.value("handle", "") != handle) return;
         if (points && event.contains("point_index") && event["point_index"].is_number_unsigned()) {

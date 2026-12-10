@@ -285,11 +285,11 @@ int main(int argc, char* argv[]) {
                 state.viz->setRenderMode("quality");
                 if (g_resetCamera) {
                     std::cout << "[Backend] Resetting camera" << std::endl;
-                    state.viz->setCameraPose(
+                    state.viz->setCameraView({frameviz::CameraPose{
                         {2.0f, -2.0f, 1.5f},
                         {0.3f, 0.0f, 0.5f},
                         {0.0f, 0.0f, 1.0f}
-                    );
+                    }});
                 }
                 state.visualizer->setJointAngles(current_angles);
                 state.initialized = true;

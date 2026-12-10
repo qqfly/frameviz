@@ -17,7 +17,7 @@ int main() {
                  {}, std::nullopt, false, true, left);
     viz->addMesh(vertices, faces, FacesFormat::TRI, {1, 1, 1},
                  {{0.1f, 0.5f, 0.8f}, {0.9f, 0.4f, 0.1f}}, std::nullopt, false, true, right);
-    viz->setCameraPose({2, -5, 2}, {0, 0, 0.5f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{2, -5, 2}, {0, 0, 0.5f}, {0, 0, 1}}});
     std::cout << "Uniform color on the left, per-face colors on the right. Enter to exit.\n";
     if (!interrupt.waitForEnter(*viz)) return 130;
     viz->close();

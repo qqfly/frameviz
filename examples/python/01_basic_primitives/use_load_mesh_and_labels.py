@@ -13,7 +13,7 @@ def build(viz, url):
     viz.add_text_3d("3D label · moves with model", position=[0, 0, 1.0],
                     parent=model, color="black", background_color="rgba(255,255,255,0.9)")
     viz.add_text_2d("Screen label · stays here", x=24, y=65, color="black")
-    viz.set_camera_pose([2.3, -3.5, 2.2], [0.25, 0, 0.45])
+    viz.set_camera_view(eye=[2.3, -3.5, 2.2], target=[0.25, 0, 0.45])
     return model
 
 

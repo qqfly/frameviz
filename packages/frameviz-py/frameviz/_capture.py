@@ -11,11 +11,12 @@ from queue import Queue
 from threading import Lock, Thread
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+from ._camera import camera_arguments, require_camera_v2
+
 _CHROMIUM_HELP = (
     "Install the matching FrameViz wheel with the [capture] extra, "
     "then run python -m playwright install chromium."
 )
-_LOOPBACK = ("localhost", "127.0.0.1", "::1")
 
 
 class _Renderer:
@@ -94,18 +95,6 @@ def _close_renderer():
         _renderer.thread.join(timeout=4)
 
 
-def _capture_endpoint(client):
-    ws = urlsplit(client.url)
-    if ws.scheme != "ws" or ws.hostname not in _LOOPBACK or not ws.port:
-        raise RuntimeError("Automatic capture requires a local FrameViz runtime.")
-    endpoint = client.send_command("get_render_endpoint", {})["viewer_url"]
-    base = urlsplit(endpoint)
-    if (base.scheme != "http" or base.hostname not in _LOOPBACK
-            or base.username or base.password or base.fragment):
-        raise RuntimeError("The FrameViz runtime did not advertise a local rendering URL.")
-    return base, ws.port
-
-
 def _dimension(value, name):
     if not isinstance(value, int) or isinstance(value, bool) or not 1 <= value <= 8192:
         raise ValueError(f"{name} must be an integer between 1 and 8192")
@@ -115,24 +104,19 @@ def _dimension(value, name):
 @contextmanager
 def _capture_view(viz, camera_view=None, width=None, height=None):
     client = viz._client
-    base, port = _capture_endpoint(client)
-    state = viz.get_display_state()
-    width = _dimension(state["width"] if width is None else width, "width")
-    height = _dimension(state["height"] if height is None else height, "height")
-    capture = client.send_command("create_view", {
-        "scene_id": state["scene_id"], "width": width, "height": height, "title": "FrameViz capture",
-    })["view_id"]
+    base, port = client._local_viewer_endpoint()
+    require_camera_v2(client)
+    options = {"capture_from": viz.view_id, "title": "FrameViz capture"}
+    if width is not None:
+        options["width"] = _dimension(width, "width")
+    if height is not None:
+        options["height"] = _dimension(height, "height")
+    if camera_view is not None:
+        options["camera_view"] = camera_arguments(**camera_view)
+    prepared = client.send_command("create_view", options)
+    capture = prepared["view_id"]
+    width, height = prepared["width"], prepared["height"]
     try:
-        client.send_command("set_camera_view", {
-            "view_id": capture, "camera_view": state["camera_view"] if camera_view is None else camera_view,
-        })
-        config = {key: value for key, value in state["view_config"].items()
-                  if key not in {"width", "height"}}
-        client.send_command("set_view_config", {"view_id": capture, "config": config})
-        if mode := state.get("render_mode"):
-            client.send_command("set_render_mode", {"view_id": capture, "mode": mode})
-        for overlay in state.get("overlays", []):
-            client.send_command("add_text_2d", {**overlay["data"], "view_id": capture})
         token = client._auth_token
         if not token:
             raise RuntimeError("The FrameViz client has no authenticated session for capture.")

@@ -14,7 +14,7 @@ def build(viz):
     box = viz.add_box(parent=first, name="Box", tags={"example": "reparent"},
                       position=[0, 0, 0.25], size=[0.5, 0.5, 0.5], color="orange")
     marker = viz.add_sphere(parent=box, position=[0, 0, 0.5], radius=0.1, color="blue")
-    viz.set_camera_pose([3, -5, 3], [0, 0, 0.3])
+    viz.set_camera_view(eye=[3, -5, 3], target=[0, 0, 0.3])
     return second, box, marker
 
 

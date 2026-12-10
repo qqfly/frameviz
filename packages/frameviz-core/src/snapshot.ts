@@ -15,7 +15,8 @@ export function applySceneSnapshot(core: FrameVizCore, snapshot: any): void {
   core.restoreWidgets(snapshot.widgets ?? []);
   if (snapshot.view_config) core.handleCommand('set_view_config', { config: snapshot.view_config });
   if (snapshot.camera_controls) core.handleCommand('set_camera_controls', snapshot.camera_controls);
-  if (snapshot.camera_pose) core.handleCommand('set_camera_pose', snapshot.camera_pose);
+  if (snapshot.camera_view) core.handleCommand('set_camera_view', { camera_view: snapshot.camera_view });
+  else if (snapshot.camera_pose) core.handleCommand('set_camera_pose', snapshot.camera_pose);
   core.handleCommand('set_render_mode', { mode: snapshot.render_mode ?? 'solid' });
   core.handleCommand('set_keyboard_shortcuts', { enabled: snapshot.keyboard_shortcuts ?? true });
   for (const overlay of snapshot.overlays ?? []) {

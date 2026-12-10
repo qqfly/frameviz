@@ -9,6 +9,7 @@ import time
 import traceback
 from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Tuple
+from urllib.parse import SplitResult, urlsplit
 
 import websocket  # websocket-client library
 
@@ -23,6 +24,7 @@ from .version import host_version_error
 PROTOCOL_VERSION = "0.5.0"
 MIN_COMPATIBLE_VERSION = "0.5.0"  # Minimum Host version SDK can work with
 DEFAULT_WS_URL = "ws://127.0.0.1:9527"
+_LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 # P0-2: Token authentication support
 import os
@@ -78,11 +80,12 @@ class FrameVizClient:
 
     _send_lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
-    _event_queue: "queue.Queue[Tuple[str, Dict[str, Any]]]" = field(
+    _event_queue: "queue.Queue[Tuple[str, Dict[str, Any], int]]" = field(
         default_factory=lambda: queue.Queue(maxsize=4096), init=False, repr=False)
     _query_events: Dict[str, Tuple[str, Dict[str, Any]]] = field(default_factory=dict, init=False, repr=False)
     _event_handlers: Dict[str, List[EventHandler]] = field(default_factory=dict,
                                                            init=False)
+    _live_event_handlers: Dict[str, Dict[EventHandler, int]] = field(default_factory=dict, init=False, repr=False)
 
     _widget_handlers: Dict[Tuple[str, str], List[EventHandler]] = field(
         default_factory=dict, init=False, repr=False)
@@ -95,6 +98,7 @@ class FrameVizClient:
 
     # P1-3: Version compatibility
     _host_protocol_version: Optional[str] = field(default=None, init=False)
+    _supports_camera_v2: bool = field(default=False, init=False, repr=False)
     _event_thread: Optional[threading.Thread] = field(default=None, init=False, repr=False)
     _event_stop: threading.Event = field(default_factory=threading.Event, init=False, repr=False)
     _event_condition: threading.Condition = field(init=False, repr=False)
@@ -198,6 +202,7 @@ class FrameVizClient:
         self._auth_event.clear()
         self._auth_ok = False
         self._host_protocol_version = None
+        self._supports_camera_v2 = False
 
         auth_msg = {"type": "auth", "token": token}
         self._ws.send(json.dumps(auth_msg))
@@ -232,20 +237,29 @@ class FrameVizClient:
         explicit = os.environ.get("FRAMEVIZ_AUTH_TOKEN")
         if explicit:
             return explicit
-        from urllib.parse import urlsplit
         record = read_discovery_file() or {}
         discovered = record.get("ws_url") or record.get("url")
 
         def endpoint(url):
             value = urlsplit(url)
             host = value.hostname
-            if host in ("localhost", "127.0.0.1", "::1"):
+            if host in _LOOPBACK_HOSTS:
                 host = "loopback"
             return value.scheme, host, value.port or (443 if value.scheme == "wss" else 80)
         if (isinstance(discovered, str) and isinstance(record.get("token"), str)
                 and endpoint(discovered) == endpoint(self.url)):
             return record["token"]
         return get_registered_host_token(self.url)
+
+    def _local_viewer_endpoint(self) -> Tuple[SplitResult, int]:
+        ws = urlsplit(self.url)
+        if ws.scheme != 'ws' or ws.hostname not in _LOOPBACK_HOSTS or not ws.port:
+            raise RuntimeError('A Viewer address requires a local FrameViz runtime.')
+        base = urlsplit(self.send_command('get_render_endpoint', {})['viewer_url'])
+        if (base.scheme != 'http' or base.hostname not in _LOOPBACK_HOSTS
+                or base.username or base.password or base.fragment):
+            raise RuntimeError('The FrameViz runtime did not advertise a local Viewer URL.')
+        return base, ws.port
 
     def close(self) -> None:
         """Close the WebSocket connection."""
@@ -429,6 +443,20 @@ class FrameVizClient:
         with self._lock:
             self._event_handlers.setdefault(name, []).append(handler)
 
+    def _on_live_event(self, name: str, handler: EventHandler) -> Callable[[], None]:
+        with self._lock:
+            self._live_event_handlers.setdefault(name, {})[handler] = self._event_sequence
+
+        def unsubscribe():
+            with self._lock:
+                handlers = self._live_event_handlers.get(name)
+                if handlers is not None:
+                    handlers.pop(handler, None)
+                    if not handlers:
+                        del self._live_event_handlers[name]
+
+        return unsubscribe
+
     def _on_widget_change(self, scene_id: str, widget_id: str,
                           handler: EventHandler, *, append: bool) -> None:
         if not callable(handler):
@@ -541,10 +569,12 @@ class FrameVizClient:
             except queue.Empty:
                 pass
 
-    def _dispatch_event(self, event_name: str, data: Dict[str, Any]) -> None:
+    def _dispatch_event(self, event_name: str, data: Dict[str, Any], sequence: int = 0) -> None:
         """Internal helper to call handlers for a single event."""
         with self._lock:
             handlers = tuple(self._event_handlers.get(event_name, []))
+            handlers += tuple(handler for handler, after in self._live_event_handlers.get(event_name, {}).items()
+                              if sequence > after)
             if event_name == "widget_changed":
                 scene, widget = data.get("scene_id"), data.get("widget_id")
                 if isinstance(scene, str) and isinstance(widget, str):
@@ -620,15 +650,16 @@ class FrameVizClient:
                     self._query_events[data["request_id"]] = (event_name, data)
                     self._event_condition.notify_all()
                 return
-            if self.auto_events:
-                with self._lock:
-                    self._event_sequence += 1
+            with self._lock:
+                self._event_sequence += 1
+                sequence = self._event_sequence
+                if self.auto_events:
                     if len(self._event_history) >= 4096:
                         self._event_history.pop(next(iter(self._event_history)))
-                    self._event_history[self._event_sequence] = (event_name, data)
+                    self._event_history[sequence] = (event_name, data)
                     self._event_condition.notify_all()
             try:
-                self._event_queue.put_nowait((event_name, data))
+                self._event_queue.put_nowait((event_name, data, sequence))
             except queue.Full:
                 self._connect_error = ProtocolError("Event queue overflow; reconnect required", code="ERR_EVENT_OVERFLOW")
                 if self._ws is not None:

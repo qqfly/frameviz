@@ -50,7 +50,7 @@ int main() {
 
         // 3. 设置相机视角
         std::cout << "[3] Setting camera pose..." << std::endl;
-        viz->setCameraPose({5, 5, 3}, {0, 0, 0.5f}, {0, 0, 1});
+        viz->setCameraView({frameviz::CameraPose{{5, 5, 3}, {0, 0, 0.5f}, {0, 0, 1}}});
         std::cout << "    ✓ Camera set\n" << std::endl;
 
         // 4. 添加3D文本标签 (白色)

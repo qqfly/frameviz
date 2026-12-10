@@ -1,5 +1,6 @@
 from importlib.metadata import version as _get_version
 
+from ._camera import Orthographic, Pinhole
 from ._host_install import install_host  # noqa: F401
 from .client import DEFAULT_WS_URL, FrameVizClient  # noqa: F401
 from .host import ensure_host_running, is_host_running, start_host, stop_host  # noqa: F401
@@ -22,6 +23,8 @@ except Exception:
 __all__ = [
     "FrameVizClient",
     "Viz",
+    "Pinhole",
+    "Orthographic",
     "open",
     "connect",
     "list_hosts",

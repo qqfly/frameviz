@@ -44,7 +44,7 @@ def test_window_mode_one_bypasses_native_and_draws_in_real_browser(local_user, m
                 handle = viz.add_box()
                 page.wait_for_function('(h)=>window.__FRAMEVIZ_CORE__?.objects.has(h)', arg=handle)
                 assert len(opened) == 1 and '#token=' in opened[0]
-                viz.set_camera_pose((0, -8, 6), (0, 0, 0), up=(0, 0, 1))
+                viz.set_camera_view(eye=(0, -8, 6), target=(0, 0, 0), up=(0, 0, 1))
                 viz.set_pick_config(enabled=True, mode='object', button=0, ctrl_modifier=False)
                 page.evaluate('()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
                 center = page.evaluate('''h=>{const c=window.__FRAMEVIZ_CORE__,m=c.getSceneManager(),

@@ -107,7 +107,7 @@ int main(int argc, char **argv) {
         std::vector<Joint> joints;
         addBody(*viz, json::parse(model), argv[2], joints);
         viz->setViewConfig({{"show_axes", false}});
-        viz->setCameraPose({0.72f, -0.83f, 0.58f}, {0.08f, 0, 0.19f}, {0, 0, 1});
+        viz->setCameraView({frameviz::CameraPose{{0.72f, -0.83f, 0.58f}, {0.08f, 0, 0.19f}, {0, 0, 1}}});
         const auto panel = viz->addWidget("group", "SO-101 joint angles");
         std::vector<Handle> controls;
         for (const auto &joint : joints) {

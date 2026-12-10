@@ -1,5 +1,6 @@
 """Run the isolated app identity; never launch or replace the installed FrameViz app."""
 import json, os, pathlib, plistlib, shutil, socket, subprocess, tempfile, time
+from frameviz import Pinhole
 from frameviz.client import FrameVizClient
 from frameviz.viz import Viz
 from host_smoke import free_port
@@ -44,10 +45,21 @@ def main():
                 viz=Viz(client,state['scene_id'],state['view_id'],owns_view=False)
                 assert viz.wait_for_viewer(timeout=15)
                 viz.add_box(color=(.15,.65,.35));viz.add_sphere(pos=(2,0,0),color=(.8,.25,.2))
-                viz.set_camera_pose((5,-7,5),(0,0,0));pose=viz.get_camera_pose()
+                viz.set_camera_view(eye=(5,-7,5),target=(0,0,0));pose=viz.get_camera_pose()
                 assert all(abs(a-b)<1e-5 for a,b in zip(pose['eye'],[5,-7,5])),pose
+                frame = viz.add_node()
+                viz.set_camera_view(reference_frame=frame, position=[0, 0, 2], quaternion=[0, 0, 0, 1],
+                                    projection=Pinhole(fx=600, fy=605, cx=318, cy=236, image_size=(640, 480)))
+                viz.set_transform(frame, position=[0.2, 0, 0])
+                for _ in range(30):
+                    mounted = viz.get_camera_pose()
+                    if all(abs(a-b)<1e-5 for a,b in zip(mounted['eye'], [0.2, 0, 2])):
+                        break
+                    time.sleep(.04)
+                else:
+                    raise AssertionError(mounted)
                 print('PASS isolated native window authenticates, constructs core, accepts scene commands and answers live camera query; unauthenticated control rejected',flush=True)
-                (OUT/'native-result.json').write_text(json.dumps({'passed':True,'identity':identity,'camera':pose,'window':'FrameViz isolated native acceptance','manual_interaction':'not tested'},indent=2))
+                (OUT/'native-result.json').write_text(json.dumps({'passed':True,'identity':identity,'camera':pose,'mounted_camera':mounted,'window':'FrameViz isolated native acceptance','manual_interaction':'not tested'},indent=2))
                 # Optional short inspection window for native screenshots.
                 time.sleep(float(os.environ.get('FRAMEVIZ_NATIVE_INSPECT_SECONDS','0')))
             finally:

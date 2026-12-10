@@ -30,7 +30,7 @@ int main(int argc, char **argv) {
                                  {0, 0, 0, 1}, {0.275f, 0.51f, 0.706f});
     const auto sphere = viz->addSphere(0.3f, {0.6f, 0, 0.3f}, {0, 0, 0, 1}, {1, 0.65f, 0});
     viz->setPickConfig({{"enabled", true}, {"mode", "object"}, {"button", 0}, {"ctrl_modifier", false}});
-    viz->setCameraPose({2, -4, 2.5f}, {0, 0, 0.3f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{2, -4, 2.5f}, {0, 0, 0.3f}, {0, 0, 1}}});
     viz->onEvent("picked", [&](const json &event) {
         auto handle = event.value("handle", "");
         if (handle == box || handle == sphere) viz->attachGizmo(handle, masks.at(mode), size, "world");

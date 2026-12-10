@@ -17,6 +17,7 @@ export class GizmoManager {
   private onTransformChange: TransformChangeCallback | null = null;
   private orbitControls: OrbitControls;
   private scene: THREE.Scene;
+  private orbitWasEnabled = true;
 
   constructor(
     camera: THREE.Camera,
@@ -30,11 +31,12 @@ export class GizmoManager {
 
     // Setup listeners
     this.controls.addEventListener('mouseDown', () => {
+      this.orbitWasEnabled = this.orbitControls.enabled;
       this.orbitControls.enabled = false;
     });
 
     this.controls.addEventListener('mouseUp', () => {
-      this.orbitControls.enabled = true;
+      this.orbitControls.enabled = this.orbitWasEnabled;
     });
 
     this.controls.addEventListener('change', () => {

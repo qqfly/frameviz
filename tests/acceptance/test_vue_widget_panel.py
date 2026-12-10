@@ -5,6 +5,7 @@ import subprocess
 import time
 from urllib.request import urlopen
 
+from frameviz import Orthographic
 from test_python_scene_tree import standalone, tree_viz
 from test_standalone_viewer import free_port
 
@@ -77,6 +78,14 @@ def test_vue_panel_can_opt_in_without_changing_default_read_write(tree_viz):
                 page.get_by_role("button", name="Show scene controls").click()
                 expect(offset).to_be_hidden()
                 assert viz.get_widget_value(widget) == .12345
+                mount = viz.add_node()
+                viz.set_camera_view(reference_frame=mount, position=[0, 0, 2], quaternion=[0, 0, 0, 1],
+                                    projection=Orthographic(ortho_height=4))
+                viz.set_transform(mount, position=[0.3, 0, 0])
+                page.wait_for_function("""() => {
+                  const view = window.fixtureCore.getCameraView();
+                  return view.projection.type === 'orthographic' && Math.abs(view.eye[0] - 0.3) < 1e-6;
+                }""")
             finally:
                 browser.close()
     finally:

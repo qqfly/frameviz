@@ -87,7 +87,7 @@ def test_alpha_transparency():
     h3 = viz.add_mesh(vertices3, faces, colors=blue_colors, alpha=0.2)
 
     # Set camera to view all three meshes
-    viz.set_camera_pose(eye=[2, 2, 4], target=[1.5, 0.5, 0.5])
+    viz.set_camera_view(eye=[2, 2, 4], target=[1.5, 0.5, 0.5])
 
     print("\n✓ Created three meshes with different transparency levels:")
     print("  - Red mesh:   alpha=1.0 (opaque)")
@@ -133,7 +133,7 @@ def test_wireframe():
     h2 = viz.add_mesh(vertices2, faces, colors=green_colors, wireframe=True)
 
     # Set camera to view both meshes
-    viz.set_camera_pose(eye=[1, 1, 3], target=[0.75, 0.5, 0.5])
+    viz.set_camera_view(eye=[1, 1, 3], target=[0.75, 0.5, 0.5])
 
     print("\n✓ Created two meshes:")
     print("  - Red mesh:   wireframe=False (no edge lines)")
@@ -163,7 +163,7 @@ def test_combined():
     h2 = viz.add_mesh(vertices2, faces, colors=blue_colors, alpha=1.0, wireframe=False)
 
     # Set camera
-    viz.set_camera_pose(eye=[1, 1, 3], target=[0.75, 0.5, 0.5])
+    viz.set_camera_view(eye=[1, 1, 3], target=[0.75, 0.5, 0.5])
 
     print("\n✓ Created two meshes with combined settings:")
     print("  - Red mesh:   alpha=0.6, wireframe=True (transparent with edges)")

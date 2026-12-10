@@ -1,3 +1,4 @@
+import type { PointerProjection } from '../CameraProjection.js';
 
 import {
     BoxGeometry,
@@ -18,6 +19,7 @@ import {
     Raycaster,
     RingGeometry,
     TorusGeometry,
+    Vector2,
     Vector3,
     Camera,
     PerspectiveCamera,
@@ -123,11 +125,6 @@ const pickerRotateGeometry = new RingGeometry(0.5, 0.65, 12, 1, 0, Math.PI * 2);
 class TransformControlsGizmo extends Object3D {
     public picker: Object3D;
 
-    // Maps to store created objects by name
-    private gizmoMap: Map<string, Object3D> = new Map();
-    private helperMap: Map<string, Object3D> = new Map();
-    private pickerMap: Map<string, Object3D> = new Map();
-
     constructor() {
         super();
         (this as any).type = 'TransformControlsGizmo';
@@ -198,19 +195,19 @@ class TransformControlsGizmo extends Object3D {
             ]
         };
 
-        this.add(this.setupGizmo(gizmoTranslate, this.gizmoMap));
-        this.add(this.setupGizmo(gizmoRotate, this.gizmoMap));
+        this.add(this.setupGizmo(gizmoTranslate, 2));
+        this.add(this.setupGizmo(gizmoRotate));
 
         this.picker = new Object3D();
         this.add(this.picker);
-        this.picker.add(this.setupGizmo(pickerTranslate, this.pickerMap));
-        this.picker.add(this.setupGizmo(pickerRotate, this.pickerMap));
+        this.picker.add(this.setupGizmo(pickerTranslate));
+        this.picker.add(this.setupGizmo(pickerRotate));
 
         // Hide pickers
         this.picker.traverse((child: any) => { child.visible = false; });
     }
 
-    private setupGizmo(gizmoMapDef: any, storeMap: Map<string, Object3D>): Object3D {
+    private setupGizmo(gizmoMapDef: any, partsPerHandle = 1): Object3D {
         const gizmo = new Object3D();
 
         for (const name in gizmoMapDef) {
@@ -219,10 +216,10 @@ class TransformControlsGizmo extends Object3D {
                 const position = gizmoMapDef[name][i][1];
                 const rotation = gizmoMapDef[name][i][2];
                 const scale = gizmoMapDef[name][i][3];
-                const tag = gizmoMapDef[name][i][4];
 
                 object.name = name;
-                object.tag = tag;
+                // Each end of a translation axis has a head and shaft but only one picker.
+                object.userData.handleIndex = Math.floor(i / partsPerHandle);
 
                 if (position) object.position.set(position[0], position[1], position[2]);
                 if (rotation) object.rotation.set(rotation[0], rotation[1], rotation[2]);
@@ -246,8 +243,6 @@ class TransformControlsGizmo extends Object3D {
 
                 gizmo.add(object);
 
-                // Track objects for updates (last one wins if multiple parts per name, usually fine for main handle)
-                storeMap.set(name, object);
             }
         }
         return gizmo;
@@ -263,7 +258,8 @@ class TransformControlsGizmo extends Object3D {
         space: string,
         size: number,
         dragging: boolean,
-        scaleMode: 'screen' | 'world' = 'screen'
+        scaleMode: 'screen' | 'world' = 'screen',
+        verticalSpan = 2 / Math.abs(camera.projectionMatrix.elements[5])
     ) {
         // Collect all handles
         this.traverse((child: any) => {
@@ -302,9 +298,9 @@ class TransformControlsGizmo extends Object3D {
                 let factor = 1;
                 if (scaleMode === 'screen') {
                     if (camera instanceof OrthographicCamera) {
-                        factor = (camera.top - camera.bottom) / camera.zoom;
+                        factor = verticalSpan;
                     } else if (camera instanceof PerspectiveCamera) {
-                        factor = worldPosition.distanceTo(camera.position) * Math.min(1.9 * Math.tan(Math.PI * camera.fov / 360) / camera.zoom, 7);
+                        factor = worldPosition.distanceTo(camera.position) * Math.min(0.95 * verticalSpan, 7);
                     }
                 }
 
@@ -401,6 +397,8 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
     public visible: boolean = false;
     public domElement: HTMLElement;
     public camera: Camera;
+    public pointer?: PointerProjection;
+    public screenVerticalSpan?: () => number;
     public object: Object3D | undefined;
     public enabled: boolean = true;
     public axis: string | null = null;
@@ -507,7 +505,8 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
 
     updateMatrixWorld(force?: boolean) {
         if (this.object !== undefined) {
-            this.object.updateMatrixWorld();
+            // Controls can be visited before the attached object's ancestors.
+            this.object.updateWorldMatrix(true, false);
             if (this.object.parent === null) {
                 // console.error('TransformControls: The attached 3D object must be a part of the scene graph.');
             } else {
@@ -527,8 +526,6 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
             this.eye.copy(this.cameraPosition).sub(this.worldPosition).normalize();
         }
 
-        super.updateMatrixWorld(force);
-
         // Update gizmo visibility based on mask
         this._gizmo.update(
             this.worldPosition,
@@ -540,62 +537,98 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
             this.space,
             this.size,
             this.dragging,
-            this.scaleMode
+            this.scaleMode,
+            this.screenVerticalSpan?.()
         );
         this._plane.update(this.worldPosition, this.worldQuaternion, this.eye, this.axis, this._currentMode, this.space);
+        // Apply the new handle and picker transforms in this rendered frame.
+        super.updateMatrixWorld(force);
     }
 
-    // Interaction Logic
+    private hitsVisibleHandle(picker: Object3D, camera: PerspectiveCamera | OrthographicCamera): boolean {
+        const view = camera.matrixWorldInverse;
+        const point = this._startNorm;
+        const matrix = new Matrix4();
+        const visibleParts: Mesh[] = [];
+        let fullyVisible = true;
+        for (const group of this._gizmo.children) {
+            if (group === this._gizmo.picker) continue;
+            for (const part of group.children) {
+                if (!(part instanceof Mesh) || !part.visible || part.name !== picker.name
+                    || part.userData.handleIndex !== picker.userData.handleIndex) continue;
+                matrix.multiplyMatrices(view, part.matrixWorld);
+                const vertices = part.geometry.getAttribute('position');
+                let min = Infinity;
+                let max = -Infinity;
+                for (let i = 0; i < vertices.count; i++) {
+                    const depth = -point.fromBufferAttribute(vertices, i).applyMatrix4(matrix).z;
+                    min = Math.min(min, depth);
+                    max = Math.max(max, depth);
+                }
+                if (min < camera.near || max > camera.far) fullyVisible = false;
+                if (min <= camera.far && max >= camera.near) visibleParts.push(part);
+            }
+        }
+        if (visibleParts.length === 0) return false;
+        if (fullyVisible) return true;
+        // The proxy only supplies picking tolerance. When clipping cuts the
+        // handle, only the rendered surface at the pointer can take the drag.
+        return _raycaster.intersectObjects(visibleParts, false).some(hit => {
+            const depth = -point.copy(hit.point).applyMatrix4(view).z;
+            return depth >= camera.near && depth <= camera.far;
+        });
+    }
+
+    private pointerAxis(pointer: Vector2): string | null {
+        const camera = this.camera;
+        // Hit-test the matrices from the last rendered frame, including for
+        // handles under a rotated scene node.
+        _raycaster.setFromCamera(pointer, camera);
+        const hits = _raycaster.intersectObject(this._gizmo.picker, true);
+        const clippedCamera = camera instanceof PerspectiveCamera || camera instanceof OrthographicCamera;
+        const hit = hits.find(hit => hit.object.visible
+            && (!clippedCamera || this.hitsVisibleHandle(hit.object, camera)));
+        return hit?.object.name ?? null;
+    }
+
     private onPointerHover(event: PointerEvent) {
         if (!this.enabled || !this.object || this.dragging) return;
         const pointer = this.getPointer(event);
-        _raycaster.setFromCamera(pointer as any, this.camera);
-
-        const intersect = intersectObjectWithRay(this._gizmo.picker, _raycaster);
-        if (intersect) {
-            this.axis = intersect.object.name;
-        } else {
-            this.axis = null;
-        }
+        this.axis = pointer ? this.pointerAxis(pointer) : null;
     }
 
     private onPointerDown(event: PointerEvent) {
         if (!this.enabled || !this.object || this.dragging || event.button !== 0) return;
         const pointer = this.getPointer(event);
+        this.axis = pointer ? this.pointerAxis(pointer) : null;
+        if (!this.axis) return;
 
-        if (this.axis !== null) {
-            _raycaster.setFromCamera(pointer as any, this.camera);
-            const planeIntersect = intersectObjectWithRay(this._plane, _raycaster, true);
+        this._currentMode = this.axis.startsWith('ROT_') ? 'rotate' : 'translate';
+        this._plane.update(this.worldPosition, this.worldQuaternion, this.eye, this.axis, this._currentMode, this.space);
+        this._plane.updateMatrixWorld(true);
+        const planeIntersect = intersectObjectWithRay(this._plane, _raycaster, true);
+        if (!planeIntersect) return;
 
-            if (planeIntersect) {
-                // Determine mode based on axis name
-                if (this.axis.startsWith('TR_')) this._currentMode = 'translate';
-                else if (this.axis.startsWith('ROT_')) this._currentMode = 'rotate';
+        this.object.updateMatrixWorld();
+        if (this.object.parent) this.object.parent.updateMatrixWorld();
+        this._positionStart.copy(this.object.position);
+        this._quaternionStart.copy(this.object.quaternion);
+        this._scaleStart.copy(this.object.scale);
+        this.object.matrixWorld.decompose(this.worldPositionStart, this.worldQuaternionStart, this._worldScaleStart);
+        this.pointStart.copy(planeIntersect.point).sub(this.worldPositionStart);
 
-                this.object.updateMatrixWorld();
-                if (this.object.parent) this.object.parent.updateMatrixWorld();
-
-                this._positionStart.copy(this.object.position);
-                this._quaternionStart.copy(this.object.quaternion);
-                this._scaleStart.copy(this.object.scale);
-
-                this.object.matrixWorld.decompose(this.worldPositionStart, this.worldQuaternionStart, this._worldScaleStart);
-                this.pointStart.copy(planeIntersect.point).sub(this.worldPositionStart);
-            }
-
-            this.dragging = true;
-            _mouseDownEvent.mode = this._currentMode;
-            this.dispatchEvent(_mouseDownEvent);
-
-            this.domElement.setPointerCapture(event.pointerId);
-            this.domElement.addEventListener('pointermove', this._onPointerMove);
-        }
+        this.dragging = true;
+        _mouseDownEvent.mode = this._currentMode;
+        this.dispatchEvent(_mouseDownEvent);
+        this.domElement.setPointerCapture(event.pointerId);
+        this.domElement.addEventListener('pointermove', this._onPointerMove);
     }
 
     private onPointerMove(event: PointerEvent) {
         if (!this.enabled || !this.object || !this.dragging || !this.axis || event.button !== -1) return;
         const pointer = this.getPointer(event);
-        _raycaster.setFromCamera(pointer as any, this.camera);
+        if (!pointer) return;
+        _raycaster.setFromCamera(pointer, this.camera);
 
         const planeIntersect = intersectObjectWithRay(this._plane, _raycaster, true);
         if (!planeIntersect) return;
@@ -626,11 +659,11 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
 
     private getPointer(event: PointerEvent) {
         const rect = this.domElement.getBoundingClientRect();
-        return {
-            x: (event.clientX - rect.left) / rect.width * 2 - 1,
-            y: -(event.clientY - rect.top) / rect.height * 2 + 1,
-            button: event.button
-        };
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        const point = new Vector2();
+        if (this.pointer) return this.pointer(x, y, point) ? point : undefined;
+        return point.set(x/rect.width*2-1, 1-y/rect.height*2);
     }
 
     // --- Transform Handlers ---

@@ -30,7 +30,7 @@ first=fv.open(title='Installed Python acceptance')
 second=None
 try:
     first.add_box(color=(.2,.7,.9))
-    first.set_camera_pose((5,-7,5),(0,0,0))
+    first.set_camera_view(eye=(5,-7,5),target=(0,0,0))
     pose=first.get_camera_pose()
     assert all(abs(a-b)<1e-5 for a,b in zip(pose['eye'],[5,-7,5]))
     pid=read_discovery_file()['pid']

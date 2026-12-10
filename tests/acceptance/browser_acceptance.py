@@ -125,7 +125,7 @@ c=FrameVizClient(sys.argv[1]);c.connect();v=Viz(c,sys.argv[2],sys.argv[3],owns_v
                 page.wait_for_timeout(150)
                 assert not page.evaluate('(h)=>window.__FRAMEVIZ_CORE__.objects.has(h)',cancelled)
                 passed('Model 404 reports failure; cancelled async load does not resurrect object')
-                viz.set_camera_pose((0,-8,6),(0,0,0))
+                viz.set_camera_view(eye=(0,-8,6),target=(0,0,0))
                 pose=viz.get_camera_pose();assert np.allclose(pose['eye'],[0,-8,6]);passed('Correlated live camera query')
                 before=page.evaluate('window.__FRAMEVIZ_CORE__.getCameraPose()')
                 page.mouse.move(500,350);page.mouse.down();page.mouse.move(570,385,steps=8);page.mouse.up()
@@ -134,14 +134,14 @@ c=FrameVizClient(sys.argv[1]);c.connect();v=Viz(c,sys.argv[2],sys.argv[3],owns_v
                 # Use one known transformed point to give picking an independent world-space oracle.
                 viz.set_visible(box,False);viz.set_visible(model,False)
                 viz.set_transform(points,pos=(2,3,0),quat=(0,0,np.sqrt(.5),np.sqrt(.5)),scale=(2,2,2))
-                viz.set_camera_pose((2,5,10),(2,5,0),up=(0,1,0))
+                viz.set_camera_view(eye=(2,5,10),target=(2,5,0),up=(0,1,0))
                 viz.set_pick_config(enabled=True,mode='point',button=0,ctrl_modifier=False,point_threshold=.2)
                 page.wait_for_timeout(150);page.mouse.click(500,360)
                 picked=viz.get_picked_info();assert picked['handle']==points,picked
                 assert np.allclose(picked['point_world'],[2,5,0],atol=1e-5),picked
                 passed('Actual mouse picking returns transformed world coordinates')
                 viz.set_visible(box,True);viz.set_visible(points,False)
-                viz.set_camera_pose((0,0,10),(0,0,0),up=(0,1,0));viz.attach_gizmo(box,mask=1)
+                viz.set_camera_view(eye=(0,0,10),target=(0,0,0),up=(0,1,0));viz.attach_gizmo(box,mask=1)
                 page.wait_for_timeout(200)
                 picker=page.evaluate("""()=>{const c=window.__FRAMEVIZ_CORE__, controls=c.gizmoManager.controls;
                 const rect=c.getSceneManager().renderer.domElement.getBoundingClientRect(), camera=c.getSceneManager().camera;
@@ -166,7 +166,7 @@ c=FrameVizClient(sys.argv[1]);c.connect();v=Viz(c,sys.argv[2],sys.argv[3],owns_v
                 assert page.evaluate('window.__FRAMEVIZ_CORE__.sceneRevision')==revision
                 passed('Refresh restores model, pose, visibility, configured camera and matching revision')
                 for visible_handle in (box,model,points):viz.set_visible(visible_handle,True)
-                viz.set_camera_pose((9,-10,8),(2,2,0))
+                viz.set_camera_view(eye=(9,-10,8),target=(2,2,0))
                 page.wait_for_timeout(150)
                 page.screenshot(path=str(EVIDENCE/'standalone.png'))
                 # Vue mounting registers an actual viewer and uses the same snapshot interpreter.
@@ -176,7 +176,7 @@ c=FrameVizClient(sys.argv[1]);c.connect();v=Viz(c,sys.argv[2],sys.argv[3],owns_v
                 info=embedded.evaluate('window.acceptance.info');vv=Viz(client,info['sceneId'],info['viewId'],owns_view=False)
                 vh=vv.add_box(color=(.2,.8,.4));vp=vv.add_points(np.array([[0,0,0],[1,1,1]],np.float32),color=(.7,.2,.5),size=10)
                 embedded.wait_for_function('window.acceptance.core.getObjectCount()===2')
-                vv.set_camera_pose((0,-5,3),(0,0,0));assert np.allclose(vv.get_camera_pose()['eye'],[0,-5,3]);passed('Built Vue component renders SDK geometry and answers camera query')
+                vv.set_camera_view(eye=(0,-5,3),target=(0,0,0));assert np.allclose(vv.get_camera_pose()['eye'],[0,-5,3]);passed('Built Vue component renders SDK geometry and answers camera query')
                 for _ in range(3):
                     embedded.click('#toggle');embedded.wait_for_function('document.querySelectorAll("canvas").length===0')
                     embedded.click('#toggle');embedded.wait_for_function('window.acceptance.core.getObjectCount()===2')
@@ -185,7 +185,7 @@ c=FrameVizClient(sys.argv[1]);c.connect();v=Viz(c,sys.argv[2],sys.argv[3],owns_v
                 embedded.wait_for_timeout(150)
                 snap=client.send_command('get_scene_snapshot',{'scene_id':info['sceneId']});assert next(o for o in snap['objects'] if o['handle']==vh)['pose']['pos']==[3,0,0]
                 passed('Vue model manipulation persists in Host')
-                vv.set_camera_pose((7,-8,6),(1.5,0,0))
+                vv.set_camera_view(eye=(7,-8,6),target=(1.5,0,0))
                 embedded.wait_for_timeout(150)
                 embedded.screenshot(path=str(EVIDENCE/'vue.png'))
                 assert not external,external;assert not errors,errors

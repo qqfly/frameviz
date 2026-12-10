@@ -1,5 +1,6 @@
 """Managed browser presentation may rebind only an authenticated marked page."""
 import json
+from queue import Queue
 
 import pytest
 from websockets.sync.client import connect
@@ -19,10 +20,15 @@ def marked_viewer(h, view, session='sdk_test'):
 def test_present_rebinds_page_and_preserves_both_views_and_scenes(h):
     first = h.view('a'); second = h.view('b')
     left = h.box('a'); right = h.box('b')
+    events = Queue()
+    h.c.on_event('viewer_status', events.put)
     ws = marked_viewer(h, first)
+    assert events.get(timeout=3) == {'view_id': first, 'scene_id': 'a', 'ready': True}
     before = h.cmd('list_views')
     result = h.cmd('present_view', browser_session='sdk_test', view_id=second)
     assert result['viewer_count'] == 1
+    assert events.get(timeout=3) == {'view_id': first, 'scene_id': 'a', 'ready': False}
+    assert events.get(timeout=3) == {'view_id': second, 'scene_id': 'b', 'ready': True}
     init = json.loads(ws.recv(timeout=2)); snapshot = json.loads(ws.recv(timeout=2))
     assert init['type'] == 'init' and init['view_id'] == second
     assert snapshot['scene_id'] == 'b'

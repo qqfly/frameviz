@@ -729,19 +729,25 @@ class TestGetVisible:
 # Camera Control Tests
 # =============================================================================
 
-class TestSetCameraPose:
-    """Tests for Viz.set_camera_pose method."""
-    
-    def test_set_camera_pose(self, mock_viz):
-        """Test setting camera pose."""
+class TestSetCameraView:
+    def test_sets_look_at_without_overwriting_projection(self, mock_viz):
         viz, mock_server = mock_viz
-        viz.set_camera_pose(eye=[5, 5, 5], target=[0, 0, 0], up=[0, 0, 1])
-        
+        viz.set_camera_view(eye=[5, 5, 5], target=[0, 0, 0], up=[0, 0, 1])
+
         cmd = mock_server.get_last_command()
-        assert cmd["name"] == "set_camera_pose"
-        assert cmd["args"]["eye"] == [5, 5, 5]
-        assert cmd["args"]["target"] == [0, 0, 0]
-        assert cmd["args"]["up"] == [0, 0, 1]
+        assert cmd["name"] == "set_camera_view"
+        assert cmd["args"]["camera_view"] == {
+            "eye": [5, 5, 5],
+            "target": [0, 0, 0],
+            "up": [0, 0, 1],
+        }
+
+    def test_sets_projection_without_overwriting_look_at(self, mock_viz):
+        viz, mock_server = mock_viz
+        viz.set_camera_view(fov=60)
+        cmd = mock_server.get_last_command()
+        assert cmd["name"] == "set_camera_view"
+        assert cmd["args"]["camera_view"] == {"projection": {"type": "perspective", "fov": 60}}
 
 
 class TestGetCameraPose:

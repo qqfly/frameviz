@@ -1,5 +1,13 @@
 """Public callback lifecycle boundaries, separate from browser pointer checks."""
 
+import json
+import threading
+
+import pytest
+from frameviz.client import FrameVizClient
+from frameviz.viz import Viz
+
+
 def test_manual_correlated_wait_runs_application_filter_outside_internal_lock(mock_client):
     client, _ = mock_client
     client.auto_events = False
@@ -84,3 +92,47 @@ def test_manual_event_wait_finishes_when_connection_is_closed(mock_client):
         assert not client._event_handlers.get('never')
     finally:
         worker.join(timeout=4)
+
+
+@pytest.mark.parametrize("auto_events", [False, True])
+def test_viewer_status_subscription_ignores_previously_received_events(auto_events, monkeypatch):
+    client = FrameVizClient(auto_events=auto_events)
+    viz = Viz(client, "scene", "view", owns_view=False)
+    monkeypatch.setattr(client, "send_command", lambda *_: {"ready": False, "notifications": True})
+    entered, release, finished = (threading.Event() for _ in range(3))
+
+    def deliver(name, **data):
+        client._handle_message(json.dumps({"type": "event", "name": name, "data": data}))
+
+    def block(_):
+        entered.set()
+        release.wait(timeout=3)
+
+    try:
+        if auto_events:
+            client.on_event("block", block)
+            client.on_event("finished", lambda _: finished.set())
+            client._event_thread = threading.Thread(target=client._run_events, args=(client._event_stop,))
+            client._event_thread.start()
+            deliver("block")
+            assert entered.wait(timeout=2)
+
+        deliver("viewer_status", view_id="view", ready=True)
+        deliver("viewer_status", view_id="view", ready=False)
+        events = []
+        unsubscribe = viz.on_viewer_status(events.append)
+        assert not viz.is_viewer_ready()
+        deliver("viewer_status", view_id="other", ready=True)
+        deliver("viewer_status", view_id="view", ready=True)
+
+        if auto_events:
+            deliver("finished")
+            release.set()
+            assert finished.wait(timeout=2)
+        else:
+            client.poll_events()
+        assert events == [{"view_id": "view", "ready": True}]
+        unsubscribe()
+    finally:
+        release.set()
+        client.close()

@@ -271,12 +271,100 @@ json colorToJson(const Color &c) {
 // Viz: Static factory & lifecycle
 // ─────────────────────────────────────────────────────────────────────────────
 
+static json cameraArguments(const CameraViewOptions &options) {
+  json value = json::object();
+  if (options.look_at) {
+    const auto &look = *options.look_at;
+    value = {{"eye", look.eye}, {"target", look.target}, {"up", look.up}};
+  }
+  if (options.pose) {
+    if (options.look_at) throw std::invalid_argument("Specify one camera pose");
+    value["position"] = options.pose->position;
+    value["quaternion"] = options.pose->quaternion;
+  }
+  if (const auto *frame = std::get_if<Handle>(&options.reference_frame)) {
+    value["reference_frame"] = *frame;
+  } else if (std::holds_alternative<WorldCameraFrame>(options.reference_frame)) {
+    value["reference_frame"] = nullptr;
+  }
+  if (options.fov) {
+    if (options.projection) throw std::invalid_argument("fov and projection are mutually exclusive");
+    value["projection"] = {{"type", "perspective"}, {"fov", *options.fov}};
+  }
+  if (options.projection) {
+    if (const auto *pinhole = std::get_if<Pinhole>(&*options.projection)) {
+      value["projection"] = {{"type", "pinhole"}, {"fx", pinhole->fx}, {"fy", pinhole->fy},
+          {"cx", pinhole->cx}, {"cy", pinhole->cy}, {"image_size", pinhole->image_size}};
+      if (pinhole->distortion) value["projection"]["distortion"] = *pinhole->distortion;
+    } else {
+      value["projection"] = {{"type", "orthographic"},
+          {"ortho_height", std::get<Orthographic>(*options.projection).ortho_height}};
+    }
+  }
+  if (options.clipping) {
+    if (const auto *planes = std::get_if<ClipPlanes>(&*options.clipping)) {
+      value["clipping"] = json::array({planes->near_distance, planes->far_distance});
+    } else {
+      value["clipping"] = "auto";
+    }
+  }
+  if (value.empty()) throw std::invalid_argument("Specify a camera pose, projection or clipping");
+  return value;
+}
+
+static void requireCameraV2(FrameVizClient &client) {
+  try {
+    if (client.sendCommand("get_capabilities", json::object()).value("camera_view_v2", false)) return;
+  } catch (const std::runtime_error &error) {
+    const std::string message(error.what());
+    if (message.find("ERR_INVALID_ARGS") == std::string::npos &&
+        message.find("ERR_UNKNOWN_COMMAND") == std::string::npos) throw;
+  }
+  throw std::runtime_error("Update the FrameViz Host to use these Camera View settings");
+}
+
+CameraViewOptions CameraViewOptions::fromSnapshot(const json &snapshot) {
+  CameraViewOptions options;
+  if (snapshot.contains("eye")) {
+    options.look_at = CameraPose{snapshot.at("eye").get<Vec3>(), snapshot.at("target").get<Vec3>(),
+                                 snapshot.at("up").get<Vec3>()};
+    options.reference_frame = WorldCameraFrame{};
+  } else {
+    options.pose = RigidPose{snapshot.at("position").get<Vec3>(), snapshot.at("quaternion").get<Quat>()};
+    if (snapshot.at("reference_frame").is_null()) options.reference_frame = WorldCameraFrame{};
+    else options.reference_frame = snapshot.at("reference_frame").get<Handle>();
+  }
+  const auto &projection = snapshot.at("projection");
+  const auto type = projection.at("type").get<std::string>();
+  if (type == "perspective") options.fov = projection.at("fov").get<float>();
+  else if (type == "orthographic") options.projection = Orthographic{projection.at("ortho_height").get<double>()};
+  else if (type == "pinhole") {
+    Pinhole value{projection.at("fx").get<double>(), projection.at("fy").get<double>(),
+                  projection.at("cx").get<double>(), projection.at("cy").get<double>(),
+                  projection.at("image_size").get<std::array<int, 2>>()};
+    if (projection.contains("distortion") && !projection.at("distortion").is_null()) {
+      value.distortion = projection.at("distortion").get<std::array<double, 5>>();
+    }
+    options.projection = value;
+  } else throw std::invalid_argument("Unknown camera projection in snapshot");
+
+  if (snapshot.contains("clipping")) {
+    const auto &clipping = snapshot.at("clipping");
+    if (clipping == "auto") options.clipping = AutomaticClipping{};
+    else options.clipping = ClipPlanes{clipping.at(0).get<double>(), clipping.at(1).get<double>()};
+  }
+  return options;
+}
+
 std::unique_ptr<Viz> Viz::open(const std::string &url, const std::string &title,
                                int width, int height, bool windowDecorations,
                                const std::optional<std::string>& shareScene,
-                               int windowMode, bool autoEvents) {
+                               int windowMode, bool autoEvents, const InitialViewOptions &initial) {
+  const auto camera = initial.camera_view ? std::optional<json>(cameraArguments(*initial.camera_view)) : std::nullopt;
   std::string resolved_url = url;
   auto client = connectRuntime(resolved_url, autoEvents, std::chrono::seconds(10));
+
+  if (initial.camera_view || initial.camera_controls || initial.view_config) requireCameraV2(*client);
 
   // Use existing scene or create new one
   std::string scene_id;
@@ -302,7 +390,19 @@ std::unique_ptr<Viz> Viz::open(const std::string &url, const std::string &title,
                     {"width", width},
                     {"height", height},
                     {"window_decorations", windowDecorations}};
-  json view_result = client->sendCommand("create_view", view_args);
+  if (camera) view_args["camera_view"] = *camera;
+  if (initial.camera_controls) view_args["camera_controls"] = *initial.camera_controls;
+  if (initial.view_config) view_args["view_config"] = *initial.view_config;
+  json view_result;
+  try {
+    view_result = client->sendCommand("create_view", view_args);
+  } catch (...) {
+    if (owns_scene) {
+      try { client->sendCommand("destroy_scene", {{"scene_id", scene_id}}); }
+      catch (...) { }
+    }
+    throw;
+  }
   std::string view_id = view_result.value("view_id", "");
   if (view_id.empty()) {
     throw std::runtime_error("Failed to create view");
@@ -1231,11 +1331,12 @@ void Viz::setVisible(Handle handle, bool visible) {
 // Camera
 // ─────────────────────────────────────────────────────────────────────────────
 
-void Viz::setCameraPose(Vec3 eye, Vec3 target, Vec3 up) {
-  m_client->sendCommand("set_camera_pose", {{"view_id", m_viewId},
-                                            {"eye", toList(eye)},
-                                            {"target", toList(target)},
-                                            {"up", toList(up)}});
+void Viz::setCameraView(const CameraViewOptions &options) {
+  const auto camera = cameraArguments(options);
+  if (options.pose || options.projection || options.clipping || options.reference_frame.index() != 0) {
+    requireCameraV2(*m_client);
+  }
+  m_client->sendCommand("set_camera_view", {{"view_id", m_viewId}, {"camera_view", camera}});
 }
 
 CameraPose Viz::getCameraPose() {
@@ -1313,6 +1414,7 @@ void Viz::setRenderMode(const std::string &mode) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 void Viz::setCameraControls(const json &config) {
+  if (config.contains("fov")) throw std::invalid_argument("Set FOV through setCameraView");
   json args = {{"view_id", m_viewId}};
   // Merge config parameters directly into args (flat structure)
   for (auto& [key, value] : config.items()) {
@@ -1324,8 +1426,9 @@ void Viz::setCameraControls(const json &config) {
 json Viz::getCameraControls() {
   json result = m_client->sendCommand("get_camera_controls", {{"view_id", m_viewId}});
   if (result.contains("config") && result["config"].is_object()) {
-    return result["config"];
+    result = json(result["config"]);
   }
+  result.erase("fov");
   return result;
 }
 
@@ -1467,12 +1570,13 @@ void Viz::offWidgetChange(const Handle &widget) {
   m_client->offWidgetChange(m_sceneId, widget);
 }
 
-json Viz::getCameraView() {
-  return m_client->sendCommand("get_camera_view", {{"view_id", m_viewId}});
-}
-
-void Viz::setCameraView(const json &cameraView) {
-  m_client->sendCommand("set_camera_view", {{"view_id", m_viewId}, {"camera_view", cameraView}});
+json Viz::getCameraView(CameraFrame frame) {
+  json options = {{"view_id", m_viewId}};
+  if (frame == CameraFrame::Reference) {
+    requireCameraV2(*m_client);
+    options["frame"] = "reference";
+  }
+  return m_client->sendCommand("get_camera_view", options);
 }
 
 json Viz::getDisplayState(bool includeBounds) {

@@ -13,7 +13,7 @@ int main() {
     const std::vector<Color> colors = {{0.2f, 0.5f, 0.8f}, {0.3f, 0.7f, 0.3f}, {0.9f, 0.5f, 0.2f}};
     auto handle = viz->addInstances(InstanceType::BOX, positions, {}, {}, colors,
                                     std::nullopt, std::nullopt, Vec3{0.3f, 0.3f, 0.3f});
-    viz->setCameraPose({2, -3, 2}, {0.4f, 0.2f, 0.2f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{2, -3, 2}, {0.4f, 0.2f, 0.2f}, {0, 0, 1}}});
     std::cout << "Three boxes share one handle. Enter to update and add a fourth.\n";
     if (!interrupt.waitForEnter(*viz)) return 130;
     viz->updateInstances(handle, {0, 0.4f, 0.45f, 0.4f, 0.4f, 0.45f, 0.8f, 0.4f, 0.45f, 0.4f, 0.8f, 0.15f},

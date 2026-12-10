@@ -347,7 +347,7 @@ class TestHandleMessage:
 
         # Event should be queued
         queued_event = client._event_queue.get_nowait()
-        assert queued_event == ("test_event", {"value": 123})
+        assert queued_event == ("test_event", {"value": 123}, 1)
 
     def test_handle_invalid_json(self, mock_client):
         """Test handling invalid JSON message."""

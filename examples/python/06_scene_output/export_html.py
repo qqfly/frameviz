@@ -19,7 +19,7 @@ def main():
     try:
         box = viz.add_box(size=[0.6, 0.6, 0.6], color="#3185be", position=[0, 0, 0.3])
         viz.add_plane(width=4, height=3, color="#e2e8f0")
-        viz.set_camera_pose(eye=[3, -4, 3], target=[0.5, 0, 0.3])
+        viz.set_camera_view(eye=[3, -4, 3], target=[0.5, 0, 0.3])
         viz.set_view_config(show_axes=False, show_grid=False)
 
         # The application supplies a closed path and local poses (xyz + xyzw).

@@ -22,6 +22,7 @@ import tempfile
 import time
 import threading
 import uuid
+import warnings
 import webbrowser
 from collections import deque
 from contextlib import contextmanager, suppress
@@ -32,6 +33,7 @@ from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 import numpy as np
 
 from .client import DEFAULT_WS_URL, FrameVizClient, PROTOCOL_VERSION
+from ._camera import UNSET, camera_arguments, require_camera_v2, uses_camera_v2
 from ._scene_tree import components, node_arguments, rigid_pose
 from .discovery import get_discovery_path, get_viewer_url_from_discovery
 from .exceptions import ConnectionError as FrameVizConnectionError, TimeoutError as FrameVizTimeoutError, ProtocolError
@@ -240,6 +242,23 @@ class Viz:
     def wait_for_viewer(self, timeout: float = 10.0) -> bool:
         """Wait until this view has a connected Viewer."""
         return _wait_for_viewer(self._client, self._view_id, timeout=timeout)
+
+    def is_viewer_ready(self) -> bool:
+        """Return whether this View has an available Viewer right now."""
+        return self._client.send_command("get_viewer_status", {"view_id": self._view_id})["ready"]
+
+    def get_viewer_url(self) -> str:
+        """Return the authenticated loopback browser URL for embedding this View.
+
+        The URL contains a Host credential in its fragment. Only hand it to a
+        trusted local UI. For read-only LAN sharing use get_lan_view_link().
+        """
+        base, port = self._client._local_viewer_endpoint()
+        token = self._client._auth_token
+        if not token:
+            raise RuntimeError("The FrameViz client has no authenticated session.")
+        query = urlencode({"view_id": self._view_id, "ws_port": port})
+        return base._replace(query=query, fragment=urlencode({"token": token})).geturl()
 
     @classmethod
     def _from_viewer(cls, client: FrameVizClient, view_id: str, scene_id: str) -> "Viz":
@@ -908,7 +927,8 @@ class Viz:
 
         Args:
             handle: Handle returned by add_instances().
-            positions: (N, 3) float32 new positions. May change instance count.
+            positions: (N, 3) float32 new positions. Pass shape (0, 3) to clear
+                the instances while keeping the object and its handle.
             quats: (N, 4) float32 new orientations [qx, qy, qz, qw].
             scales: (N, 3) float32 new per-instance scales.
             colors: (N, 3) per-instance colors, float in [0, 1].
@@ -1566,33 +1586,31 @@ class Viz:
     # Camera
     # ─────────────────────────────────────────────────────────────────────────
 
-    def set_camera_pose(
-        self,
-        eye: Vec3,
-        target: Vec3,
-        up: Vec3 = (0, 0, 1),
-    ) -> None:
-        """Set the camera position and orientation."""
-        self._client.send_command(
-            "set_camera_pose",
-            {
-                "view_id": self._view_id,
-                "eye": _to_list(eye),
-                "target": _to_list(target),
-                "up": _to_list(up),
-            },
-        )
-
     def get_lan_view_link(self) -> str:
         """Get the current View's read-only link from an explicitly LAN-enabled Host."""
         return self._client.send_command("get_lan_view_link", {"view_id": self._view_id})["url"]
 
-    def get_camera_view(self) -> Dict[str, Any]:
-        """Get this View's camera pose and projection, including with no window."""
-        return self._client.send_command("get_camera_view", {"view_id": self._view_id})
+    def get_camera_view(self, *, frame="world") -> Dict[str, Any]:
+        """Get the camera in world or reference coordinates, with or without a window."""
+        if frame not in ("world", "reference"):
+            raise ValueError("frame must be world or reference")
+        args = {"view_id": self._view_id}
+        if frame != "world":
+            require_camera_v2(self._client)
+            args["frame"] = frame
+        return self._client.send_command("get_camera_view", args)
 
-    def set_camera_view(self, camera_view: Dict[str, Any]) -> None:
-        """Set this View's camera pose and projection together."""
+    def set_camera_view(
+        self, *, eye=None, target=None, up=None, fov=None, position=None, quaternion=None,
+        reference_frame=UNSET, projection=None, clipping=None,
+    ) -> None:
+        """Update the camera. Pose updates on a mounted view require an explicit reference frame."""
+        camera_view = camera_arguments(
+            eye=eye, target=target, up=up, fov=fov, position=position, quaternion=quaternion,
+            reference_frame=reference_frame, projection=projection, clipping=clipping,
+        )
+        if uses_camera_v2(camera_view):
+            require_camera_v2(self._client)
         self._client.send_command("set_camera_view", {
             "view_id": self._view_id, "camera_view": camera_view,
         })
@@ -1640,7 +1658,7 @@ class Viz:
     def get_camera_pose(self) -> Dict[str, Any]:
         """Get the current camera pose (viewer-side).
 
-        Raises an error if no authenticated viewer is available or the correlated response times out.
+        Raises an error if no initialized viewer is available or the correlated response times out.
         """
         result = self._client.send_command(
             "get_camera_pose",
@@ -1675,7 +1693,6 @@ class Viz:
         damping: Optional[bool] = None,
         mouse_preset: Optional[str] = None,
         mouse_buttons: Optional[Dict[str, str]] = None,
-        fov: Optional[float] = None,
     ) -> None:
         """Configure camera interaction behavior for this view.
 
@@ -1690,7 +1707,6 @@ class Viz:
             damping: Enable camera inertia (default: False)
             mouse_preset: 'cad' (left=rotate, middle=pan) or 'trackpad' (left=rotate, middle=zoom, right=pan)
             mouse_buttons: Custom mapping, e.g. {'left': 'rotate', 'middle': 'pan', 'right': 'none'}
-            fov: Field of view in degrees (10-120, default: 30)
 
         Defaults (see get_camera_controls):
             - rotate_sensitivity: 0.5
@@ -1703,7 +1719,6 @@ class Viz:
             - damping: False
             - mouse_preset: 'cad' (Windows/Linux) or 'trackpad' (macOS)
             - mouse_buttons: depends on mouse_preset
-            - fov: 30
         """
         args: Dict[str, Any] = {"view_id": self._view_id}
         if zoom_to_cursor is not None:
@@ -1728,9 +1743,6 @@ class Viz:
             args["mouse_preset"] = mouse_preset
         if mouse_buttons is not None:
             args["mouse_buttons"] = mouse_buttons
-        # P1-3: FOV control
-        if fov is not None:
-            args["fov"] = fov
         self._client.send_command("set_camera_controls", args)
 
     def get_camera_controls(self) -> Dict[str, Any]:
@@ -1742,8 +1754,8 @@ class Viz:
         if not result:
             return {}
         if isinstance(result, dict) and "config" in result and isinstance(result["config"], dict):
-            return result["config"]
-        return result
+            result = result["config"]
+        return {key: value for key, value in result.items() if key != "fov"}
 
     def set_view_config(
         self,
@@ -2292,6 +2304,28 @@ class Viz:
         """Register a handler for pick events."""
         self.on("picked", handler)
 
+    def on_viewer_status(self, handler: EventHandler) -> Callable[[], None]:
+        """Subscribe to availability changes for this View. Return an unsubscribe function.
+
+        The event contains view_id, scene_id and ready. Previously received events
+        are excluded. Query is_viewer_ready()
+        for the initial state. Older runtimes can be polled with that method.
+        """
+        if not callable(handler):
+            raise TypeError("Viewer status handler must be callable")
+        status = self._client.send_command("get_viewer_status", {"view_id": self._view_id})
+        if status.get("notifications") is not True:
+            raise RuntimeError(
+                "This FrameViz runtime does not support Viewer status notifications. "
+                "Upgrade the runtime or poll is_viewer_ready()."
+            )
+
+        def scoped(data):
+            if data.get("view_id") == self._view_id:
+                handler(data)
+
+        return self._client._on_live_event("viewer_status", scoped)
+
     def on_transform(self, handler: EventHandler) -> None:
         """Register a handler for gizmo transform events."""
         self.on("transformed", handler)
@@ -2381,11 +2415,12 @@ def open(
     window_decorations: bool = True,
     x: Optional[int] = None,
     y: Optional[int] = None,
-    window_mode: int = 2,
+    window_mode: Optional[int] = None,
     timeout: float = 10.0,
     performance_mode: str = "balanced",
     auto_events: bool = True,
     reuse_browser: bool = True,
+    *, camera_view=None, camera_controls=None, view_config=None,
 ) -> Viz:
     """
     Open a FrameViz visualization window.
@@ -2405,9 +2440,11 @@ def open(
         x: Optional window X position (screen coordinates).
         y: Optional window Y position (screen coordinates).
         window_mode: Controls automatic window opening behavior:
+                     None - Prefer a desktop App from the SDK's release.
+                            Warn and open the browser if it is missing or mismatched.
                      0 - Don't open window (manual browser open required)
                      1 - Open browser automatically with the viewer URL
-                     2 - Try Tauri app first, fallback to browser if unavailable (default)
+                     2 - Try a protocol-compatible Tauri app, then the browser
                          Uses the Tauri control port to open a new window if
                          the app is already running. Use FRAMEVIZ_TAURI_APP
                          to override the app path and FRAMEVIZ_TAURI_CONTROL_PORT
@@ -2421,7 +2458,10 @@ def open(
                          - 'performance': Fast rendering, low quality
                          - 'balanced': Medium quality and performance (default)
                          - 'quality': High quality rendering with antialiasing
-                         Can be changed later with viz.set_performance_mode()
+                         Can be changed later with viz.set_performance_mode().
+        camera_view: Initial keyword options for set_camera_view.
+        camera_controls: Initial camera interaction options.
+        view_config: Initial view display settings, such as show_grid and show_axes.
 
     Returns:
         Viz instance for adding objects and controlling the view.
@@ -2442,21 +2482,47 @@ def open(
         # Both browser windows open automatically
 
         # Each view can have independent camera positions
-        viz1.set_camera_pose(eye=[5, 5, 5], target=[0, 0, 0])
-        viz2.set_camera_pose(eye=[0, 10, 2], target=[0, 0, 0])
+        viz1.set_camera_view(eye=[5, 5, 5], target=[0, 0, 0])
+        viz2.set_camera_view(eye=[0, 10, 2], target=[0, 0, 0])
     """
-    from .host import _desktop_available
-    desktop = _desktop_available()
-    if window_mode not in (0,1,2):raise ValueError('window_mode must be 0, 1 or 2')
+    from . import host
+    desktop = host._desktop_available()
+    if window_mode not in (None,0,1,2):raise ValueError('window_mode must be None, 0, 1 or 2')
     if not isinstance(reuse_browser,bool):raise ValueError('reuse_browser must be a boolean')
+    automatic = window_mode is None
+    native_runtime = None
+    if automatic:
+        window_mode = 2
+        if desktop:
+            native_runtime, reason = host._automatic_desktop_runtime()
+            if reason:
+                warnings.warn(f'{reason} Opening the browser. {host._desktop_install_command()}',
+                              RuntimeWarning, stacklevel=2)
+                window_mode = 1
     print_link = not desktop and window_mode != 0
     if not desktop:window_mode=0
     tauri_page = None
 
-    client,resolved_url = _connect_runtime(url,timeout,prefer_browser=window_mode==1 or not desktop,auto_events=auto_events)
+    client,resolved_url = _connect_runtime(
+        url, timeout, prefer_browser=window_mode == 1 or not desktop, auto_events=auto_events,
+        runtime_path=native_runtime.path if native_runtime else None,
+        automatic_browser=automatic and window_mode == 1,
+    )
     scene_id = actual_view_id = None
     owns_scene = False
     try:
+        initial = {key: value for key, value in (
+            ("camera_view", camera_arguments(**camera_view) if camera_view is not None else None),
+            ("camera_controls", camera_controls), ("view_config", view_config),
+        ) if value is not None}
+        if initial:
+            require_camera_v2(client)
+        if view_config is not None:
+            config = dict(view_config)
+            for key in ("background", "grid_color", "grid_sub_color"):
+                if key in config:
+                    config[key] = _normalize_color(config[key])
+            initial["view_config"] = config
         viewer_url = _get_viewer_url(resolved_url)
 
         if share_scene:
@@ -2476,6 +2542,7 @@ def open(
             "height": height,
             "scene_id": scene_id,
             "window_decorations": window_decorations,
+            **initial,
         }
         # Create view bound to the scene
         view_result = client.send_command("create_view", create_view_args)
@@ -2512,7 +2579,7 @@ def open(
                     window_decorations,
                 ):
                     used_tauri = True
-                elif _try_open_tauri():
+                elif _try_open_tauri(runtime_path=native_runtime.path if native_runtime else None):
                     used_tauri = True
                     retry_attempts = max(25, int(max(timeout, 1.0) / 0.2))
                     _try_open_tauri_window_with_retry(
@@ -2557,7 +2624,10 @@ def open(
         raise
 
 
-def _connect_runtime(url: Optional[str], timeout: float, prefer_browser: bool, auto_events: bool = True):
+def _connect_runtime(
+    url: Optional[str], timeout: float, prefer_browser: bool, auto_events: bool = True, *,
+    runtime_path: Optional[Path] = None, automatic_browser: bool = False,
+):
     """Authenticate once; only a missing local service may trigger startup."""
     from . import host
     from .discovery import read_discovery_file
@@ -2570,18 +2640,27 @@ def _connect_runtime(url: Optional[str], timeout: float, prefer_browser: bool, a
     if info and info.get("port") != (parsed.port or 9527):
         info = None
     live=False
+    start_separately = False
     if info and isinstance(info.get('pid'),int) and isinstance(info.get('port'),int):
         live=host._pid_is_running(info['pid']) and host._is_port_open('127.0.0.1',info['port'])
         if live:
             error=host_version_error(info.get('version'),PROTOCOL_VERSION)
-            if error:raise ProtocolError(error,code='ERR_PROTOCOL_VERSION')
+            if error:
+                explicit_runtime = os.environ.get('FRAMEVIZ_HOST_PATH') or os.environ.get('FRAMEVIZ_TAURI_APP')
+                if not (automatic_browser and unconfigured and not explicit_runtime
+                        and not os.environ.get('FRAMEVIZ_AUTH_TOKEN')):
+                    raise ProtocolError(error,code='ERR_PROTOCOL_VERSION')
+                start_separately = True
     # A default port occupied without this user's discovery/token is not proof
     # of a FrameViz service owned by this user. Give the new runtime its own port.
-    if local and unconfigured and not live and not os.environ.get('FRAMEVIZ_AUTH_TOKEN') and parsed.port==9527 and host._is_port_open('127.0.0.1',9527):
+    occupied_default = (local and unconfigured and not live and not os.environ.get('FRAMEVIZ_AUTH_TOKEN')
+                        and parsed.port == 9527 and host._is_port_open('127.0.0.1',9527))
+    if start_separately or occupied_default:
         if not _should_auto_start_ws():raise RuntimeError('FrameViz automatic startup is disabled (FRAMEVIZ_AUTO_START_WS=0)')
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-        resolved=host.start_host(ws_url=f'ws://127.0.0.1:{port}',timeout=timeout,headless=True,prefer_browser=prefer_browser)
+        resolved=host.start_host(ws_url=f'ws://127.0.0.1:{port}',timeout=timeout,headless=True,
+                                 prefer_browser=prefer_browser,runtime_path=runtime_path)
     client=FrameVizClient(url=resolved,timeout=timeout,**({} if auto_events else {'auto_events':False}))
     try:
         client.connect()
@@ -2591,7 +2670,8 @@ def _connect_runtime(url: Optional[str], timeout: float, prefer_browser: bool, a
         if not local or host._is_port_open(parsed.hostname,parsed.port or 9527):raise
         if not _should_auto_start_ws():raise RuntimeError('FrameViz automatic startup is disabled (FRAMEVIZ_AUTO_START_WS=0)')
         resolved=host.start_host(ws_url=resolved, ws_port=None if unconfigured else parsed.port or 9527,
-                                 timeout=timeout, headless=True, prefer_browser=prefer_browser)
+                                 timeout=timeout, headless=True, prefer_browser=prefer_browser,
+                                 runtime_path=runtime_path)
         client=FrameVizClient(url=resolved,timeout=timeout,**({} if auto_events else {'auto_events':False}))
         client.connect()
         return client,resolved
@@ -2857,7 +2937,7 @@ def _wait_for_viewer(
 
 
 
-def _try_open_tauri(view_id: Optional[str] = None) -> bool:
+def _try_open_tauri(view_id: Optional[str] = None, *, runtime_path: Optional[Path] = None) -> bool:
     """
     Try to launch the Tauri application.
 
@@ -2878,7 +2958,7 @@ def _try_open_tauri(view_id: Optional[str] = None) -> bool:
     if view_id:
         args = ["--view-id", view_id]
 
-    binary = host.find_host_executable(native_only=True)
+    binary = runtime_path or host.find_host_executable(native_only=True)
     return binary is not None and _launch_exec(binary, args)
 
 

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { CameraProjection, LensPass, type Projection, type RenderCamera } from './CameraProjection.js';
 import { GeometryFactory } from './GeometryFactory.js';
 
 export type PerformanceMode = 'quality' | 'balanced' | 'performance';
@@ -59,7 +60,13 @@ export interface ViewEnvironmentConfig {
  */
 export class SceneManager {
   readonly scene: THREE.Scene;
-  readonly camera: THREE.PerspectiveCamera;
+  camera: RenderCamera;
+  readonly projection = new CameraProjection();
+  private lensPass?: LensPass;
+  private hadLetterbox = false;
+  private labelViewport = "";
+  private width: number;
+  private height: number;
   readonly renderer: THREE.WebGLRenderer;
   readonly labelRenderer: CSS2DRenderer;
   readonly container: HTMLElement;
@@ -123,6 +130,10 @@ export class SceneManager {
     this.camera.position.set(distance, distance, distance);
     this.camera.up.set(0, 0, 1); // Z-axis up
     this.camera.lookAt(0, 0, 0);
+    this.width = Math.max(1, this.container.clientWidth);
+    this.height = Math.max(1, this.container.clientHeight);
+    this.projection.value = { type: 'perspective', fov: this.camera.fov };
+    this.projection.configure(this.camera, this.width, this.height);
 
     // Initialize WebGL renderer with performance mode and fallback
     const perfMode = options.performanceMode ?? 'balanced';
@@ -162,6 +173,54 @@ export class SceneManager {
     // Setup scene helpers
     this.setupHelpers();
   }
+
+  setProjection(value: Projection): void {
+    const ortho = value.type === 'orthographic';
+    if (ortho !== (this.camera instanceof THREE.OrthographicCamera)) {
+      const old = this.camera;
+      this.camera = ortho ? new THREE.OrthographicCamera() : new THREE.PerspectiveCamera();
+      this.camera.position.copy(old.position);
+      this.camera.quaternion.copy(old.quaternion);
+      this.camera.up.copy(old.up);
+      this.camera.near = old.near;
+      this.camera.far = old.far;
+    }
+    this.camera.zoom = 1;
+    this.projection.value = value;
+    this.projection.configure(this.camera, this.width, this.height);
+    if (!this.projection.distortion && this.lensPass) {
+      this.lensPass.dispose();
+      this.lensPass = undefined;
+    }
+  }
+
+  getProjection(): Projection {
+    const projection = this.projection.value;
+    return projection.type === 'orthographic'
+      ? { ...projection, ortho_height: projection.ortho_height / this.camera.zoom }
+      : projection;
+  }
+
+  setClipping(clipping: 'auto' | [number,number]): void {
+    this.adaptiveClipPlanes = clipping === 'auto';
+    if (clipping !== 'auto') {
+      [this.camera.near, this.camera.far] = clipping;
+      this.projection.configure(this.camera, this.width, this.height);
+    }
+  }
+
+  readonly screenVerticalSpan = (): number => {
+    const projection = this.projection.value;
+    // The warped render target is enlarged. Use the actual calibrated image
+    // height here rather than the overscan matrix used for the render pass.
+    return projection.type === 'pinhole'
+      ? projection.image_size[1] / projection.fy
+      : 2 / Math.abs(this.camera.projectionMatrix.elements[5]);
+  };
+
+  readonly pointer = (x: number, y: number, out: THREE.Vector2): boolean =>
+    this.projection.pointer(x, y, out);
+
 
   /**
    * Create WebGL renderer with fallback configurations.
@@ -555,7 +614,7 @@ export class SceneManager {
     if (this.camera.near !== near || this.camera.far !== far) {
       this.camera.near = near;
       this.camera.far = far;
-      this.camera.updateProjectionMatrix();
+      this.projection.configure(this.camera, this.width, this.height);
     }
   }
 
@@ -563,8 +622,55 @@ export class SceneManager {
    * Render the scene.
    */
   render(): void {
-    this.renderer.render(this.scene, this.camera);
+    const renderer = this.renderer;
+    const v = this.projection.viewport;
+    const letterbox = v.width < this.width || v.height < this.height;
+    if (letterbox) {
+      renderer.setScissorTest(false);
+      const background = renderer.getClearColor(new THREE.Color());
+      renderer.setClearColor(0, 1);
+      renderer.clear();
+      renderer.setClearColor(background);
+    }
+    if (letterbox || this.hadLetterbox) {
+      renderer.setViewport(v.x, v.y, v.width, v.height);
+      renderer.setScissor(v.x, v.y, v.width, v.height);
+      renderer.setScissorTest(letterbox);
+    }
+    this.hadLetterbox = letterbox;
+    if (this.projection.distortion) {
+      this.lensPass ??= new LensPass();
+      this.projection.renderWarp(renderer, this.scene, this.camera, this.lensPass);
+    } else {
+      renderer.render(this.scene, this.camera);
+    }
+    if (letterbox) renderer.setScissorTest(false);
+    const labelViewport = [v.x, v.y, v.width, v.height].join(',');
+    if (labelViewport !== this.labelViewport) {
+      this.labelViewport = labelViewport;
+      const layer = this.labelRenderer.domElement;
+      layer.style.left = v.x + 'px';
+      layer.style.top = v.y + 'px';
+      this.labelRenderer.setSize(v.width, v.height);
+    }
     this.labelRenderer.render(this.scene, this.camera);
+    if (this.projection.distortion) {
+      const point = new THREE.Vector3();
+      this.scene.traverseVisible(object => {
+        const label = object as THREE.Object3D & {
+          isCSS2DObject?: boolean; element: HTMLElement; center: THREE.Vector2;
+        };
+        if (!label.isCSS2DObject || label.element.style.display === 'none') return;
+        point.setFromMatrixPosition(label.matrixWorld).applyMatrix4(this.camera.matrixWorldInverse);
+        const image = this.projection.warpedLabel(point);
+        if (!image || image[0] < 0 || image[0] >= v.width || image[1] < 0 || image[1] >= v.height) {
+          label.element.style.display = 'none';
+          return;
+        }
+        label.element.style.transform = 'translate(' + (-100*label.center.x) + '%,' +
+          (-100*label.center.y) + '%) translate(' + image[0] + 'px,' + image[1] + 'px)';
+      });
+    }
 
     // Debug log every 60 frames (approx 1 sec) - only when debug mode is enabled
     if (this.debug && (this.renderer.info.render.frame % 60) === 0) {
@@ -594,12 +700,12 @@ export class SceneManager {
 
     if (width === 0 || height === 0) return;
 
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
+    this.width = width;
+    this.height = height;
+    this.projection.configure(this.camera, width, height);
 
     // false = don't set inline CSS styles; canvas display size is CSS-driven
     this.renderer.setSize(width, height, false);
-    this.labelRenderer.setSize(width, height);
   }
 
   /**
@@ -615,6 +721,8 @@ export class SceneManager {
     const parent = oldCanvas.parentElement;
 
     // Dispose old renderer
+    this.lensPass?.dispose();
+    this.lensPass = undefined;
     this.renderer.dispose();
 
     // Create new renderer with updated performance mode
@@ -647,6 +755,7 @@ export class SceneManager {
    * Dispose all resources.
    */
   dispose(): void {
+    this.lensPass?.dispose();
     this.clearScene();
     this.clearBuffers();
     this.renderer.dispose();

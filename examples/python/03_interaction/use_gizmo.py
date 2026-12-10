@@ -11,7 +11,7 @@ def build(viz, mode="translate", size=0.8):
     # The low three bits enable XYZ translation, the next three enable XYZ rotation.
     mask = {"translate": 0x07, "rotate": 0x38, "both": 0x3F}[mode]
     viz.set_pick_config(enabled=True, mode="object", button=0, ctrl_modifier=False)
-    viz.set_camera_pose([2, -4, 2.5], [0, 0, 0.3])
+    viz.set_camera_view(eye=[2, -4, 2.5], target=[0, 0, 0.3])
 
     def picked(event):
         if event.get("handle") in (box, sphere):

@@ -131,7 +131,7 @@ export function useFrameViz(options: UseFrameVizOptions = {}) {
             socket.onopen = () => {
                 const token = options.authToken || (window as any).__FRAMEVIZ_AUTH_TOKEN__ || new URLSearchParams(window.location.hash.slice(1)).get('token')
                 if (!token) { clearTimeout(authTimer); reject(new Error('Authentication token required')); socket.close(); return }
-                socket.send(JSON.stringify({ type: 'auth', token }))
+                socket.send(JSON.stringify({ type: 'auth', token, camera_view_v2: true }))
             }
 
             socket.onerror = () => {

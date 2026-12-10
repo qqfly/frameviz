@@ -30,7 +30,7 @@ int main() {
                     {0, 0, 0, 1}, colors[i], link);
     }
 
-    viz->setCameraPose({4, 4, 3}, {1.2f, 0, 0.1f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{4, 4, 3}, {1.2f, 0, 0.1f}, {0, 0, 1}}});
     viz->addText2D("Planar arm - local joint poses", 12, 12);
     for (int step = 0; step < 200 && !interrupt.requested(); ++step) {
         const auto t = step * 0.05f;
