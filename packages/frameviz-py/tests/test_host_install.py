@@ -60,7 +60,7 @@ def test_bundled_host_is_shared_at_the_versioned_discovery_path(tmp_path, monkey
 
     shared = installer.share_bundled_standalone(binary)
     assert shared == state / 'runtimes' / '0.5.1' / 'frameviz-server'
-    assert installer.installed_runtime('standalone') == (shared, 'shared standalone runtime')
+    assert list(installer.installed_runtimes('standalone')) == [(shared, 'shared standalone runtime')]
     assert installer.share_bundled_standalone(binary) == shared
     shared.unlink()
     binary.write_bytes(b'corrupt copy')
@@ -142,6 +142,36 @@ def test_editable_sdk_reuses_its_checkout_and_does_not_fetch_same_version(tmp_pa
     built.unlink()
     with pytest.raises(RuntimeError, match='Build FrameViz from this source tree'):
         fv.install_host()
+
+
+def test_release_installer_does_not_reuse_older_desktop_app(tmp_path, monkeypatch):
+    from frameviz import _host_install as installer
+
+    older = tmp_path / 'frameviz'
+    older.touch(mode=0o755)
+    manifest = tmp_path / 'runtime-assets.json'
+    manifest.touch()
+    monkeypatch.setenv('FRAMEVIZ_HOME', str(tmp_path / 'state'))
+    for key in ('FRAMEVIZ_HOST_PATH', 'FRAMEVIZ_TAURI_APP'):
+        monkeypatch.delenv(key, raising=False)
+    asset = ('0.5.1', 'macos-arm64-desktop', {'sha256': 'a' * 64})
+    monkeypatch.setattr(installer, '_ASSET_MANIFEST', manifest)
+    monkeypatch.setattr(installer, '_asset', lambda role: asset)
+    monkeypatch.setattr(installer, '_sdk_release', lambda: '0.5.1')
+    monkeypatch.setattr(installer, '_read_build_info', lambda _: {
+        'role': 'desktop', 'release': '0.5.0', 'protocol': '0.5.0',
+    })
+    monkeypatch.setattr(host, '_desktop_available', lambda: True)
+    monkeypatch.setattr(host, '_get_tauri_app_candidates', lambda _: [])
+    monkeypatch.setattr(host, '_get_tauri_exec_candidates', lambda _: [older])
+    monkeypatch.setattr(host, '_get_appimage_candidates', lambda _: [])
+    monkeypatch.setattr(host, '_bundled_runtime', lambda **_: None)
+    updated = tmp_path / 'updated' / 'frameviz'
+    def install(selected, path):
+        assert selected == asset and path is None
+        return updated
+    monkeypatch.setattr(installer, '_install_asset', install)
+    assert fv.install_host() == updated
 
 
 def test_published_host_install_is_explicit_and_reusable(tmp_path, monkeypatch, capsys):

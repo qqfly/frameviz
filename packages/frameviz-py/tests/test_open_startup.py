@@ -16,6 +16,7 @@ def context(monkeypatch,tmp_path):
     for key in ['FRAMEVIZ_HOST_PATH','FRAMEVIZ_TAURI_APP','FRAMEVIZ_BROWSER','FRAMEVIZ_HOST']:
         monkeypatch.delenv(key,raising=False)
     monkeypatch.setenv('FRAMEVIZ_DISCOVERY_PATH',str(tmp_path/'host.json'))
+    monkeypatch.setattr(host._host_install, '_runtime_root', lambda: tmp_path / 'installed')
     monkeypatch.setattr(host,'_desktop_available',lambda:True)
     monkeypatch.setattr(host,'_is_port_open',lambda *a,**k:False)
     client=MagicMock()
@@ -64,6 +65,94 @@ def test_viewer_address_is_read_after_cold_start(context,monkeypatch):
     implementation.open(window_mode=1)
     assert opened and opened[0].startswith('http://127.0.0.1:18182/')
     assert '#token=temporary-test-token' in opened[0]
+
+
+@pytest.mark.parametrize('app_release', [None, '0.5.0'])
+def test_omitted_mode_warns_and_opens_browser_without_matching_app(
+    context, monkeypatch, tmp_path, app_release,
+):
+    client, discovery = context
+    discovery.write_text(json.dumps({'viewer_url': 'http://127.0.0.1:18182/', 'ws_url': client.url}))
+    app = tmp_path / 'frameviz'
+    if app_release:
+        app.touch(mode=0o755)
+    monkeypatch.setattr(host._host_install, '_sdk_release', lambda: '0.5.1')
+    monkeypatch.setattr(host._host_install, '_read_build_info', lambda _: {
+        'role': 'desktop', 'release': app_release, 'protocol': '0.5.0',
+    })
+    monkeypatch.setattr(host._host_install, '_ASSET_MANIFEST', tmp_path / 'no-manifest.json')
+    monkeypatch.setattr(host, '_get_repo_root', lambda: None)
+    monkeypatch.setattr(host, '_get_tauri_app_candidates', lambda _: [])
+    monkeypatch.setattr(host, '_get_tauri_exec_candidates', lambda _: [app])
+    monkeypatch.setattr(host, '_get_appimage_candidates', lambda _: [])
+    monkeypatch.setattr(host, '_bundled_runtime', lambda **_: None)
+    monkeypatch.setattr(implementation, '_try_open_tauri_window', lambda *a, **k: pytest.fail('Native window attempted'))
+    browser = MagicMock(return_value=True)
+    monkeypatch.setattr(implementation.webbrowser, 'open', browser)
+    with pytest.warns(RuntimeWarning, match='0.5.1.*browser.*install-host') as warnings:
+        implementation.open()
+    if app_release:
+        assert f'App {app_release} differs' in str(warnings[0].message)
+    browser.assert_called_once()
+
+
+def test_automatic_native_skips_older_app_and_starts_matching_release(context, monkeypatch, tmp_path):
+    client, _ = context
+    older = tmp_path / 'old-frameviz'
+    matching = tmp_path / 'new-frameviz'
+    for app in (older, matching):
+        app.touch(mode=0o755)
+    monkeypatch.setattr(host._host_install, '_sdk_release', lambda: '0.5.1')
+    monkeypatch.setattr(host._host_install, 'installed_runtimes', lambda _: iter(()))
+    monkeypatch.setattr(host._host_install, '_read_build_info', lambda path: {
+        'role': 'desktop', 'release': '0.5.0' if path == older else '0.5.1', 'protocol': '0.5.0',
+    })
+    monkeypatch.setattr(host, '_get_repo_root', lambda: None)
+    monkeypatch.setattr(host, '_get_tauri_app_candidates', lambda _: [])
+    monkeypatch.setattr(host, '_get_tauri_exec_candidates', lambda _: [older, matching])
+    monkeypatch.setattr(host, '_get_appimage_candidates', lambda _: [])
+    monkeypatch.setattr(host, '_bundled_runtime', lambda **_: None)
+    client.connect.side_effect = [ConnectionError('not running'), None]
+    start = MagicMock(return_value=client.url)
+    monkeypatch.setattr(host, 'start_host', start)
+    monkeypatch.setattr(implementation, '_wait_for_viewer', MagicMock(side_effect=[False, True]))
+    native = MagicMock(return_value=True)
+    monkeypatch.setattr(implementation, '_try_open_tauri_window', native)
+    monkeypatch.setattr(implementation, '_open_browser_view', lambda *a: pytest.fail('Browser opened'))
+    implementation.open()
+    assert start.call_args.kwargs['runtime_path'] == matching
+    native.assert_called_once()
+
+
+@pytest.mark.parametrize('mode', [0, 1, 2])
+def test_explicit_window_mode_skips_new_automatic_policy(context, monkeypatch, mode):
+    monkeypatch.setattr(host, '_automatic_desktop_runtime', lambda: pytest.fail('Automatic policy used'))
+    browser = MagicMock()
+    native = MagicMock(return_value=True)
+    monkeypatch.setattr(implementation, '_open_browser_view', browser)
+    monkeypatch.setattr(implementation, '_try_open_tauri_window', native)
+    monkeypatch.setattr(implementation, '_wait_for_viewer', MagicMock(side_effect=[False, True]))
+    implementation.open(window_mode=mode)
+    assert browser.call_count == (mode == 1)
+    assert native.call_count == (mode == 2)
+
+
+def test_automatic_browser_starts_next_to_incompatible_host(context, monkeypatch):
+    client, discovery = context
+    discovery.write_text(json.dumps({'pid': os.getpid(), 'port': 9527, 'version': '0.4.0'}))
+    monkeypatch.setattr(host, '_automatic_desktop_runtime', lambda: (None, 'Desktop App is too old.'))
+    monkeypatch.setattr(host, '_pid_is_running', lambda _: True)
+    monkeypatch.setattr(host, '_is_port_open', lambda *a: True)
+    start = MagicMock(return_value='ws://127.0.0.1:18181')
+    monkeypatch.setattr(host, 'start_host', start)
+    monkeypatch.setattr(implementation, '_open_browser_view', MagicMock())
+    with pytest.warns(RuntimeWarning, match='Desktop App is too old'):
+        implementation.open()
+    assert start.call_args.kwargs['ws_url'] != client.url
+    assert start.call_args.kwargs['prefer_browser']
+    with pytest.raises(ProtocolError, match='Host protocol 0.4.0'):
+        implementation.open(url=client.url, window_mode=1)
+    start.assert_called_once()
 
 
 def test_no_runtime_error_contains_platform_installation_guidance(monkeypatch,tmp_path):

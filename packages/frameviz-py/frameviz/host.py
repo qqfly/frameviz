@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import plistlib
+import re
 import shutil
 import socket
 import subprocess
@@ -187,14 +188,33 @@ def _bundled_candidate(native: bool) -> Optional[_HostRuntime]:
     return runtime
 
 
-def _managed_candidate(native: bool) -> Optional[_HostRuntime]:
-    if installed := _host_install.installed_runtime('desktop' if native else 'standalone'):
-        binary, source = installed
-        return _inspect_runtime(binary, binary, source)
-    return _bundled_candidate(native)
+def _matches_release(runtime: _HostRuntime, release: Optional[str]) -> bool:
+    if release is None:
+        return True
+    if runtime.release is None:
+        return False
+    # The release tool stamps SemVer in Cargo and PEP 440 in Python.
+    base, dash, suffix = runtime.release.partition('-')
+    if dash and (parts := re.fullmatch(r'(alpha|beta|rc|dev)\.(\d+)', suffix)):
+        label, serial = parts.groups()
+        base += {'alpha': 'a', 'beta': 'b', 'rc': 'rc', 'dev': '.dev'}[label] + serial
+        return base == release
+    return runtime.release == release
 
 
-def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = False) -> Optional[_HostRuntime]:
+def _managed_candidate(native: bool, required_release: Optional[str] = None) -> Optional[_HostRuntime]:
+    for binary, source in _host_install.installed_runtimes('desktop' if native else 'standalone'):
+        runtime = _inspect_runtime(binary, binary, source)
+        if _matches_release(runtime, required_release):
+            return runtime
+    if (runtime := _bundled_candidate(native)) and _matches_release(runtime, required_release):
+        return runtime
+    return None
+
+
+def _find_host_runtime(
+    prefer_browser: bool = False, *, native_only: bool = False, required_release: Optional[str] = None,
+) -> Optional[_HostRuntime]:
     for key in ("FRAMEVIZ_HOST_PATH", "FRAMEVIZ_TAURI_APP"):
         if not (configured := os.environ.get(key)):
             continue
@@ -203,7 +223,9 @@ def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = Fals
         if binary is None:
             raise RuntimeError(f"{key} is not an executable FrameViz runtime: {path}. {_installation_hint()}")
         runtime = _inspect_runtime(path, binary, key)
-        return None if native_only and binary.name == "frameviz-server" else runtime
+        if not (native_only and binary.name == "frameviz-server") and _matches_release(runtime, required_release):
+            return runtime
+        return None
 
     desktop = _desktop_available()
     # Prefer this environment's binaries for cold starts. Compatibility with
@@ -211,7 +233,7 @@ def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = Fals
     for native in (False, True) if prefer_browser else (True, False):
         if (native and not desktop) or (not native and (native_only or (desktop and not prefer_browser))):
             continue
-        if runtime := _managed_candidate(native):
+        if runtime := _managed_candidate(native, required_release):
             return runtime
     repo_root = None if _host_install.has_release_manifest() else _get_repo_root()
     gui = _get_tauri_app_candidates(repo_root) + _get_tauri_exec_candidates(repo_root) + _get_appimage_candidates(repo_root)
@@ -233,6 +255,8 @@ def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = Fals
             except (ProtocolError, RuntimeError) as error:
                 first_error = first_error or error
                 continue
+            if not _matches_release(runtime, required_release):
+                continue
             if runtime.release is None and runtime.protocol is None:
                 unknown = unknown or runtime
             else:
@@ -240,11 +264,37 @@ def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = Fals
     if unknown is not None:
         return unknown
     if desktop and not native_only and not prefer_browser:
-        if runtime := _managed_candidate(False):
+        if runtime := _managed_candidate(False, required_release):
             return runtime
     if first_error and not native_only:
         raise first_error
     return None
+
+
+def _desktop_install_command() -> str:
+    if _host_install.can_install('desktop'):
+        return 'Run `python -m frameviz install-host`.'
+    if sys.platform == 'darwin':
+        example = '"/Applications/FrameViz.app"'
+    elif sys.platform.startswith('win'):
+        example = '"C:\\path\\to\\frameviz.exe"'
+    else:
+        example = '/usr/bin/frameviz'
+    return (f'Install the matching desktop App from https://github.com/qqfly/frameviz/releases '
+            f'or build it locally, then run `python -m frameviz install-host --path {example}`.')
+
+
+def _automatic_desktop_runtime() -> Tuple[Optional[_HostRuntime], Optional[str]]:
+    release = _host_install._sdk_release()
+    runtime = _find_host_runtime(native_only=True, required_release=release)
+    if runtime:
+        return runtime, None
+    found = _find_host_runtime(native_only=True) if release else None
+    if found and found.release:
+        return None, f'FrameViz desktop App {found.release} differs from Python SDK {release}.'
+    if found:
+        return None, f'Cannot verify the desktop App version for FrameViz Python SDK {release}.'
+    return None, f'No compatible desktop App found for FrameViz Python SDK {release or "(source checkout)"}.'
 
 
 def _launch_executable(path: Path, args: list[str]) -> subprocess.Popen:
@@ -286,6 +336,7 @@ def start_host(
     ws_port: Optional[int] = None,
     headless: bool = False,
     prefer_browser: bool = False,
+    runtime_path: Optional[Path] = None,
 ) -> str:
     global _started_host_proc, _started_host_we_own
     resolved = _resolve_ws_url(ws_url, allow_discovery=True)
@@ -295,12 +346,10 @@ def start_host(
     if headless:
         args.append("--headless")
 
-    path = find_host_executable(prefer_browser=prefer_browser)
+    path = runtime_path or find_host_executable(prefer_browser=prefer_browser)
     if path:
         if path == _RUNTIME_DIRECTORY / "frameviz-server":
             path = _host_install.share_bundled_standalone(path)
-            if not prefer_browser and _desktop_available():
-                print("FrameViz: starting the browser runtime.", file=sys.stderr)
         proc = _launch_executable(path, args)
         deadline=time.monotonic()+timeout
         while time.monotonic()<deadline and proc.poll() is None:

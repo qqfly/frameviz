@@ -22,6 +22,7 @@ import tempfile
 import time
 import threading
 import uuid
+import warnings
 import webbrowser
 from collections import deque
 from contextlib import contextmanager, suppress
@@ -2420,7 +2421,7 @@ def open(
     window_decorations: bool = True,
     x: Optional[int] = None,
     y: Optional[int] = None,
-    window_mode: int = 2,
+    window_mode: Optional[int] = None,
     timeout: float = 10.0,
     performance_mode: str = "balanced",
     auto_events: bool = True,
@@ -2444,9 +2445,11 @@ def open(
         x: Optional window X position (screen coordinates).
         y: Optional window Y position (screen coordinates).
         window_mode: Controls automatic window opening behavior:
+                     None - Prefer a desktop App from the SDK's release.
+                            Warn and open the browser if it is missing or mismatched.
                      0 - Don't open window (manual browser open required)
                      1 - Open browser automatically with the viewer URL
-                     2 - Try Tauri app first, fallback to browser if unavailable (default)
+                     2 - Try a protocol-compatible Tauri app, then the browser
                          Uses the Tauri control port to open a new window if
                          the app is already running. Use FRAMEVIZ_TAURI_APP
                          to override the app path and FRAMEVIZ_TAURI_CONTROL_PORT
@@ -2484,15 +2487,29 @@ def open(
         viz1.set_camera_pose(eye=[5, 5, 5], target=[0, 0, 0])
         viz2.set_camera_pose(eye=[0, 10, 2], target=[0, 0, 0])
     """
-    from .host import _desktop_available
-    desktop = _desktop_available()
-    if window_mode not in (0,1,2):raise ValueError('window_mode must be 0, 1 or 2')
+    from . import host
+    desktop = host._desktop_available()
+    if window_mode not in (None,0,1,2):raise ValueError('window_mode must be None, 0, 1 or 2')
     if not isinstance(reuse_browser,bool):raise ValueError('reuse_browser must be a boolean')
+    automatic = window_mode is None
+    native_runtime = None
+    if automatic:
+        window_mode = 2
+        if desktop:
+            native_runtime, reason = host._automatic_desktop_runtime()
+            if reason:
+                warnings.warn(f'{reason} Opening the browser. {host._desktop_install_command()}',
+                              RuntimeWarning, stacklevel=2)
+                window_mode = 1
     print_link = not desktop and window_mode != 0
     if not desktop:window_mode=0
     tauri_page = None
 
-    client,resolved_url = _connect_runtime(url,timeout,prefer_browser=window_mode==1 or not desktop,auto_events=auto_events)
+    client,resolved_url = _connect_runtime(
+        url, timeout, prefer_browser=window_mode == 1 or not desktop, auto_events=auto_events,
+        runtime_path=native_runtime.path if native_runtime else None,
+        automatic_browser=automatic and window_mode == 1,
+    )
     scene_id = actual_view_id = None
     owns_scene = False
     try:
@@ -2551,7 +2568,7 @@ def open(
                     window_decorations,
                 ):
                     used_tauri = True
-                elif _try_open_tauri():
+                elif _try_open_tauri(runtime_path=native_runtime.path if native_runtime else None):
                     used_tauri = True
                     retry_attempts = max(25, int(max(timeout, 1.0) / 0.2))
                     _try_open_tauri_window_with_retry(
@@ -2596,7 +2613,10 @@ def open(
         raise
 
 
-def _connect_runtime(url: Optional[str], timeout: float, prefer_browser: bool, auto_events: bool = True):
+def _connect_runtime(
+    url: Optional[str], timeout: float, prefer_browser: bool, auto_events: bool = True, *,
+    runtime_path: Optional[Path] = None, automatic_browser: bool = False,
+):
     """Authenticate once; only a missing local service may trigger startup."""
     from . import host
     from .discovery import read_discovery_file
@@ -2609,18 +2629,27 @@ def _connect_runtime(url: Optional[str], timeout: float, prefer_browser: bool, a
     if info and info.get("port") != (parsed.port or 9527):
         info = None
     live=False
+    start_separately = False
     if info and isinstance(info.get('pid'),int) and isinstance(info.get('port'),int):
         live=host._pid_is_running(info['pid']) and host._is_port_open('127.0.0.1',info['port'])
         if live:
             error=host_version_error(info.get('version'),PROTOCOL_VERSION)
-            if error:raise ProtocolError(error,code='ERR_PROTOCOL_VERSION')
+            if error:
+                explicit_runtime = os.environ.get('FRAMEVIZ_HOST_PATH') or os.environ.get('FRAMEVIZ_TAURI_APP')
+                if not (automatic_browser and unconfigured and not explicit_runtime
+                        and not os.environ.get('FRAMEVIZ_AUTH_TOKEN')):
+                    raise ProtocolError(error,code='ERR_PROTOCOL_VERSION')
+                start_separately = True
     # A default port occupied without this user's discovery/token is not proof
     # of a FrameViz service owned by this user. Give the new runtime its own port.
-    if local and unconfigured and not live and not os.environ.get('FRAMEVIZ_AUTH_TOKEN') and parsed.port==9527 and host._is_port_open('127.0.0.1',9527):
+    occupied_default = (local and unconfigured and not live and not os.environ.get('FRAMEVIZ_AUTH_TOKEN')
+                        and parsed.port == 9527 and host._is_port_open('127.0.0.1',9527))
+    if start_separately or occupied_default:
         if not _should_auto_start_ws():raise RuntimeError('FrameViz automatic startup is disabled (FRAMEVIZ_AUTO_START_WS=0)')
         with socket.socket() as sock:
             sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
-        resolved=host.start_host(ws_url=f'ws://127.0.0.1:{port}',timeout=timeout,headless=True,prefer_browser=prefer_browser)
+        resolved=host.start_host(ws_url=f'ws://127.0.0.1:{port}',timeout=timeout,headless=True,
+                                 prefer_browser=prefer_browser,runtime_path=runtime_path)
     client=FrameVizClient(url=resolved,timeout=timeout,**({} if auto_events else {'auto_events':False}))
     try:
         client.connect()
@@ -2630,7 +2659,8 @@ def _connect_runtime(url: Optional[str], timeout: float, prefer_browser: bool, a
         if not local or host._is_port_open(parsed.hostname,parsed.port or 9527):raise
         if not _should_auto_start_ws():raise RuntimeError('FrameViz automatic startup is disabled (FRAMEVIZ_AUTO_START_WS=0)')
         resolved=host.start_host(ws_url=resolved, ws_port=None if unconfigured else parsed.port or 9527,
-                                 timeout=timeout, headless=True, prefer_browser=prefer_browser)
+                                 timeout=timeout, headless=True, prefer_browser=prefer_browser,
+                                 runtime_path=runtime_path)
         client=FrameVizClient(url=resolved,timeout=timeout,**({} if auto_events else {'auto_events':False}))
         client.connect()
         return client,resolved
@@ -2896,7 +2926,7 @@ def _wait_for_viewer(
 
 
 
-def _try_open_tauri(view_id: Optional[str] = None) -> bool:
+def _try_open_tauri(view_id: Optional[str] = None, *, runtime_path: Optional[Path] = None) -> bool:
     """
     Try to launch the Tauri application.
 
@@ -2917,7 +2947,7 @@ def _try_open_tauri(view_id: Optional[str] = None) -> bool:
     if view_id:
         args = ["--view-id", view_id]
 
-    binary = host.find_host_executable(native_only=True)
+    binary = runtime_path or host.find_host_executable(native_only=True)
     return binary is not None and _launch_exec(binary, args)
 
 

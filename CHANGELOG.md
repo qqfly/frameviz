@@ -2,7 +2,7 @@
 
 ## 0.5.1 (Unreleased)
 
-- On supported Mac and Ubuntu wheels, Python can open the browser on first use without downloading a runtime. An installed desktop App is still preferred.
+- Python prefers a desktop App from the same release. If the App is absent or from another release, FrameViz shows how to install the matching version and opens the browser using the bundled Host.
 - Prebuilt C++ SDK archives include the headers, CMake package, and standalone runtime. Python and C++ can start the same runtime installation.
 - `install-host` shows download progress and the failing URL. `runtime-info` shows the selected local runtime and its version.
 - Runtime installation accepts cache directories reached through a symbolic link.

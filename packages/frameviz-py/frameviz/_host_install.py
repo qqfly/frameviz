@@ -210,16 +210,15 @@ def _archive_app(directory, key):
     return directory / ('frameviz-server' if key.endswith('-standalone') else 'bin/frameviz')
 
 
-def installed_runtime(role):
-    """Find a registered or cached release runtime and its source."""
+def installed_runtimes(role):
+    """Yield available registered and cached runtimes in priority order."""
     if binary := _registered(role):
-        return binary, 'registered local runtime'
+        yield binary, 'registered local runtime'
     if (asset := _asset(role)) and (binary := _binary(_archive_app(_destination(asset), asset[1]))):
-        return binary, 'cached release archive'
+        yield binary, 'cached release archive'
     if role == 'standalone' and (path := _shared_standalone_path(_sdk_release())):
         if not path.is_symlink() and (binary := _binary(path)):
-            return binary, 'shared standalone runtime'
-    return None
+            yield binary, 'shared standalone runtime'
 
 
 def _download_url(asset):
@@ -325,8 +324,13 @@ def install_host(path=None):
             return _register(path)
     else:
         prefer_browser = role == 'standalone'
-        if binary := host.find_host_executable(prefer_browser=prefer_browser, native_only=not prefer_browser):
-            return binary
+        use_exact_release = (role == 'desktop' and has_release_manifest()
+                             and not (os.environ.get('FRAMEVIZ_HOST_PATH') or os.environ.get('FRAMEVIZ_TAURI_APP')))
+        if runtime := host._find_host_runtime(
+            prefer_browser=prefer_browser, native_only=not prefer_browser,
+            required_release=_sdk_release() if use_exact_release else None,
+        ):
+            return runtime.path
     if not has_release_manifest():
         raise RuntimeError('This SDK has no release runtime manifest. Build FrameViz from this source tree or register a local build with python -m frameviz install-host --path. See docs/INSTALLATION.md.')
     if not (asset := _asset(role)):
@@ -344,7 +348,13 @@ def runtime_info():
     desktop = host._desktop_available()
     role = 'desktop' if desktop else 'standalone'
     lines = [f'SDK: {_sdk_release() or "source checkout"}', f'Target: {role}']
-    runtime = host._find_host_runtime(prefer_browser=not desktop)
+    if desktop:
+        runtime, warning = host._automatic_desktop_runtime()
+        if warning:
+            lines.append(f'Default Viewer: browser. {warning} {host._desktop_install_command()}')
+            runtime = host._find_host_runtime(prefer_browser=True)
+    else:
+        runtime = host._find_host_runtime(prefer_browser=True)
     if runtime and runtime.path.name == 'frameviz-server':
         lines[1] = 'Target: standalone'
     if not runtime:
