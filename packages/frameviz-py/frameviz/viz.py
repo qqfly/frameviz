@@ -926,7 +926,8 @@ class Viz:
 
         Args:
             handle: Handle returned by add_instances().
-            positions: (N, 3) float32 new positions. May change instance count.
+            positions: (N, 3) float32 new positions. Pass shape (0, 3) to clear
+                the instances while keeping the object and its handle.
             quats: (N, 4) float32 new orientations [qx, qy, qz, qw].
             scales: (N, 3) float32 new per-instance scales.
             colors: (N, 3) per-instance colors, float in [0, 1].

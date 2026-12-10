@@ -19,6 +19,27 @@ describe("command argument validation", () => {
     expect(result.ok).toBe(false);
   });
 
+  it("allows an empty instance frame but rejects negative buffer dimensions", () => {
+    expect(validateCommandArgs("create_buffer", {
+      size_bytes: 0,
+      dtype: "f32",
+      shape: [0, 3],
+    }).ok).toBe(true);
+    expect(validateCommandArgs("update_instances", {
+      handle: "h_1",
+      positions: { buffer_id: "b_1", dtype: "f32", shape: [0, 3] },
+    }).ok).toBe(true);
+    expect(validateCommandArgs("create_buffer", {
+      size_bytes: 0,
+      dtype: "f32",
+      shape: [-1, 3],
+    }).ok).toBe(false);
+    expect(validateCommandArgs("add_points", {
+      scene_id: "s_1",
+      chunks: [{ positions: { buffer_id: "b_1", dtype: "f32", shape: [0, 3] } }],
+    }).ok).toBe(false);
+  });
+
   it("rejects remove_object with both scene_id and view_id", () => {
     const result = validateCommandArgs("remove_object", {
       handle: "h_1",

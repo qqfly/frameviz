@@ -240,6 +240,7 @@ public:
                       const std::optional<Vec3> &size = std::nullopt,
                   const SceneNodeOptions &node = {});
 
+  // Empty vectors leave data unchanged. Use setVisible to hide an empty map.
   void updateInstances(Handle handle, const std::vector<float> &positions = {},
                        const std::vector<float> &quats = {},
                        const std::vector<float> &scales = {},

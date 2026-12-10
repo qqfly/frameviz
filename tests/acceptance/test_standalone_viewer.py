@@ -111,6 +111,47 @@ def test_viewer_url_uses_the_authenticated_host(standalone, monkeypatch):
         client.close()
 
 
+def test_occupancy_update_can_clear_and_refill_the_same_handle(standalone):
+    import numpy as np
+    from playwright.sync_api import sync_playwright
+
+    info, *_ = standalone
+    client = FrameVizClient(info['ws_url'], token=info['token'])
+    client.connect()
+    try:
+        view = client.send_command('create_view', {})
+        viz = Viz(client, view['scene_id'], view['view_id'], owns_view=False)
+        colors = np.array([[0.2, 0.6, 0.1]])
+        scales = np.array([[0.1, 0.1, 0.1]])
+        handle = viz.add_instances('box', [[0, 0, 0]], colors=colors, scales=scales, name='occupancy')
+        count_is = """([handle, count]) =>
+            window.__FRAMEVIZ_CORE__?.objects.get(handle)?.count === count"""
+        with sync_playwright() as playwright:
+            options = {'args': ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']}
+            if chrome := os.environ.get('FRAMEVIZ_TEST_CHROME'):
+                options['executable_path'] = chrome
+            with playwright.chromium.launch(**options) as browser:
+                page = browser.new_page()
+                page.goto(viz.get_viewer_url())
+                page.wait_for_function(count_is, arg=[handle, 1])
+                empty = np.empty((0, 3))
+                viz.update_instances(handle, positions=empty, colors=empty, scales=empty)
+                page.wait_for_function(count_is, arg=[handle, 0], timeout=3000)
+                assert viz.is_object_alive(handle)
+                page.reload()
+                page.wait_for_function(count_is, arg=[handle, 0])
+                viz.update_instances(handle, positions=[[3, 0, 0]], colors=colors, scales=scales)
+                page.wait_for_function(count_is, arg=[handle, 1])
+                assert page.evaluate(
+                    '(h) => window.__FRAMEVIZ_CORE__.objects.get(h).instanceMatrix.array[12]', handle
+                ) == 3
+                viz.remove(handle)
+                page.wait_for_function('(h) => !window.__FRAMEVIZ_CORE__.objects.has(h)', arg=handle)
+                assert client.send_command('get_resource_counts', {})['buffers'] == 0
+    finally:
+        client.close()
+
+
 def test_real_browser_mouse_picking_dragging_and_authentication(standalone):
     from playwright.sync_api import sync_playwright
     info, *_ = standalone

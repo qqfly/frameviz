@@ -349,11 +349,12 @@ export class FrameVizCore {
       case "create_buffer": {
         const bufferId = (result as { buffer_id?: string }).buffer_id ?? (args.buffer_id as string);
         if (!bufferId) return;
+        const size = args.size_bytes as number | undefined;
         this.buffers.set(bufferId, {
           dtype: args.dtype as string,
           shape: args.shape as number[] | undefined,
-          size_bytes: args.size_bytes as number | undefined,
-          data: null,
+          size_bytes: size,
+          data: size === 0 ? new Uint8Array(0) : null,
           receivedBytes: 0,  // Initialize to 0, incremented by storeBufferData
         });
         return;
@@ -1512,7 +1513,6 @@ export class FrameVizCore {
     existing?: THREE.Object3D
   ): THREE.Object3D | null {
     const count = Math.floor(positions.length / 3);
-    if (count <= 0) return null;
     const hasQuat = quats && quats.length >= count * 4;
     const hasScale = scales && scales.length >= count * 3;
     const hasColors = colors && colors.length >= count * 3;

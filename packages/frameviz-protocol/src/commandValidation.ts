@@ -42,7 +42,7 @@ const isRgba = (value: unknown): boolean =>
   isArrayOf(value, isColorComponent, 4);
 
 const isShape = (value: unknown): boolean =>
-  isArrayOf(value, (item) => isInteger(item) && item > 0);
+  isArrayOf(value, (item) => isInteger(item) && item >= 0);
 
 const isBufferRef = (
   value: unknown,
@@ -387,7 +387,7 @@ const COMMAND_VALIDATORS: Record<string, (args: unknown) => string | null> = {
       ...nodeOptions, positions, colors, color: isColor, size: isNumber, group_id: isNonEmptyString,
       chunks: (value) => Array.isArray(value) && value.length > 0 &&
         value.every(chunk => isObject(chunk) && isObject(chunk.positions) &&
-          Array.isArray(chunk.positions.shape) &&
+          Array.isArray(chunk.positions.shape) && chunk.positions.shape[0] > 0 &&
           validateObject(chunk, { positions }, { colors }) === null &&
           (chunk.colors === undefined || (isObject(chunk.colors) && Array.isArray(chunk.colors.shape) &&
             chunk.colors.shape[0] === chunk.positions.shape[0]))),
