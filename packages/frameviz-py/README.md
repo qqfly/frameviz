@@ -8,16 +8,17 @@ Watch a live Python session build the scene one command at a time. The commands 
 
 ## Install
 
-FrameViz requires Python 3.9 or newer. The same commands set up the local viewer on Apple Silicon Macs and Ubuntu 22.04 or 24.04 (x86-64).
+FrameViz requires Python 3.9 or newer. On Apple Silicon macOS and x86-64 Ubuntu 22.04 or 24.04, the 0.5.1 wheel includes the local Host and browser Viewer.
 
 ```sh
 python -m pip install frameviz
-python -m frameviz install-host
 ```
 
-The second command installs the matching runtime once for this version under your user account. On an Ubuntu server without a desktop session it installs the standalone Host. After installation you can start the viewer offline. Use `frameviz.install_host()` to run the same setup from a notebook. See the [installation guide](https://github.com/qqfly/frameviz/blob/main/docs/INSTALLATION.md) for local builds and offline setup.
+`fv.open()` uses a matching FrameViz App when available and otherwise opens the browser. On a headless machine it prints a private Viewer URL. The bundled Host starts offline.
 
-Ubuntu desktop rendering and interaction were verified in containers. Physical-desktop GPU and driver validation is pending.
+For a standalone desktop window, run `python -m frameviz install-host` once with a desktop session, or call `frameviz.install_host()` from a notebook in that session. The installer verifies the matching runtime archive. See the [installation guide](https://github.com/qqfly/frameviz/blob/main/docs/INSTALLATION.md) for offline setup and [GitHub Releases](https://github.com/qqfly/frameviz/releases) for C++ SDK archives.
+
+Native Ubuntu GPU and physical-pointer validation is pending.
 
 ## Start in Python or IPython
 

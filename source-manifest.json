@@ -323,7 +323,7 @@
     "packages/frameviz-protocol/src/__tests__/validation.test.ts": "8d1acf54ab76dde88f103fbcbc8a89258420a2992a1315d9cc70b90538f67ce0",
     "packages/frameviz-py/LICENSE": "826bcf63b3bace796f789ec57f9891af17ada6e404061825134a805241cf7a29",
     "packages/frameviz-py/NOTICE": "326d6c619248937648f3fe040e5a50e706cff53a03e13cade44a75cb6364aa54",
-    "packages/frameviz-py/README.md": "8384e40f04c17476e30a74398c29247145685ffc20f39b3ddf4eadcc303f6576",
+    "packages/frameviz-py/README.md": "8880ecae6374b21c2356765ba02409ad543782fe82f1a6baa2ade61aecaf9d02",
     "packages/frameviz-py/pyproject.toml": "a0cee8d797d528f5de5f2f8a416fc49fb9ebcdcbafba49f6a915a7a0b6b1b97b",
     "packages/frameviz-py/THIRD_PARTY_LICENSES/IXWebSocket-BSD-3-Clause.txt": "d666077b97c6df910d630d9a4c4da869e9e5ecd266162a779a37b94853e9f42e",
     "packages/frameviz-py/THIRD_PARTY_LICENSES/cpp-httplib-MIT.txt": "eb9ecd3f3f96ecb25af8143a51b2035dacfabbd49b5d91abca85df6d5415678f",
