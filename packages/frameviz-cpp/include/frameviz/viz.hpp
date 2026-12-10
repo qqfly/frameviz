@@ -17,6 +17,7 @@
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
+#include <variant>
 #include <vector>
 
 #include "client.hpp"
@@ -30,6 +31,34 @@ struct SceneNodeOptions {
   json tags = json::object();
   std::optional<RigidPose> pose;
   std::optional<Vec3> geometryScale;
+};
+
+enum class CameraFrame { World, Reference };
+struct WorldCameraFrame {};
+struct AutomaticClipping {};
+struct ClipPlanes { double near_distance; double far_distance; };
+struct Orthographic { double ortho_height; };
+struct Pinhole {
+  double fx, fy, cx, cy;
+  std::array<int, 2> image_size;
+  std::optional<std::array<double, 5>> distortion = std::nullopt;
+};
+
+struct CameraViewOptions {
+  std::optional<CameraPose> look_at = std::nullopt;
+  std::optional<float> fov = std::nullopt;
+  std::optional<RigidPose> pose = std::nullopt;
+  std::variant<std::monostate, WorldCameraFrame, Handle> reference_frame;
+  std::optional<std::variant<Pinhole, Orthographic>> projection = std::nullopt;
+  std::optional<std::variant<AutomaticClipping, ClipPlanes>> clipping = std::nullopt;
+
+  static CameraViewOptions fromSnapshot(const json &snapshot);
+};
+
+struct InitialViewOptions {
+  std::optional<CameraViewOptions> camera_view;
+  std::optional<json> camera_controls;
+  std::optional<json> view_config;
 };
 
 /**
@@ -67,7 +96,8 @@ public:
        const std::string &title = "FrameViz", int width = 800,
        int height = 600, bool windowDecorations = true,
        const std::optional<std::string>& shareScene = std::nullopt,
-       int windowMode = 2, bool autoEvents = true);
+       int windowMode = 2, bool autoEvents = true,
+       const InitialViewOptions &initial = {});
 
   /**
    * @brief Connect to an existing view and return a Viz instance.
@@ -303,10 +333,7 @@ public:
   // Camera
   // ─────────────────────────────────────────────────────────────────────────
 
-  struct CameraViewOptions {
-    std::optional<CameraPose> look_at = std::nullopt;
-    std::optional<float> fov = std::nullopt;
-  };
+  using CameraViewOptions = frameviz::CameraViewOptions;
 
   void setCameraView(const CameraViewOptions &options);
 
@@ -409,7 +436,7 @@ public:
   void onWidgetChange(const Handle &widget, EventHandler handler, bool append = false);
   void offWidgetChange(const Handle &widget);
 
-  json getCameraView();
+  json getCameraView(CameraFrame frame = CameraFrame::World);
   json getDisplayState(bool includeBounds = false);
 
   /** Capture a PNG with the optional Python/Chromium renderer.

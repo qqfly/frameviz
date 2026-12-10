@@ -33,6 +33,7 @@ from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 import numpy as np
 
 from .client import DEFAULT_WS_URL, FrameVizClient, PROTOCOL_VERSION
+from ._camera import UNSET, camera_arguments, require_camera_v2, uses_camera_v2
 from ._scene_tree import components, node_arguments, rigid_pose
 from .discovery import get_discovery_path, get_viewer_url_from_discovery
 from .exceptions import ConnectionError as FrameVizConnectionError, TimeoutError as FrameVizTimeoutError, ProtocolError
@@ -1589,32 +1590,27 @@ class Viz:
         """Get the current View's read-only link from an explicitly LAN-enabled Host."""
         return self._client.send_command("get_lan_view_link", {"view_id": self._view_id})["url"]
 
-    def get_camera_view(self) -> Dict[str, Any]:
-        """Get this View's camera pose and projection, including with no window."""
-        return self._client.send_command("get_camera_view", {"view_id": self._view_id})
+    def get_camera_view(self, *, frame="world") -> Dict[str, Any]:
+        """Get the camera in world or reference coordinates, with or without a window."""
+        if frame not in ("world", "reference"):
+            raise ValueError("frame must be world or reference")
+        args = {"view_id": self._view_id}
+        if frame != "world":
+            require_camera_v2(self._client)
+            args["frame"] = frame
+        return self._client.send_command("get_camera_view", args)
 
     def set_camera_view(
-        self,
-        *,
-        eye: Optional[Vec3] = None,
-        target: Optional[Vec3] = None,
-        up: Optional[Vec3] = None,
-        fov: Optional[float] = None,
+        self, *, eye=None, target=None, up=None, fov=None, position=None, quaternion=None,
+        reference_frame=UNSET, projection=None, clipping=None,
     ) -> None:
-        """Set this View's look-at pose, vertical field of view, or both."""
-        camera_view: Dict[str, Any] = {}
-        if eye is not None or target is not None or up is not None:
-            if eye is None or target is None:
-                raise ValueError("eye and target must be supplied together")
-            camera_view.update(
-                eye=_to_list(eye),
-                target=_to_list(target),
-                up=_to_list((0, 0, 1) if up is None else up),
-            )
-        if fov is not None:
-            camera_view["projection"] = {"type": "perspective", "fov": fov}
-        if not camera_view:
-            raise ValueError("Specify eye and target, or fov")
+        """Update the camera. Pose updates on a mounted view require an explicit reference frame."""
+        camera_view = camera_arguments(
+            eye=eye, target=target, up=up, fov=fov, position=position, quaternion=quaternion,
+            reference_frame=reference_frame, projection=projection, clipping=clipping,
+        )
+        if uses_camera_v2(camera_view):
+            require_camera_v2(self._client)
         self._client.send_command("set_camera_view", {
             "view_id": self._view_id, "camera_view": camera_view,
         })
@@ -1697,7 +1693,6 @@ class Viz:
         damping: Optional[bool] = None,
         mouse_preset: Optional[str] = None,
         mouse_buttons: Optional[Dict[str, str]] = None,
-        fov: Optional[float] = None,
     ) -> None:
         """Configure camera interaction behavior for this view.
 
@@ -1712,7 +1707,6 @@ class Viz:
             damping: Enable camera inertia (default: False)
             mouse_preset: 'cad' (left=rotate, middle=pan) or 'trackpad' (left=rotate, middle=zoom, right=pan)
             mouse_buttons: Custom mapping, e.g. {'left': 'rotate', 'middle': 'pan', 'right': 'none'}
-            fov: Field of view in degrees (10-120, default: 30)
 
         Defaults (see get_camera_controls):
             - rotate_sensitivity: 0.5
@@ -1725,7 +1719,6 @@ class Viz:
             - damping: False
             - mouse_preset: 'cad' (Windows/Linux) or 'trackpad' (macOS)
             - mouse_buttons: depends on mouse_preset
-            - fov: 30
         """
         args: Dict[str, Any] = {"view_id": self._view_id}
         if zoom_to_cursor is not None:
@@ -1750,9 +1743,6 @@ class Viz:
             args["mouse_preset"] = mouse_preset
         if mouse_buttons is not None:
             args["mouse_buttons"] = mouse_buttons
-        # P1-3: FOV control
-        if fov is not None:
-            args["fov"] = fov
         self._client.send_command("set_camera_controls", args)
 
     def get_camera_controls(self) -> Dict[str, Any]:
@@ -1764,8 +1754,8 @@ class Viz:
         if not result:
             return {}
         if isinstance(result, dict) and "config" in result and isinstance(result["config"], dict):
-            return result["config"]
-        return result
+            result = result["config"]
+        return {key: value for key, value in result.items() if key != "fov"}
 
     def set_view_config(
         self,
@@ -2430,6 +2420,7 @@ def open(
     performance_mode: str = "balanced",
     auto_events: bool = True,
     reuse_browser: bool = True,
+    *, camera_view=None, camera_controls=None, view_config=None,
 ) -> Viz:
     """
     Open a FrameViz visualization window.
@@ -2467,7 +2458,10 @@ def open(
                          - 'performance': Fast rendering, low quality
                          - 'balanced': Medium quality and performance (default)
                          - 'quality': High quality rendering with antialiasing
-                         Can be changed later with viz.set_performance_mode()
+                         Can be changed later with viz.set_performance_mode().
+        camera_view: Initial keyword options for set_camera_view.
+        camera_controls: Initial camera interaction options.
+        view_config: Initial view display settings, such as show_grid and show_axes.
 
     Returns:
         Viz instance for adding objects and controlling the view.
@@ -2517,6 +2511,18 @@ def open(
     scene_id = actual_view_id = None
     owns_scene = False
     try:
+        initial = {key: value for key, value in (
+            ("camera_view", camera_arguments(**camera_view) if camera_view is not None else None),
+            ("camera_controls", camera_controls), ("view_config", view_config),
+        ) if value is not None}
+        if initial:
+            require_camera_v2(client)
+        if view_config is not None:
+            config = dict(view_config)
+            for key in ("background", "grid_color", "grid_sub_color"):
+                if key in config:
+                    config[key] = _normalize_color(config[key])
+            initial["view_config"] = config
         viewer_url = _get_viewer_url(resolved_url)
 
         if share_scene:
@@ -2536,6 +2542,7 @@ def open(
             "height": height,
             "scene_id": scene_id,
             "window_decorations": window_decorations,
+            **initial,
         }
         # Create view bound to the scene
         view_result = client.send_command("create_view", create_view_args)

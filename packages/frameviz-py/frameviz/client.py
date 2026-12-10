@@ -98,6 +98,7 @@ class FrameVizClient:
 
     # P1-3: Version compatibility
     _host_protocol_version: Optional[str] = field(default=None, init=False)
+    _supports_camera_v2: bool = field(default=False, init=False, repr=False)
     _event_thread: Optional[threading.Thread] = field(default=None, init=False, repr=False)
     _event_stop: threading.Event = field(default_factory=threading.Event, init=False, repr=False)
     _event_condition: threading.Condition = field(init=False, repr=False)
@@ -201,6 +202,7 @@ class FrameVizClient:
         self._auth_event.clear()
         self._auth_ok = False
         self._host_protocol_version = None
+        self._supports_camera_v2 = False
 
         auth_msg = {"type": "auth", "token": token}
         self._ws.send(json.dumps(auth_msg))

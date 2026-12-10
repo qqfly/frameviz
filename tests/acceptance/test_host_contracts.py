@@ -247,7 +247,7 @@ def test_delayed_camera_event_cannot_override_new_camera_command(h):
     h.cmd('set_camera_view', view_id=view, camera_view=desired)
     ws.send(json.dumps({'type': 'event', 'protocol_version': '0.5.0', 'name': 'camera_view_changed',
                         'data': {**desired, 'eye': [9, 8, 7], 'revision': before}}))
-    assert h.request(ws, 'get_camera_view', {})['result'] == desired
+    assert h.request(ws, 'get_camera_view', {})['result'] == {**desired, 'clipping': 'auto'}
 
 
 def test_automatic_scene_ids_and_rejected_view_creation_preserve_existing_scenes(h):

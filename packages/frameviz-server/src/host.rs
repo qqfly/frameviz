@@ -1,6 +1,8 @@
 use crate::widgets::{Widget, Widgets};
 #[path = "bounds.rs"]
 mod bounds;
+#[path = "camera.rs"]
+mod camera;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
@@ -155,6 +157,9 @@ pub struct ViewInfo {
     pub view_config: serde_json::Map<String, Value>,
     pub camera_controls: serde_json::Map<String, Value>,
     pub camera_pose: Option<Value>,
+    camera_mount: Option<camera::CameraMount>,
+    camera_projection: Value,
+    camera_clipping: Value,
     pub render_mode: String,
     pub keyboard_shortcuts: bool,
     #[allow(dead_code)]
@@ -270,7 +275,6 @@ impl Host {
         config.insert("damping".to_string(), Value::Bool(false));
         config.insert("mouse_preset".to_string(), Value::String(preset.to_string()));
         config.insert("mouse_buttons".to_string(), mouse_buttons);
-        config.insert("fov".to_string(), json!(30.0));
         config
     }
     pub fn new(log_sender: Option<UnboundedSender<LogEntry>>) -> Self {
@@ -405,7 +409,8 @@ impl Host {
         json!({
             "view_config": view.map(|v| &v.view_config),
             "camera_controls": view.map(|v| &v.camera_controls),
-            "camera_pose": view.and_then(|v| v.camera_pose.as_ref()),
+            "camera_pose": view.and_then(|v| self.world_camera_pose(v).ok()),
+            "camera_view": view.and_then(|v| self.camera_state(v, v.camera_mount.is_some()).ok()),
             "render_mode": view.map(|v| v.render_mode.as_str()),
             "keyboard_shortcuts": view.map(|v| v.keyboard_shortcuts),
             "overlays": self.overlays.values().filter(|o| o.view_id == view_id).collect::<Vec<_>>()
@@ -415,12 +420,7 @@ impl Host {
     fn camera_view(&self, view_id: &str) -> Result<Value, HostError> {
         let view = self.views.get(view_id)
             .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "View not found"))?;
-        let mut pose = view.camera_pose.clone().unwrap_or_else(|| json!({
-            "eye": [1.5, 1.5, 1.5], "target": [0, 0, 0], "up": [0, 0, 1],
-        }));
-        pose["projection"] = json!({"type": "perspective",
-            "fov": view.camera_controls.get("fov").and_then(Value::as_f64).unwrap_or(30.0)});
-        Ok(pose)
+        self.camera_state(view, false)
     }
 
     fn validate_fov(value: &Value) -> Result<f64, HostError> {
@@ -428,41 +428,39 @@ impl Host {
             .ok_or_else(|| HostError::new("ERR_INVALID_ARGS", "Camera fov must be between 10 and 120 degrees"))
     }
 
-    fn set_camera_view(&mut self, view_id: &str, camera: &Value) -> Result<(), HostError> {
-        let mut pose = None;
-        if ["eye", "target", "up"].iter().any(|key| camera.get(*key).is_some()) {
-            let eye = self.require_vec3(&camera["eye"], "eye")?;
-            let target = self.require_vec3(&camera["target"], "target")?;
-            let up = self.require_vec3(&camera["up"], "up")?;
-            if eye == target || up == [0.0; 3] {
-                return Err(HostError::new("ERR_INVALID_ARGS", "Camera direction and up must be nonzero"));
-            }
-            pose = Some(json!({"eye": eye, "target": target, "up": up}));
-        }
-        let fov = if let Some(projection) = camera.get("projection") {
-            if projection["type"].as_str() != Some("perspective") {
-                return Err(HostError::new("ERR_INVALID_ARGS", "Camera projection must be perspective"));
-            }
-            Some(Self::validate_fov(&projection["fov"])?)
-        } else {
-            None
-        };
-        if pose.is_none() && fov.is_none() {
-            return Err(HostError::new("ERR_INVALID_ARGS", "Camera View requires a pose or projection"));
-        }
-        let view = self.views.get_mut(view_id)
+    fn set_camera_view(&mut self, view_id: &str, camera: &Value) -> Result<Value, HostError> {
+        let mut view = self.views.get(view_id).cloned()
             .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "View not found"))?;
-        if let Some(pose) = pose {
-            view.camera_pose = Some(pose);
-        }
-        if let Some(fov) = fov {
-            view.camera_controls.insert("fov".into(), json!(fov));
-        }
-        Ok(())
+        self.apply_camera(&mut view, camera)?;
+        let state = self.camera_state(&view, view.camera_mount.is_some())?;
+        self.views.insert(view_id.to_owned(), view);
+        Ok(state)
     }
 
-    pub(crate) fn update_view_camera_from_renderer(&mut self, view_id: &str, camera: &Value) -> bool {
-        self.set_camera_view(view_id, camera).is_ok()
+    pub(crate) fn update_view_camera_from_renderer(&mut self, view_id: &str, data: &Value) -> bool {
+        if self.views.get(view_id).is_none_or(|view| view.camera_mount.is_some()) {
+            return false;
+        }
+        let mut pose = json!({"eye": data["eye"], "target": data["target"], "up": data["up"]});
+        if self.views[view_id].camera_projection["type"] == "orthographic"
+            && data["projection"]["type"] == "orthographic" {
+            pose["projection"] = data["projection"].clone();
+        }
+        self.set_camera_view(view_id, &pose).is_ok()
+    }
+
+    pub(crate) fn needs_camera_v2(&self, view_id: &str) -> bool {
+        self.views.get(view_id).is_some_and(|view| view.camera_mount.is_some()
+            || view.camera_projection["type"] != "perspective" || view.camera_clipping != "auto")
+    }
+
+    fn detach_camera(&mut self, view_id: &str) {
+        let Some(view) = self.views.get(view_id).filter(|v| v.camera_mount.is_some()) else { return; };
+        let pose = self.world_camera_pose(view).ok();
+        if let Some(view) = self.views.get_mut(view_id) {
+            if pose.is_some() { view.camera_pose = pose; }
+            view.camera_mount = None;
+        }
     }
 
     fn display_state(&self, view_id: &str, include_bounds: bool) -> Result<Value, HostError> {
@@ -587,8 +585,13 @@ impl Host {
                 Ok(json!({ "scene_id": scene_id }))
             }
             "create_view" => {
+                let source = args.get("capture_from").map(|value| {
+                    self.views.get(value.as_str().unwrap_or_default()).cloned()
+                        .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "Capture source View not found"))
+                }).transpose()?;
                 let scene_id = self
                     .get_optional_string(args, "scene_id")
+                    .or_else(|| source.as_ref().and_then(|view| view.scene_id.clone()))
                     .unwrap_or_else(|| self.next_scene_id());
                 let view_id = self
                     .get_optional_string(args, "view_id")
@@ -596,18 +599,19 @@ impl Host {
                 if self.views.contains_key(&view_id) {
                     return Err(HostError::new("ERR_ALREADY_EXISTS", "View ID already exists"));
                 }
-                self.ensure_scene(&scene_id);
                 let title = self
                     .get_optional_string(args, "title")
                     .unwrap_or_else(|| "FrameViz".to_string());
-                let width = self.get_optional_u64(args, "width").unwrap_or(800) as u32;
-                let height = self.get_optional_u64(args, "height").unwrap_or(600) as u32;
+                let width = self.get_optional_u64(args, "width").unwrap_or_else(|| source.as_ref().map_or(800, |view| u64::from(view.width)));
+                let height = self.get_optional_u64(args, "height").unwrap_or_else(|| source.as_ref().map_or(600, |view| u64::from(view.height)));
+                if source.is_some() && (!(1..=8192).contains(&width) || !(1..=8192).contains(&height)) {
+                    return Err(HostError::new("ERR_INVALID_ARGS", "Capture dimensions must be between 1 and 8192"));
+                }
+                let (width, height) = (width as u32, height as u32);
                 let decorations = args.get("window_decorations")
                     .and_then(|v| v.as_bool())
                     .unwrap_or(true); // Default: true (decorations enabled)
-                self.views.insert(
-                    view_id.clone(),
-                    ViewInfo {
+                let mut view = ViewInfo {
                         scene_id: Some(scene_id.clone()),
                         title,
                         width,
@@ -615,12 +619,59 @@ impl Host {
                         view_config: Host::default_view_config(),
                         camera_controls: Host::default_camera_controls(),
                         camera_pose: None,
+                        camera_mount: None,
+                        camera_projection: camera::default_projection(),
+                        camera_clipping: json!("auto"),
                         render_mode: "solid".into(),
                         keyboard_shortcuts: true,
                         decorations,
-                    },
-                );
-                Ok(json!({ "view_id": view_id, "scene_id": scene_id }))
+                };
+                if let Some(source) = &source {
+                    if source.scene_id.as_deref() != Some(&scene_id) {
+                        return Err(HostError::new("ERR_INVALID_SCOPE", "Capture source belongs to another scene"));
+                    }
+                    view.camera_mount = source.camera_mount.clone();
+                    view.camera_pose = source.camera_pose.clone();
+                    view.camera_projection = source.camera_projection.clone();
+                    view.camera_clipping = source.camera_clipping.clone();
+                    view.render_mode = source.render_mode.clone();
+                    view.view_config = source.view_config.clone();
+                }
+                if let Some(initial) = args.get("camera_view") {
+                    let mut initial = initial.clone();
+                    if source.is_some() && (initial.get("eye").is_some() || initial.get("position").is_some())
+                        && initial.get("reference_frame").is_none() {
+                        initial["reference_frame"] = Value::Null;
+                    }
+                    self.apply_camera(&mut view, &initial)?;
+                }
+                if source.is_some() {
+                    view.camera_pose = Some(self.world_camera_pose(&view)?);
+                    view.camera_mount = None;
+                }
+                if let Some(controls) = args.get("camera_controls") {
+                    let controls = controls.as_object().ok_or_else(|| HostError::new("ERR_INVALID_ARGS", "camera_controls must be an object"))?;
+                    if controls.contains_key("fov") {
+                        return Err(HostError::new("ERR_INVALID_ARGS", "Set FOV through camera_view"));
+                    }
+                    view.camera_controls.extend(controls.clone());
+                }
+                if let Some(config) = args.get("view_config") {
+                    let config = config.as_object().ok_or_else(|| HostError::new("ERR_INVALID_ARGS", "view_config must be an object"))?;
+                    view.view_config.extend(config.clone());
+                }
+                self.ensure_scene(&scene_id);
+                if let Some(source_id) = args["capture_from"].as_str() {
+                    let overlays: Vec<_> = self.overlays.iter().filter(|(_,o)| o.view_id == source_id)
+                        .map(|(id, o)| {
+                            let mut o = o.clone();
+                            o.view_id = view_id.clone();
+                            (format!("{view_id}/{id}"), o)
+                        }).collect();
+                    self.overlays.extend(overlays);
+                }
+                self.views.insert(view_id.clone(), view);
+                Ok(json!({ "view_id": view_id, "scene_id": scene_id, "width": width, "height": height }))
             }
             "clear_scene" => {
                 let scene_id = self.require_scene_id(args, name)?;
@@ -716,6 +767,9 @@ impl Host {
             "attach_scene" => {
                 let view_id = self.require_string(args, "view_id")?;
                 let scene_id = self.require_scene_id(args, name)?;
+                if self.views.get(&view_id).is_some_and(|view| view.scene_id.as_deref() != Some(&scene_id)) {
+                    self.detach_camera(&view_id);
+                }
                 let view = self.views.entry(view_id.clone()).or_insert(ViewInfo {
                     scene_id: Some(scene_id.clone()),
                     title: "FrameViz".to_string(),
@@ -724,6 +778,9 @@ impl Host {
                     view_config: Host::default_view_config(),
                     camera_controls: Host::default_camera_controls(),
                     camera_pose: None,
+                    camera_mount: None,
+                    camera_projection: camera::default_projection(),
+                    camera_clipping: json!("auto"),
                     render_mode: "solid".into(),
                     keyboard_shortcuts: true,
                     decorations: true,  // Default: true
@@ -784,10 +841,27 @@ impl Host {
                     Err(HostError::new("ERR_NOT_FOUND", format!("View not found: {}", view_id)))
                 }
             }
-            "get_camera_view" => self.camera_view(&self.require_string(args, "view_id")?),
+            "get_capabilities" => Ok(json!({"camera_view_v2":true})),
+            "get_camera_view" => {
+                let view_id = self.require_string(args, "view_id")?;
+                let view = self.views.get(&view_id)
+                    .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "View not found"))?;
+                match args.get("frame").map(Value::as_str) {
+                    None | Some(Some("world")) => self.camera_state(view, false),
+                    Some(Some("reference")) => self.camera_state(view, true),
+                    _ => Err(HostError::new("ERR_INVALID_ARGS", "frame must be world or reference")),
+                }
+            },
             "set_camera_view" => {
                 let view_id = self.require_string(args, "view_id")?;
-                self.set_camera_view(&view_id, &args["camera_view"])?;
+                let camera = args["camera_view"].clone();
+                let state = self.set_camera_view(&view_id, &camera)?;
+                if camera.get("position").is_some() || camera.get("eye").is_some() {
+                    args["camera_view"] = state;
+                    if args["camera_view"]["reference_frame"].is_null() {
+                        args["camera_view"]["reference_frame"] = Value::Null;
+                    }
+                }
                 self.camera_view(&view_id)
             }
             "get_display_state" => {
@@ -1480,8 +1554,7 @@ impl Host {
                 let _eye = self.require_vec3(eye_val, "eye")?;
                 let _target = self.require_vec3(target_val, "target")?;
                 let _up = self.require_vec3(up_val, "up")?;
-                let view = self.views.get_mut(&view_id).ok_or_else(|| HostError::new("ERR_NOT_FOUND", "View not found"))?;
-                view.camera_pose = Some(json!({"eye": _eye, "target": _target, "up": _up}));
+                self.set_camera_view(&view_id, &json!({"eye": _eye, "target": _target, "up": _up}))?;
                 self.add_log(
                     "debug",
                     "core",
@@ -1498,6 +1571,10 @@ impl Host {
                 Ok(json!({}))
             }
             "reset_camera" => {
+                let view_id = self.require_string(args, "view_id")?;
+                if self.views.get(&view_id).is_some_and(|view| view.camera_mount.is_some()) {
+                    return Err(HostError::new("ERR_INVALID_ARGS", "Set mounted camera pose with explicit reference_frame"));
+                }
                 let mode = self.get_optional_string(args, "mode").unwrap_or_else(|| "fit_scene".to_string());
                 if mode == "fit_object" {
                     let fit_handle = self
@@ -1523,8 +1600,11 @@ impl Host {
                 if let Some(fov) = args.get("fov") { Self::validate_fov(fov)?; }
                 let view = self.views.get_mut(&view_id)
                     .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "View not found"))?;
+                if let Some(fov) = args.get("fov") {
+                    view.camera_projection = json!({"type":"perspective","fov":fov});
+                }
                 for (key, value) in args.as_object().unwrap() {
-                    if key != "view_id" && key != "scene_id" {
+                    if key != "view_id" && key != "scene_id" && key != "fov" {
                         view.camera_controls.insert(key.clone(), value.clone());
                     }
                 }
@@ -1622,6 +1702,10 @@ impl Host {
 
             // View control
             "set_view" => {
+                let view_id = self.require_string(args, "view_id")?;
+                if self.views.get(&view_id).is_some_and(|view| view.camera_mount.is_some()) {
+                    return Err(HostError::new("ERR_INVALID_ARGS", "Set mounted camera pose with explicit reference_frame"));
+                }
                 self.add_log(
                     "debug",
                     "core",
@@ -1891,14 +1975,21 @@ impl Host {
         }
         let mut stack: Vec<_> = roots.into_iter().collect();
         let mut removed = HashSet::new();
-        let mut counts = self.build_buffer_ref_counts();
         while let Some(handle) = stack.pop() {
-            if let Some(obj) = self.objects.remove(&handle) {
-                self.release_buffers(self.collect_buffer_ids_from_object(&obj), &mut counts);
+            if self.objects.contains_key(&handle) && removed.insert(handle.clone()) {
                 if let Some(children) = children.remove(&handle) {
                     stack.extend(children);
                 }
-                removed.insert(handle);
+            }
+        }
+        let detached: Vec<_> = self.views.iter()
+            .filter(|(_,view)| view.camera_mount.as_ref().is_some_and(|mount| removed.contains(&mount.frame)))
+            .map(|(id,_)| id.clone()).collect();
+        for view in detached { self.detach_camera(&view); }
+        let mut counts = self.build_buffer_ref_counts();
+        for handle in &removed {
+            if let Some(obj) = self.objects.remove(handle) {
+                self.release_buffers(self.collect_buffer_ids_from_object(&obj), &mut counts);
             }
         }
         self.gizmos.retain(|_, gizmo| !removed.contains(&gizmo.handle));

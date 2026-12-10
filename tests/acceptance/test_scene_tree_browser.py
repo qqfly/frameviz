@@ -79,8 +79,8 @@ def test_rigid_frames_drag_pick_reload_and_independent_cameras(standalone):
                 p, q = pages
                 first.set_camera_view(eye=(0, -7, 6), target=(0, 1, 0), up=(0, 0, 1))
                 second.set_camera_view(eye=(6, -8, 4), target=(0, 1, 0), up=(0, 0, 1))
-                first.set_camera_controls(fov=42)
-                second.set_camera_controls(fov=57)
+                first.set_camera_view(fov=42)
+                second.set_camera_view(fov=57)
                 first.set_pick_config(enabled=True, mode="object", button=0, ctrl_modifier=False)
                 frames(p)
                 frames(q)

@@ -32,5 +32,8 @@ target_link_libraries(widgets_and_queries PRIVATE frameviz::frameviz-cpp)
 add_executable(capture capture.cpp)
 target_link_libraries(capture PRIVATE frameviz::cpp)
 
+add_executable(camera_mount camera_mount.cpp)
+target_link_libraries(camera_mount PRIVATE frameviz::cpp)
+
 add_executable(tauri_control tauri_control.cpp)
 target_link_libraries(tauri_control PRIVATE frameviz::cpp)

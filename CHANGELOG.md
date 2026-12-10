@@ -7,7 +7,7 @@
 - `install-host` shows download progress and the failing URL. `runtime-info` shows the selected local runtime and its version.
 - Runtime installation accepts cache directories reached through a symbolic link.
 - Clear and refill an instanced occupancy map without replacing its scene object.
-- Use `set_camera_view()` in Python and `setCameraView()` in C++ to set the look-at pose, field of view, or both. The duplicate pose setters were removed.
+- Mount a View on a scene node, use calibrated perspective or orthographic projection, and capture the camera and scene at the same instant. Set the field of view through `set_camera_view()` in Python or `setCameraView()` in C++.
 - Fix startup of the C++ screenshot and HTML export worker.
 - Get the current View’s local browser URL and subscribe to Viewer connection changes.
 

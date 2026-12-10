@@ -1,3 +1,4 @@
+import type { Projection } from './CameraProjection.js';
 import { WidgetPanel, type WidgetDefinition } from './WidgetPanel.js';
 import { restoreSceneObject } from './snapshot.js';
 import * as THREE from "three";
@@ -45,6 +46,10 @@ export class FrameVizCore {
   private renderModeManager?: RenderModeManager;
   private cameraController?: CameraController;
   private cameraViewDirty = false;
+  private cameraMount?: { handle: string; position: THREE.Vector3; rotation: THREE.Quaternion };
+  private cameraClipping: 'auto' | [number, number] = 'auto';
+  private mountRotation = new THREE.Quaternion();
+  private mountOffset = new THREE.Vector3();
   private gizmoManager?: GizmoManager;
   private pickingManager?: PickingManager;
   private meshLoader?: MeshLoader;
@@ -92,6 +97,7 @@ export class FrameVizCore {
       this.renderModeManager = new RenderModeManager();
       this.cameraController = new CameraController({
         camera: this.sceneManager.camera,
+        pointer: this.sceneManager.pointer,
         domElement: this.sceneManager.renderer.domElement,
       });
       this.cameraController.setObjectsProvider(() => this.objects);
@@ -102,10 +108,12 @@ export class FrameVizCore {
         this.cameraController.controls,
         this.sceneManager.scene
       );
+      this.gizmoManager.controls.pointer = this.sceneManager.pointer;
       this.gizmoManager.setTransformChangeCallback((handle, pose) => this.onGizmoTransform(handle, pose));
       this.pickingManager = new PickingManager({
         scene: this.sceneManager.scene,
         camera: this.sceneManager.camera,
+        pointer: this.sceneManager.pointer,
         domElement: this.sceneManager.renderer.domElement,
         objects: this.objects,
         viewId: this.viewId,
@@ -275,7 +283,7 @@ export class FrameVizCore {
 
       const key = event.key.toLowerCase();
       if (!event.ctrlKey && !event.metaKey) {
-        if (key === " ") {
+        if (key === " " && !this.cameraMount) {
           event.preventDefault();
           this.cameraController.resetView(this.objects);
         } else if (key === "w") {
@@ -299,7 +307,7 @@ export class FrameVizCore {
           "6": "bottom",
         };
         const view = viewMap[key];
-        if (view) {
+        if (view && !this.cameraMount) {
           event.preventDefault();
           const fitAll = key === "0";
           this.cameraController.setView(view as any, fitAll, this.objects);
@@ -837,9 +845,11 @@ export class FrameVizCore {
           this.cameraController.dispose();
           this.cameraController = new CameraController({
             camera: this.sceneManager.camera,
+            pointer: this.sceneManager.pointer,
             domElement: newCanvas,
           });
           this.cameraController.setObjectsProvider(() => this.objects);
+          this.cameraController.setLocked(!!this.cameraMount);
           this.watchCameraView();
 
           // Restore camera state
@@ -861,6 +871,7 @@ export class FrameVizCore {
             this.cameraController!.controls,
             this.sceneManager.scene
           );
+          this.gizmoManager.controls.pointer = this.sceneManager.pointer;
           this.gizmoManager.setTransformChangeCallback((handle, pose) => this.onGizmoTransform(handle, pose));
         }
 
@@ -870,6 +881,7 @@ export class FrameVizCore {
           this.pickingManager = new PickingManager({
             scene: this.sceneManager.scene,
             camera: this.sceneManager.camera,
+            pointer: this.sceneManager.pointer,
             domElement: newCanvas,
             objects: this.objects,
             viewId: this.viewId,
@@ -881,24 +893,11 @@ export class FrameVizCore {
       }
       case "set_camera_view": {
         const camera = args.camera_view as Record<string, unknown> | undefined;
-        if (camera) {
-          this.handleCommand("set_camera_pose", camera);
-          const projection = camera.projection as Record<string, unknown> | undefined;
-          if (projection) this.handleCommand("set_camera_controls", projection);
-        }
+        if (camera) this.applyCameraView(camera);
         return;
       }
       case "set_camera_pose": {
-        const eye = args.eye as number[] | undefined;
-        const target = args.target as number[] | undefined;
-        const up = args.up as number[] | undefined;
-        if (this.cameraController && eye && target) {
-          if (this.cameraController.setPose(eye, target, up)) {
-            this.watchCameraView();
-            this.gizmoManager?.setOrbitControls(this.cameraController.controls);
-          }
-          this.cameraViewDirty = false;
-        }
+        if (!this.cameraMount) this.applyCameraView(args);
         return;
       }
       case "set_camera_controls": {
@@ -939,7 +938,7 @@ export class FrameVizCore {
           }
           // P1-3: FOV control
           if (cfg.fov !== undefined) {
-            this.cameraController.setFov(cfg.fov as number);
+            this.applyCameraView({ projection: { type: 'perspective', fov: cfg.fov } });
           }
         }
         return;
@@ -1107,6 +1106,7 @@ export class FrameVizCore {
       case "remove_objects": {
         const roots = name === "remove_objects" ? args.handles as string[] : [args.handle as string];
         const handles = Array.isArray(result.removed) ? result.removed as string[] : this.subtreeHandles(roots);
+        if (this.cameraMount && handles.includes(this.cameraMount.handle)) this.freezeCamera();
         for (const handle of handles) this.removeDrawableAndFrame(handle);
         return;
       }
@@ -1164,6 +1164,7 @@ export class FrameVizCore {
         return;
       }
       case "clear_scene": {
+        if (this.cameraMount) this.freezeCamera();
         this.clearSceneContents(!args.view_id || args.view_id === this.viewId);
         return;
       }
@@ -1357,6 +1358,7 @@ export class FrameVizCore {
     return {
       scene_id: snapshot.scene_id, objects, buffers, view_config: snapshot.view_config,
       camera_pose: snapshot.camera_pose, camera_controls: snapshot.camera_controls,
+      camera_view: snapshot.camera_view,
       render_mode: snapshot.render_mode, overlays: snapshot.overlays,
     };
   }
@@ -1370,15 +1372,76 @@ export class FrameVizCore {
 
   render(): void {
     if (!this.sceneManager) return;
-    this.cameraController?.controls.update();
+    if (this.cameraMount) this.updateMountedCamera();
+    else this.cameraController?.controls.update();
     this.sceneManager.updateClipPlanes(this.cameraController?.controls.target);
     this.sceneManager.render();
     this.renderModeManager?.cleanupHelpers(this.objects);
     if (this.cameraViewDirty) {
       this.cameraViewDirty = false;
       const camera = this.getCameraView();
-      if (camera && this.viewId) this.emitEvent("camera_view_changed", { ...camera, revision: this.sceneRevision });
+      if (camera && this.viewId && !this.cameraMount) this.emitEvent("camera_view_changed", { ...camera, revision: this.sceneRevision });
     }
+  }
+
+  private applyCameraView(view: Record<string, unknown>): void {
+    const scene = this.sceneManager;
+    const controller = this.cameraController;
+    if (!scene || !controller) return;
+    if (view.projection) {
+      const old = scene.camera;
+      scene.setProjection(view.projection as Projection);
+      if (old !== scene.camera) {
+        controller.setCamera(scene.camera);
+        if (this.gizmoManager) this.gizmoManager.controls.camera = scene.camera;
+        if (this.pickingManager) this.pickingManager.camera = scene.camera;
+      }
+    }
+    if (view.clipping) {
+      this.cameraClipping = view.clipping as typeof this.cameraClipping;
+      scene.setClipping(this.cameraClipping);
+    }
+    if (typeof view.reference_frame === 'string' && Array.isArray(view.position) && Array.isArray(view.quaternion)) {
+      this.cameraMount = { handle: view.reference_frame,
+        position: new THREE.Vector3().fromArray(view.position), rotation: new THREE.Quaternion().fromArray(view.quaternion) };
+      controller.setLocked(true);
+      this.updateMountedCamera();
+    } else if (Array.isArray(view.eye) && Array.isArray(view.target)) {
+      this.cameraMount = undefined;
+      controller.setLocked(false);
+      if (controller.setPose(view.eye, view.target, view.up as number[] | undefined)) {
+        this.watchCameraView();
+        this.gizmoManager?.setOrbitControls(controller.controls);
+      }
+      // OrbitControls can update the orthographic projection after replacing its camera.
+      if (view.projection && (view.projection as Projection).type === 'pinhole') {
+        scene.setProjection(view.projection as Projection);
+      }
+    }
+    this.cameraViewDirty = false;
+  }
+
+  private updateMountedCamera(): void {
+    const mount = this.cameraMount;
+    const scene = this.sceneManager;
+    const controller = this.cameraController;
+    if (!mount || !scene || !controller) return;
+    const frame = this.frames.get(mount.handle);
+    if (!frame) return;
+    frame.updateWorldMatrix(true, false);
+    const camera = scene.camera;
+    camera.position.copy(mount.position).applyMatrix4(frame.matrixWorld);
+    frame.getWorldQuaternion(this.mountRotation);
+    camera.quaternion.copy(this.mountRotation).multiply(mount.rotation);
+    camera.up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    controller.controls.target.copy(camera.position).add(this.mountOffset.set(0, 0, -1).applyQuaternion(camera.quaternion));
+    camera.updateMatrixWorld();
+  }
+
+  private freezeCamera(): void {
+    this.updateMountedCamera();
+    const pose = this.getCameraPose();
+    if (pose) this.applyCameraView(pose);
   }
 
   private watchCameraView(): void {
@@ -1389,13 +1452,13 @@ export class FrameVizCore {
 
   getCameraView() {
     const pose = this.getCameraPose();
-    const camera = this.sceneManager?.camera;
-    if (!pose || !camera) return null;
-    return { ...pose, projection: { type: "perspective", fov: camera.fov } };
+    if (!pose || !this.sceneManager) return null;
+    return { ...pose, projection: this.sceneManager.getProjection(), clipping: this.cameraClipping };
   }
 
   getCameraPose(): { eye: number[]; target: number[]; up: number[] } | null {
     if (!this.sceneManager || !this.cameraController) return null;
+    this.updateMountedCamera();
     const camera = this.sceneManager.camera;
     const target = this.cameraController.controls.target;
     return {

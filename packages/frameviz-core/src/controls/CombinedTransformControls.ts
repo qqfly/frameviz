@@ -1,3 +1,4 @@
+import type { PointerProjection } from '../CameraProjection.js';
 
 import {
     BoxGeometry,
@@ -18,6 +19,7 @@ import {
     Raycaster,
     RingGeometry,
     TorusGeometry,
+    Vector2,
     Vector3,
     Camera,
     PerspectiveCamera,
@@ -401,6 +403,7 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
     public visible: boolean = false;
     public domElement: HTMLElement;
     public camera: Camera;
+    public pointer?: PointerProjection;
     public object: Object3D | undefined;
     public enabled: boolean = true;
     public axis: string | null = null;
@@ -549,7 +552,8 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
     private onPointerHover(event: PointerEvent) {
         if (!this.enabled || !this.object || this.dragging) return;
         const pointer = this.getPointer(event);
-        _raycaster.setFromCamera(pointer as any, this.camera);
+        if (!pointer) { this.axis = null; return; }
+        _raycaster.setFromCamera(pointer, this.camera);
 
         const intersect = intersectObjectWithRay(this._gizmo.picker, _raycaster);
         if (intersect) {
@@ -563,8 +567,8 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
         if (!this.enabled || !this.object || this.dragging || event.button !== 0) return;
         const pointer = this.getPointer(event);
 
-        if (this.axis !== null) {
-            _raycaster.setFromCamera(pointer as any, this.camera);
+        if (this.axis !== null && pointer) {
+            _raycaster.setFromCamera(pointer, this.camera);
             const planeIntersect = intersectObjectWithRay(this._plane, _raycaster, true);
 
             if (planeIntersect) {
@@ -595,7 +599,8 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
     private onPointerMove(event: PointerEvent) {
         if (!this.enabled || !this.object || !this.dragging || !this.axis || event.button !== -1) return;
         const pointer = this.getPointer(event);
-        _raycaster.setFromCamera(pointer as any, this.camera);
+        if (!pointer) return;
+        _raycaster.setFromCamera(pointer, this.camera);
 
         const planeIntersect = intersectObjectWithRay(this._plane, _raycaster, true);
         if (!planeIntersect) return;
@@ -626,11 +631,11 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
 
     private getPointer(event: PointerEvent) {
         const rect = this.domElement.getBoundingClientRect();
-        return {
-            x: (event.clientX - rect.left) / rect.width * 2 - 1,
-            y: -(event.clientY - rect.top) / rect.height * 2 + 1,
-            button: event.button
-        };
+        const x = event.clientX - rect.left;
+        const y = event.clientY - rect.top;
+        const point = new Vector2();
+        if (this.pointer) return this.pointer(x, y, point) ? point : undefined;
+        return point.set(x/rect.width*2-1, 1-y/rect.height*2);
     }
 
     // --- Transform Handlers ---

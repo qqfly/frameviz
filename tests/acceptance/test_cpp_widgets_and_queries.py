@@ -16,7 +16,7 @@ def test_installed_cpp_auto_and_manual_widget_callbacks_and_state(h, tmp_path):
     view = h.view("interop")
     python = Viz(h.c, "interop", view, owns_view=False)
     camera = {"eye": [3, -4, 5], "target": [0, 0, 0], "up": [0, 0, 1],
-              "projection": {"type": "perspective", "fov": 42}}
+              "projection": {"type": "perspective", "fov": 42}, "clipping": "auto"}
     python.set_camera_view(eye=camera["eye"], target=camera["target"], fov=42)
     env = dict(os.environ, FRAMEVIZ_AUTH_TOKEN=h.token,
                FRAMEVIZ_DISCOVERY_PATH=str(tmp_path / "unused.json"))

@@ -12,7 +12,7 @@ from test_python_scene_tree import standalone, tree_viz
 
 def camera(eye, fov):
     return {"eye": eye, "target": [0, 0, 0], "up": [0, 0, 1],
-            "projection": {"type": "perspective", "fov": fov}}
+            "projection": {"type": "perspective", "fov": fov}, "clipping": "auto"}
 
 
 def test_display_queries_headless_and_invalid_camera_is_atomic(tree_viz):
