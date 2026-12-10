@@ -505,7 +505,8 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
 
     updateMatrixWorld(force?: boolean) {
         if (this.object !== undefined) {
-            this.object.updateMatrixWorld();
+            // Controls can be visited before the attached object's ancestors.
+            this.object.updateWorldMatrix(true, false);
             if (this.object.parent === null) {
                 // console.error('TransformControls: The attached 3D object must be a part of the scene graph.');
             } else {

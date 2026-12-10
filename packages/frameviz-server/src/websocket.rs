@@ -1284,11 +1284,12 @@ async fn handle_viewer_command(state: &SharedState, client_id: usize, mut comman
             }
         }
     }
-    if command.name != "register_viewer" && !matches!(command.name.as_str(),
+    let read_only_command = matches!(command.name.as_str(),
+        "get_camera_controls" | "get_view_config" | "get_scene_snapshot" |
+        "get_widget" | "list_widgets" | "get_camera_view" | "get_display_state");
+    if !read_only_command && command.name != "register_viewer" && !matches!(command.name.as_str(),
         "set_transform" | "set_object_transforms" | "set_camera_pose" | "set_camera_controls" |
-        "get_camera_controls" | "get_view_config" | "set_view_config" | "get_scene_snapshot" |
-        "get_widget" | "list_widgets" | "set_widget_value" |
-        "get_camera_view" | "set_camera_view" | "get_display_state" |
+        "set_view_config" | "set_widget_value" | "set_camera_view" |
         "set_view" | "reset_camera" | "set_render_mode" | "set_performance_mode" |
         "set_pick_config" | "clear_pick_highlight" | "attach_gizmo" | "set_gizmo_mode" | "detach_gizmo") {
         send_error_response(state, client_id, &command.id, "ERR_FORBIDDEN", "Command is not allowed for a viewer").await; return;
@@ -1345,8 +1346,18 @@ async fn handle_viewer_command(state: &SharedState, client_id: usize, mut comman
     }
 
     let response = {
-        let mut state_guard = state.lock().await;
-        execute_protocol_command(&mut state_guard, client_id, &mut command)
+        let mut guard = state.lock().await;
+        // A View can be rebound while this command waits for the Host lock.
+        // Validate its current binding and readiness where the command executes.
+        let current = guard.clients.get(&client_id).filter(|client|
+            client.view_id == view_id && client.scene_id == scene_id
+                && client.view_id.as_ref().and_then(|view| guard.view_to_scene.get(view)) == scene_id.as_ref());
+        match current {
+            None => Err(HostError::new("ERR_INVALID_SCOPE", "Viewer binding changed")),
+            Some(client) if !read_only_command && !guard.viewer_has_snapshot(client) =>
+                Err(HostError::new("ERR_VIEWER_UNAVAILABLE", "Viewer initialization is required")),
+            Some(_) => execute_protocol_command(&mut guard, client_id, &mut command),
+        }
     };
     match response {
         Ok(mut result) => {

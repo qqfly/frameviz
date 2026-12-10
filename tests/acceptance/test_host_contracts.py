@@ -357,6 +357,35 @@ def test_rejected_direct_viewer_cannot_answer_live_queries_or_receive_updates(h)
     assert reply['eye'] == pose['eye']
 
 
+@pytest.mark.parametrize(('command', 'args'), [
+    ('set_camera_view', {'camera_view': {'projection': {'type': 'perspective', 'fov': 45}}}),
+    ('set_render_mode', {'mode': 'wireframe'}),
+])
+def test_viewer_rejected_at_initialization_cannot_change_live_view(h, command, args):
+    view = h.view('camera')
+    camera = {'projection': {'type': 'orthographic', 'ortho_height': 4}}
+    h.cmd('set_camera_view', view_id=view, camera_view=camera)
+    old = h.viewer(view, auth=False)
+    old.send(json.dumps({'type': 'auth', 'token': h.token}))
+    assert json.loads(old.recv(timeout=2))['ok']
+    assert json.loads(old.recv(timeout=2))['type'] == 'view_unavailable'
+    modern = h.viewer(view, camera_v2=True)
+
+    response = h.request(old, command, args)
+    assert not response['ok']
+    assert response['error']['code'] == 'ERR_VIEWER_UNAVAILABLE'
+    assert h.request(old, 'get_camera_view', {})['result']['projection'] == camera['projection']
+    assert h.cmd('get_display_state', view_id=view)['render_mode'] == 'solid'
+    with pytest.raises(TimeoutError):
+        modern.recv(timeout=.15)
+
+    assert h.request(modern, command, args)['ok']
+    assert h.cmd('get_camera_view', view_id=view)['projection'] == (
+        args.get('camera_view', camera)['projection']
+    )
+    assert h.cmd('get_display_state', view_id=view)['render_mode'] == args.get('mode', 'solid')
+
+
 def test_incompatible_unbound_viewer_can_join_next_compatible_view(h):
     old = h.viewer()
     advanced = h.cmd('create_view', scene_id='camera', camera_view={
