@@ -1231,11 +1231,21 @@ void Viz::setVisible(Handle handle, bool visible) {
 // Camera
 // ─────────────────────────────────────────────────────────────────────────────
 
-void Viz::setCameraPose(Vec3 eye, Vec3 target, Vec3 up) {
-  m_client->sendCommand("set_camera_pose", {{"view_id", m_viewId},
-                                            {"eye", toList(eye)},
-                                            {"target", toList(target)},
-                                            {"up", toList(up)}});
+void Viz::setCameraView(const CameraViewOptions &options) {
+  json cameraView = json::object();
+  if (options.look_at) {
+    const auto &pose = *options.look_at;
+    cameraView["eye"] = toList(pose.eye);
+    cameraView["target"] = toList(pose.target);
+    cameraView["up"] = toList(pose.up);
+  }
+  if (options.fov) {
+    cameraView["projection"] = {{"type", "perspective"}, {"fov", *options.fov}};
+  }
+  if (cameraView.empty()) {
+    throw std::invalid_argument("Specify a look-at pose or fov");
+  }
+  m_client->sendCommand("set_camera_view", {{"view_id", m_viewId}, {"camera_view", cameraView}});
 }
 
 CameraPose Viz::getCameraPose() {
@@ -1469,10 +1479,6 @@ void Viz::offWidgetChange(const Handle &widget) {
 
 json Viz::getCameraView() {
   return m_client->sendCommand("get_camera_view", {{"view_id", m_viewId}});
-}
-
-void Viz::setCameraView(const json &cameraView) {
-  m_client->sendCommand("set_camera_view", {{"view_id", m_viewId}, {"camera_view", cameraView}});
 }
 
 json Viz::getDisplayState(bool includeBounds) {

@@ -24,6 +24,7 @@ from .version import host_version_error
 PROTOCOL_VERSION = "0.5.0"
 MIN_COMPATIBLE_VERSION = "0.5.0"  # Minimum Host version SDK can work with
 DEFAULT_WS_URL = "ws://127.0.0.1:9527"
+_LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
 # P0-2: Token authentication support
 import os
@@ -240,7 +241,7 @@ class FrameVizClient:
         def endpoint(url):
             value = urlsplit(url)
             host = value.hostname
-            if host in ("localhost", "127.0.0.1", "::1"):
+            if host in _LOOPBACK_HOSTS:
                 host = "loopback"
             return value.scheme, host, value.port or (443 if value.scheme == "wss" else 80)
         if (isinstance(discovered, str) and isinstance(record.get("token"), str)
@@ -249,12 +250,11 @@ class FrameVizClient:
         return get_registered_host_token(self.url)
 
     def _local_viewer_endpoint(self) -> Tuple[SplitResult, int]:
-        loopback = ('localhost', '127.0.0.1', '::1')
         ws = urlsplit(self.url)
-        if ws.scheme != 'ws' or ws.hostname not in loopback or not ws.port:
+        if ws.scheme != 'ws' or ws.hostname not in _LOOPBACK_HOSTS or not ws.port:
             raise RuntimeError('A Viewer address requires a local FrameViz runtime.')
         base = urlsplit(self.send_command('get_render_endpoint', {})['viewer_url'])
-        if (base.scheme != 'http' or base.hostname not in loopback
+        if (base.scheme != 'http' or base.hostname not in _LOOPBACK_HOSTS
                 or base.username or base.password or base.fragment):
             raise RuntimeError('The FrameViz runtime did not advertise a local Viewer URL.')
         return base, ws.port

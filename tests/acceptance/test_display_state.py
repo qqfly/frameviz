@@ -22,11 +22,10 @@ def test_display_queries_headless_and_invalid_camera_is_atomic(tree_viz):
                       size=[2, 1, 1], tags={"role": "example"})
     assert viz.get_camera_view() == camera([1.5, 1.5, 1.5], 30)
     view = camera([6, -3, 2], 42)
-    viz.set_camera_view(view)
+    viz.set_camera_view(eye=view["eye"], target=view["target"], fov=42)
     assert viz.get_camera_view() == view
-    bad = {**view, "eye": [9, 8, 7], "projection": {"type": "perspective", "fov": 200}}
     with pytest.raises((ValueError, RuntimeError), match="fov"):
-        viz.set_camera_view(bad)
+        viz.set_camera_view(eye=[9, 8, 7], target=view["target"], fov=200)
     assert viz.get_camera_view() == view
     state = viz.get_display_state()
     assert state["camera_view"] == view and state["scene_id"] == viz.scene_id
@@ -41,8 +40,8 @@ def test_display_queries_headless_and_invalid_camera_is_atomic(tree_viz):
 def test_orbit_persists_per_view_and_large_cloud_replays(widget_pages):
     viz, second, (first, other) = widget_pages
     other_viz = Viz(viz._client, viz.scene_id, second, owns_view=False)
-    viz.set_camera_view(camera([5, -6, 3], 36))
-    other_viz.set_camera_view(camera([-5, -6, 4], 52))
+    viz.set_camera_view(eye=[5, -6, 3], target=[0, 0, 0], fov=36)
+    other_viz.set_camera_view(eye=[-5, -6, 4], target=[0, 0, 0], fov=52)
     parent = viz.add_node(position=[.2, -.4, .1])
     points = np.zeros((500001, 3), dtype=np.float32)
     points[-1] = [2, 0, 0]
@@ -94,10 +93,22 @@ def test_camera_fov_validation_is_shared_with_legacy_controls(tree_viz):
     before = viz.get_camera_view()
     for fov in (5, 121):
         with pytest.raises(RuntimeError, match="ERR_INVALID_ARGS"):
-            viz.set_camera_view(camera([3, -4, 5], fov))
+            viz.set_camera_view(eye=[3, -4, 5], target=[0, 0, 0], fov=fov)
         with pytest.raises(RuntimeError, match="ERR_INVALID_ARGS"):
             viz._client.send_command("set_camera_controls", {"view_id": viz.view_id, "fov": fov})
         assert viz.get_camera_view() == before
+
+
+def test_set_camera_view_can_update_pose_or_fov_independently(tree_viz):
+    viz, _ = tree_viz
+    viz.set_camera_view(fov=62)
+    viz.set_camera_view(eye=[3, -4, 5], target=[0, 0, 0])
+    assert viz.get_camera_view() == camera([3, -4, 5], 62)
+    viz.set_camera_view(fov=37)
+    assert viz.get_camera_view() == camera([3, -4, 5], 37)
+    with pytest.raises(ValueError, match="eye and target"):
+        viz.set_camera_view(eye=[4, -5, 6], fov=70)
+    assert viz.get_camera_view() == camera([3, -4, 5], 37)
 
 
 def test_explicit_camera_replaces_view_animation_and_keeps_nondefault_up(widget_pages):
@@ -105,7 +116,7 @@ def test_explicit_camera_replaces_view_animation_and_keeps_nondefault_up(widget_
     viz.set_view("front")
     # The old preset animation must not continue after this explicit pose.
     desired = {**camera([0, 0, 6], 120), "up": [0, 1, 0]}
-    viz.set_camera_view(desired)
+    viz.set_camera_view(eye=[0, 0, 6], target=[0, 0, 0], up=[0, 1, 0], fov=120)
     page.wait_for_function("""() => window.__FRAMEVIZ_CORE__?.getCameraView().projection.fov === 120""")
     page.wait_for_timeout(350)
     rendered = page.evaluate("window.__FRAMEVIZ_CORE__.getCameraView()")
@@ -114,3 +125,10 @@ def test_explicit_camera_replaces_view_animation_and_keeps_nondefault_up(widget_
     assert rendered["up"] == desired["up"]
     assert rendered["projection"] == desired["projection"]
     assert viz.get_camera_view() == desired
+
+    viz.set_camera_view(fov=50)
+    page.wait_for_function("window.__FRAMEVIZ_CORE__?.getCameraView().projection.fov === 50")
+    rendered = page.evaluate("window.__FRAMEVIZ_CORE__.getCameraView()")
+    assert rendered["eye"] == pytest.approx(desired["eye"], abs=1e-9)
+    assert rendered["target"] == desired["target"]
+    assert rendered["up"] == desired["up"]

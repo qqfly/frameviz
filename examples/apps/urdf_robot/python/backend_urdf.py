@@ -534,7 +534,7 @@ async def monitor_viewer(state: VisualizerState, group: ViewerGroup) -> None:
                 viz.set_performance_mode(mode="quality")
                 if RESET_CAMERA:
                     print("[Backend] Resetting camera")
-                    viz.set_camera_pose(
+                    viz.set_camera_view(
                         eye=[2.0, -2.0, 1.5],
                         target=[0.3, 0, 0.5],
                         up=[0, 0, 1],

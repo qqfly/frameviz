@@ -11,7 +11,7 @@ def build(viz):
     uniform = viz.add_mesh(vertices, faces, color="#4682b4", position=[-0.7, 0, 0])
     colored = viz.add_mesh(vertices, faces, colors=np.array([[0.1, 0.5, 0.8], [0.9, 0.4, 0.1]]),
                            position=[0.7, 0, 0])
-    viz.set_camera_pose([2, -5, 2], [0, 0, 0.5])
+    viz.set_camera_view(eye=[2, -5, 2], target=[0, 0, 0.5])
     return uniform, colored
 
 

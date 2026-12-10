@@ -70,7 +70,7 @@ def main() -> None:
     print("    ✓ 金字塔网格")
 
     # 设置相机
-    viz.set_camera_pose(
+    viz.set_camera_view(
         eye=[5, 5, 3],
         target=[0, 0, 0.3],
         up=[0, 0, 1],

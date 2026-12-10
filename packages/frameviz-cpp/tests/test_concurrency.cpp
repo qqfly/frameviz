@@ -383,13 +383,13 @@ TEST(EdgeCaseTest, DISABLED_ExtremeCameraPositions) {
   }
 
   // Very far camera
-  viz->setCameraPose({1000, 1000, 1000}, {0, 0, 0}, {0, 0, 1});
+  viz->setCameraView({frameviz::CameraPose{{1000, 1000, 1000}, {0, 0, 0}, {0, 0, 1}}});
 
   CameraPose cam = viz->getCameraPose();
   EXPECT_FLOAT_EQ(cam.eye[0], 1000.0f);
 
   // Very close camera
-  viz->setCameraPose({0.001f, 0.001f, 0.001f}, {0, 0, 0}, {0, 0, 1});
+  viz->setCameraView({frameviz::CameraPose{{0.001f, 0.001f, 0.001f}, {0, 0, 0}, {0, 0, 1}}});
 
   cam = viz->getCameraPose();
   EXPECT_FLOAT_EQ(cam.eye[0], 0.001f);

@@ -23,7 +23,7 @@ def populate(client,scene,view,model=False):
     model_handle=None
     if model:
         model_handle=viz.load_mesh('/demo.stl',color=(.2,.8,.3));viz.set_transform(model_handle,pos=(0,2,0))
-    viz.set_camera_pose((7,-9,7),(0,1,0))
+    viz.set_camera_view(eye=(7,-9,7),target=(0,1,0))
     return viz,model_handle
 def main():
     parser=argparse.ArgumentParser(description=__doc__)

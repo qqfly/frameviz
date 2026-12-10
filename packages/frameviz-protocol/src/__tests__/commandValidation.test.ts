@@ -57,6 +57,16 @@ describe("command argument validation", () => {
     expect(result.ok).toBe(false);
   });
 
+  it("accepts a separate camera projection or a complete look-at pose", () => {
+    const validate = (camera_view: object) =>
+      validateCommandArgs("set_camera_view", { view_id: "v_1", camera_view }).ok;
+    expect(validate({ projection: { type: "perspective", fov: 50 } })).toBe(true);
+    expect(validate({ eye: [1, 1, 1], target: [0, 0, 0], up: [0, 0, 1] })).toBe(true);
+    expect(validate({ eye: [1, 1, 1] })).toBe(false);
+    expect(validate({ projection: { type: "perspective", fov: 200 } })).toBe(false);
+    expect(validate({})).toBe(false);
+  });
+
   it("rejects invalid add_points positions shape", () => {
     const result = validateCommandArgs("add_points", {
       scene_id: "s_1",

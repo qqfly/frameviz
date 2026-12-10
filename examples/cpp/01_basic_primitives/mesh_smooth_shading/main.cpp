@@ -99,7 +99,7 @@ int main() {
       std::nullopt, false, true);
   std::cout << "    handle: " << hSmooth << "\n";
 
-  viz->setCameraPose({0.0f, -2.6f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f});
+  viz->setCameraView({frameviz::CameraPose{{0.0f, -2.6f, 1.0f}, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}}});
 
   std::cout << "\nObservation guide:\n";
   std::cout << "- Left sphere: highlights show faceted triangles\n";

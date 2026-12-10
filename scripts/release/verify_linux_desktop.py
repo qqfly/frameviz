@@ -134,7 +134,7 @@ def run(args, root):
         if not proc or not Path(proc.args[0]).is_relative_to(root / "cache"):
             raise RuntimeError("Expected the wheel's own extracted desktop runtime")
         box = viz.add_box(size=[.45, .45, .45], color="#4078da")
-        viz.set_camera_pose(eye=[0, -5, 0], target=[0, 0, 0], up=[0, 0, 1])
+        viz.set_camera_view(eye=[0, -5, 0], target=[0, 0, 0], up=[0, 0, 1])
         viz.set_view_config(show_axes=False, show_grid=False)
         viz.set_pick_config(enabled=True, mode="object", button=0, ctrl_modifier=False)
         print("PASS packaged Tauri Viewer connected", flush=True)

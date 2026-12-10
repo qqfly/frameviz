@@ -123,7 +123,7 @@ def main() -> int:
         )
         viz.add_axes(length=0.18)
         viz.add_points(positions, colors=colors, size=args.point_size)
-        viz.set_camera_pose(
+        viz.set_camera_view(
             eye=[0.95, -0.82, 0.52],
             target=[0.0, 0.0, 0.02],
             up=[0.0, 0.0, 1.0],

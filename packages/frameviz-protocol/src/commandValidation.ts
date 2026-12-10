@@ -535,6 +535,20 @@ const COMMAND_VALIDATORS: Record<string, (args: unknown) => string | null> = {
       { view_id: isNonEmptyString, eye: isVec3, target: isVec3, up: isVec3 },
       {}
     ),
+  set_camera_view: (args) =>
+    validateObject(args, {
+      view_id: isNonEmptyString,
+      camera_view: (value) => {
+        if (!isObject(value)) return false;
+        const hasPose = ["eye", "target", "up"].some(key => key in value);
+        if (hasPose && ![value.eye, value.target, value.up].every(isVec3)) return false;
+        if (!("projection" in value)) return hasPose;
+        const projection = value.projection;
+        return isObject(projection) && projection.type === "perspective"
+          && typeof projection.fov === "number" && projection.fov >= 10 && projection.fov <= 120;
+      },
+    }),
+  get_camera_view: (args) => validateObject(args, { view_id: isNonEmptyString }),
   get_camera_pose: (args) => validateObject(args, { view_id: isNonEmptyString }),
   reset_camera: validateResetCamera,
   set_camera_controls: (args) =>

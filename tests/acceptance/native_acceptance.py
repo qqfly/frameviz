@@ -44,7 +44,7 @@ def main():
                 viz=Viz(client,state['scene_id'],state['view_id'],owns_view=False)
                 assert viz.wait_for_viewer(timeout=15)
                 viz.add_box(color=(.15,.65,.35));viz.add_sphere(pos=(2,0,0),color=(.8,.25,.2))
-                viz.set_camera_pose((5,-7,5),(0,0,0));pose=viz.get_camera_pose()
+                viz.set_camera_view(eye=(5,-7,5),target=(0,0,0));pose=viz.get_camera_pose()
                 assert all(abs(a-b)<1e-5 for a,b in zip(pose['eye'],[5,-7,5])),pose
                 print('PASS isolated native window authenticates, constructs core, accepts scene commands and answers live camera query; unauthenticated control rejected',flush=True)
                 (OUT/'native-result.json').write_text(json.dumps({'passed':True,'identity':identity,'camera':pose,'window':'FrameViz isolated native acceptance','manual_interaction':'not tested'},indent=2))

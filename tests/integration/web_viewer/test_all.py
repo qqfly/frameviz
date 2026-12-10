@@ -226,7 +226,7 @@ def test_camera(viz):
     print("=" * 50)
     
     # Set specific camera pose
-    viz.set_camera_pose(eye=[10, 10, 8], target=[0, 0, 1], up=[0, 0, 1])
+    viz.set_camera_view(eye=[10, 10, 8], target=[0, 0, 1], up=[0, 0, 1])
     print("  Set camera: eye=[10,10,8] target=[0,0,1]")
     time.sleep(2)
     
@@ -236,7 +236,7 @@ def test_camera(viz):
         angle = i * 10 * np.pi / 180
         x = 10 * np.cos(angle)
         y = 10 * np.sin(angle)
-        viz.set_camera_pose(eye=[x, y, 6], target=[0, 0, 0.5], up=[0, 0, 1])
+        viz.set_camera_view(eye=[x, y, 6], target=[0, 0, 0.5], up=[0, 0, 1])
         time.sleep(0.05)
     
     # Reset to default

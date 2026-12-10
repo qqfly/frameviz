@@ -21,8 +21,8 @@ def populate(left, right, independent=False):
     box = left.add_box(size=[0.8, 0.6, 0.6], position=[0, 0, 0.3], color="#4682b4")
     if independent:
         right.add_sphere(radius=0.3, position=[0, 0, 0.3], color="orange")
-    left.set_camera_pose([3, -4, 2], [0, 0, 0.3])
-    right.set_camera_pose([0, 0, 4], [0, 0, 0.3], [0, 1, 0])
+    left.set_camera_view(eye=[3, -4, 2], target=[0, 0, 0.3])
+    right.set_camera_view(eye=[0, 0, 4], target=[0, 0, 0.3], up=[0, 1, 0])
     return box
 
 

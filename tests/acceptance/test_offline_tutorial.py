@@ -8,7 +8,6 @@ import threading
 import numpy as np
 import pytest
 
-from test_display_state import camera
 from test_python_scene_tree import standalone, tree_viz
 
 
@@ -40,7 +39,7 @@ def test_offline_static_and_animation_embed_and_use_real_pointer(tree_viz, model
 
     viz, info = tree_viz
     viz.set_view_config(show_axes=False, background="white")
-    viz.set_camera_view(camera([3, -4, 3], 42))
+    viz.set_camera_view(eye=[3, -4, 3], target=[0, 0, 0], fov=42)
     parent = viz.add_node(name="root")
     box = viz.add_box(parent=parent, size=[.7, .5, .4], color="red", position=[-.8, 0, 0])
     x = np.linspace(-1.5, 1.5, 24000)

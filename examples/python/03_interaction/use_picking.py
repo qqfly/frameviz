@@ -25,7 +25,7 @@ def build(viz, points=False):
                 viz.set_color(handle, "orange")
                 print(f"Picked {handle}", flush=True)
 
-    viz.set_camera_pose([2, -3, 2], [0, 0, 0.2])
+    viz.set_camera_view(eye=[2, -3, 2], target=[0, 0, 0.2])
     viz.on_pick(picked)
 
 

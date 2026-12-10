@@ -66,7 +66,7 @@ int main() {
     viz->addMesh(vertices, {4, 1, 2, 3, 4}, FacesFormat::POLY,
                  {1, 0.65f, 0}, {}, std::nullopt, false, true, right);
 
-    viz->setCameraPose({5, 5, 3}, {0, 0, 0.3f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{5, 5, 3}, {0, 0, 0.3f}, {0, 0, 1}}});
 
     std::cout << "\nPress Enter to exit..." << std::endl;
     if (!interrupt.waitForEnter(*viz)) return 130;

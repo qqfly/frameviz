@@ -17,7 +17,7 @@ int main() {
         viz->addMesh(vertices, faces, FacesFormat::TRI, {0.275f, 0.51f, 0.706f},
                      {}, i == -1 ? 1.0f : 0.4f, i == 1, true, node);
     }
-    viz->setCameraPose({3, -5, 3}, {0, 0, 0.4f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{3, -5, 3}, {0, 0, 0.4f}, {0, 0, 1}}});
     std::cout << "Opaque, translucent, then translucent with edges. Enter for View wireframe.\n";
     if (!interrupt.waitForEnter(*viz)) return 130;
     viz->setRenderMode("wireframe");

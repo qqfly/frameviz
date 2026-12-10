@@ -135,7 +135,7 @@ Object updates appear in every view bound to a scene; each view keeps its own ca
 ```python
 second = fv.open(title="Top view", share_scene=viz.scene_id)
 second.set_view_config(show_axes=False)
-second.set_camera_pose(eye=(0.01, 0, 8), target=(0, 0, 0.4), up=(0, 1, 0))
+second.set_camera_view(eye=(0.01, 0, 8), target=(0, 0, 0.4), up=(0, 1, 0))
 ```
 
 ![Shared object updates in perspective and top views](docs/media/multi-view.webp)
@@ -193,7 +193,7 @@ The recording runs the [SO-101 teaching example](examples/python/04_robotics/ext
 
 ## C++ and further examples
 
-C++ uses the same Host/protocol and object handles, with APIs such as `addMesh`, `updateInstances`, `setCameraPose`, and `attachGizmo`. See [C++ setup](packages/frameviz-cpp/README.md), [C++ examples](examples/cpp/README.md), and the [example index](examples/README.md). The media above was driven by Python, plus the actual Vue component; it is not a separate recording of every C++ example.
+C++ uses the same Host/protocol and object handles, with APIs such as `addMesh`, `updateInstances`, `setCameraView`, and `attachGizmo`. See [C++ setup](packages/frameviz-cpp/README.md), [C++ examples](examples/cpp/README.md), and the [example index](examples/README.md). The media above was driven by Python, plus the actual Vue component; it is not a separate recording of every C++ example.
 
 Application examples include a [generated robot arm](examples/python/04_robotics/use_robot_arm.py), [instanced occupancy boxes](examples/python/01_basic_primitives/use_instancing.py), and [standalone applications](examples/apps/README.md).
 

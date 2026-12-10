@@ -47,7 +47,7 @@ int main() {
     viz->addSphere(0.3f, {-1, -2, 0.3f}, {0, 0, 0, 1}, {0.5f, 0.5f, 0.5f});
     viz->addSphere(0.3f, {0, -2, 0.3f}, {0, 0, 0, 1}, {1, 1, 1});
 
-    viz->setCameraPose({6, 6, 4}, {0, 0, 0.5f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{6, 6, 4}, {0, 0, 0.5f}, {0, 0, 1}}});
 
     std::cout << "\n" << std::string(60, '=') << std::endl;
     std::cout << "✓ Demonstrating dynamic color changes..." << std::endl;

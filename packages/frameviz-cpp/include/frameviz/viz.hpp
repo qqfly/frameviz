@@ -303,13 +303,17 @@ public:
   // Camera
   // ─────────────────────────────────────────────────────────────────────────
 
-  void setCameraPose(Vec3 eye, Vec3 target, Vec3 up);
+  struct CameraViewOptions {
+    std::optional<CameraPose> look_at = std::nullopt;
+    std::optional<float> fov = std::nullopt;
+  };
+
+  void setCameraView(const CameraViewOptions &options);
 
   /**
    * @brief Query the current camera pose for this view.
    *
-   * Returns default values if the viewer is not ready or no response is available.
-   * Throws std::runtime_error on connection/protocol errors.
+   * Throws std::runtime_error if no viewer is available or the query times out.
    */
   CameraPose getCameraPose();
 
@@ -406,7 +410,6 @@ public:
   void offWidgetChange(const Handle &widget);
 
   json getCameraView();
-  void setCameraView(const json &cameraView);
   json getDisplayState(bool includeBounds = false);
 
   /** Capture a PNG with the optional Python/Chromium renderer.

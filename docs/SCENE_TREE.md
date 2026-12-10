@@ -35,7 +35,7 @@ python examples/python/03_interaction/use_scene_slider.py --mode commit
 
 ## 6 显示状态查询、截图与教程 HTML 导出
 
-- `get_camera_view()` 返回 `eye`、`target`、`up` 以及 `projection={"type": "perspective", "fov": 30}`。`fov` 是垂直视场角，支持 10 至 120 度（含端点）。超出范围或不支持的投影类型会报错。`set_camera_view(camera_view)` 一次应用完整参数。截屏可以直接使用这一结构。
+- `set_camera_view(eye=..., target=..., up=..., fov=...)` 设置视角。可以只传观察位姿，或用 `set_camera_view(fov=45)` 只改垂直视场角。`up` 默认是 `(0, 0, 1)`，FOV 支持 10 至 120 度（含端点）。`get_camera_view()` 返回 `eye`、`target`、`up` 和 `projection`，截屏可以直接使用这一结构。
 - `get_display_state()` 返回当前 View 和场景的显示记录。对象以父节点在前的顺序返回，带局部和世界位姿。使用 `get_display_state(include_bounds=True)` 请求 Host 可计算的世界轴对齐包围盒，或用 `print(viz.describe_scene())` 查看文字摘要。外部模型或其它缺少 Host 几何的数据会标明包围盒未采集。浏览器操作更新所属 View 的 Camera View，供再次连接和脚本查询。
 - 查询提供显示对象及层级、刚体位姿、可见性、颜色、几何属性、元数据和每个 View 的 Camera View。文字摘要包含有数据支撑的世界包围盒，缺失时明确标注。场景同步继续服务新连接、刷新和恢复。
 - `viz.screenshot(path=None, *, camera_view=None, width=None, height=None)` 默认使用此 View 的观看参数，支持另给临时 Camera View。返回 PNG 字节，给路径时同时保存。后台渲染器独立于已打开的 Viewer。截图使用指定 View 的渲染模式（例如线框），不改变任何窗口尺寸或相机。无窗口时自动准备后台渲染环境，连续请求可复用。后台组件需要额外安装时提供一次性安装流程。

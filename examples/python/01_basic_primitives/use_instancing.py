@@ -10,7 +10,7 @@ def build(viz):
     positions[:, 2] += 0.15
     colors = np.array([[0.2, 0.5, 0.8], [0.3, 0.7, 0.3], [0.9, 0.5, 0.2]])
     handle = viz.add_instances("box", positions, size=[0.3, 0.3, 0.3], colors=colors)
-    viz.set_camera_pose([2, -3, 2], [0.4, 0.2, 0.2])
+    viz.set_camera_view(eye=[2, -3, 2], target=[0.4, 0.2, 0.2])
     return handle, positions, colors
 
 

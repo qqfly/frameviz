@@ -5,8 +5,7 @@ from pathlib import Path
 import sys
 from urllib.parse import urlsplit
 
-from ._capture import _LOOPBACK
-from .client import FrameVizClient
+from .client import FrameVizClient, _LOOPBACK_HOSTS
 from .viz import Viz
 
 
@@ -19,7 +18,7 @@ def main(directory):
         request_path.unlink()
         token = request["token"]
         endpoint = urlsplit(request["url"])
-        if (endpoint.scheme != "ws" or endpoint.hostname not in _LOOPBACK
+        if (endpoint.scheme != "ws" or endpoint.hostname not in _LOOPBACK_HOSTS
                 or not endpoint.port or endpoint.username or endpoint.password):
             raise ValueError("Automatic capture requires a local FrameViz runtime.")
         client = FrameVizClient(request["url"], token=token, auto_events=False)

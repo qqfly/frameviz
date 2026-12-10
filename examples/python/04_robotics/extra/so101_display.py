@@ -139,7 +139,7 @@ class So101:
 
         add_body(describe_model(model_path), None)
         viz.set_view_config(show_axes=False)
-        viz.set_camera_pose([.72, -.83, .58], [.08, 0, .19])
+        viz.set_camera_view(eye=[.72, -.83, .58], target=[.08, 0, .19])
 
     def update(self):
         self.viz.set_object_transforms([

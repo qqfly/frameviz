@@ -61,7 +61,7 @@ This table records command-name literals in the implementation. Presence does no
 | `reset_camera` | present | present | present | present |
 | `set_alpha` | present | present | present | present |
 | `set_camera_controls` | present | present | present | present |
-| `set_camera_pose` | present | present | present | present |
+| `set_camera_pose` | present | present | not directly referenced | not directly referenced |
 | `set_camera_view` | present | present | present | present |
 | `set_color` | present | present | present | present |
 | `set_geometry_scale` | present | present | present | present |

@@ -20,7 +20,7 @@ def main():
         viz.set_view_config(show_axes=False, show_grid=False, background=(1, 1, 1))
         viz.add_box(size=(0.95, 0.75, 0.9), pos=(-0.7, 0, 0.45), color=(0.2, 0.5, 0.87))
         viz.add_sphere(radius=0.38, pos=(0.85, 0, 0.38), color=(0.95, 0.62, 0.18))
-        viz.set_camera_pose((4, -6, 4), (0, 0, 0.4))
+        viz.set_camera_view(eye=(4, -6, 4), target=(0, 0, 0.4))
         info = read_discovery_file()
         if not info or not info.get("token") or not info.get("port"):
             raise RuntimeError("No matching local Host discovery record")

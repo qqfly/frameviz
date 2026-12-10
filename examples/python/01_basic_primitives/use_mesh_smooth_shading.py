@@ -72,7 +72,7 @@ def main() -> None:
     )
     print(f"    handle: {h_smooth}")
 
-    viz.set_camera_pose(
+    viz.set_camera_view(
         eye=[0.0, -2.6, 1.0],
         target=[0.0, 0.0, 0.0],
         up=[0.0, 0.0, 1.0],

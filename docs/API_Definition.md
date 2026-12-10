@@ -528,16 +528,23 @@
 
 ### 3.4 相机控制
 
-#### 3.4.1 `set_camera_pose`
-- args: 
+#### 3.4.1 `set_camera_view`
+
+`camera_view` 可包含一组完整的 `eye`、`target`、`up`，也可包含透视投影的 FOV，两组参数可以同时提交。省略的那组保留原值。
+
 ```json
-{ 
-  "view_id": "...", 
-  "eye": [x,y,z], 
-  "target": [tx,ty,tz], 
-  "up": [0,0,1]
+{
+  "view_id": "v_1",
+  "camera_view": {
+    "eye": [3, -4, 5],
+    "target": [0, 0, 0],
+    "up": [0, 0, 1],
+    "projection": {"type": "perspective", "fov": 45}
+  }
 }
 ```
+
+SDK 公共入口为 Python `set_camera_view` 和 C++ `setCameraView`。`set_camera_pose` 是 0.5 协议内部使用的命令。
 
 #### 3.4.2 `get_camera_pose` @NEW
 获取当前相机姿态（由 Viewer 返回）。
@@ -549,7 +556,7 @@
 ```json
 { "view_id": "...", "eye": [x,y,z], "target": [tx,ty,tz], "up": [0,0,1] }
 ```
-> **Note**: 若 Viewer 未就绪或未连接，SDK 可能返回默认/空值（默认 eye=[5,5,5], target=[0,0,0], up=[0,0,1]）。需要稳定结果时建议先等待 Viewer ready。
+> 若 Viewer 未连接或请求超时，SDK 返回错误。不依赖 Viewer 的相机状态查询使用 `get_camera_view`。
 > SDK 建议流程：等待 `viewer_ready`（如 `waitForViewer()` / `wait_for_viewer()`）后再查询。
 
 #### 3.4.3 `reset_camera`

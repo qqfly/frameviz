@@ -1585,23 +1585,6 @@ class Viz:
     # Camera
     # ─────────────────────────────────────────────────────────────────────────
 
-    def set_camera_pose(
-        self,
-        eye: Vec3,
-        target: Vec3,
-        up: Vec3 = (0, 0, 1),
-    ) -> None:
-        """Set the camera position and orientation."""
-        self._client.send_command(
-            "set_camera_pose",
-            {
-                "view_id": self._view_id,
-                "eye": _to_list(eye),
-                "target": _to_list(target),
-                "up": _to_list(up),
-            },
-        )
-
     def get_lan_view_link(self) -> str:
         """Get the current View's read-only link from an explicitly LAN-enabled Host."""
         return self._client.send_command("get_lan_view_link", {"view_id": self._view_id})["url"]
@@ -1610,8 +1593,28 @@ class Viz:
         """Get this View's camera pose and projection, including with no window."""
         return self._client.send_command("get_camera_view", {"view_id": self._view_id})
 
-    def set_camera_view(self, camera_view: Dict[str, Any]) -> None:
-        """Set this View's camera pose and projection together."""
+    def set_camera_view(
+        self,
+        *,
+        eye: Optional[Vec3] = None,
+        target: Optional[Vec3] = None,
+        up: Optional[Vec3] = None,
+        fov: Optional[float] = None,
+    ) -> None:
+        """Set this View's look-at pose, vertical field of view, or both."""
+        camera_view: Dict[str, Any] = {}
+        if eye is not None or target is not None or up is not None:
+            if eye is None or target is None:
+                raise ValueError("eye and target must be supplied together")
+            camera_view.update(
+                eye=_to_list(eye),
+                target=_to_list(target),
+                up=_to_list((0, 0, 1) if up is None else up),
+            )
+        if fov is not None:
+            camera_view["projection"] = {"type": "perspective", "fov": fov}
+        if not camera_view:
+            raise ValueError("Specify eye and target, or fov")
         self._client.send_command("set_camera_view", {
             "view_id": self._view_id, "camera_view": camera_view,
         })
@@ -2485,8 +2488,8 @@ def open(
         # Both browser windows open automatically
 
         # Each view can have independent camera positions
-        viz1.set_camera_pose(eye=[5, 5, 5], target=[0, 0, 0])
-        viz2.set_camera_pose(eye=[0, 10, 2], target=[0, 0, 0])
+        viz1.set_camera_view(eye=[5, 5, 5], target=[0, 0, 0])
+        viz2.set_camera_view(eye=[0, 10, 2], target=[0, 0, 0])
     """
     from . import host
     desktop = host._desktop_available()

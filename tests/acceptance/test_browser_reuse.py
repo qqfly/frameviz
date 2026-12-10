@@ -70,7 +70,7 @@ def test_three_opens_reuse_one_page_without_destroying_old_scenes(browser_runtim
         page.wait_for_function('h=>window.__FRAMEVIZ_CORE__?.objects.has(h)', arg=handles[-1])
         assert last.is_object_alive(handles[-1])
         assert page.evaluate('h=>window.__FRAMEVIZ_CORE__.objects.has(h)', handles[-1])
-        last.set_camera_pose((5, -8, 6), (2, 0, 0), up=(0, 0, 1))
+        last.set_camera_view(eye=(5, -8, 6), target=(2, 0, 0), up=(0, 0, 1))
         last.set_pick_config(enabled=True, mode='object', button=0, ctrl_modifier=False)
         assert last.get_pick_config()['enabled']
         picked = threading.Event()

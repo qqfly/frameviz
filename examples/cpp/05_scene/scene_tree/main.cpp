@@ -30,7 +30,7 @@ int main() {
     SceneNodeOptions markerOptions;
     markerOptions.parent = box;
     const auto marker = viz->addSphere(0.1f, {0, 0, 0.5f}, {0, 0, 0, 1}, {0, 0, 1}, markerOptions);
-    viz->setCameraPose({3, -5, 3}, {0, 0, 0.3f}, {0, 0, 1});
+    viz->setCameraView({frameviz::CameraPose{{3, -5, 3}, {0, 0, 0.3f}, {0, 0, 1}}});
 
     std::cout << "Enter to reparent while preserving the world pose.\n";
     if (!interrupt.waitForEnter(*viz)) return 130;

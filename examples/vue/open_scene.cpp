@@ -28,7 +28,7 @@ int main(int argc, char **argv) {
         viz->setViewConfig({{"show_axes", false}, {"show_grid", false}, {"background", {1, 1, 1}}});
         viz->addBox({0.95f, 0.75f, 0.9f}, {-0.7f, 0, 0.45f}, {0, 0, 0, 1}, {0.2f, 0.5f, 0.87f});
         viz->addSphere(0.38f, {0.85f, 0, 0.38f}, {0, 0, 0, 1}, {0.95f, 0.62f, 0.18f});
-        viz->setCameraPose({4, -6, 4}, {0, 0, 0.4f}, {0, 0, 1});
+        viz->setCameraView({frameviz::CameraPose{{4, -6, 4}, {0, 0, 0.4f}, {0, 0, 1}}});
         // The fragment is read by the page and does not go to its HTTP server.
         std::string url = page + "?view_id=" + viz->viewId() + "&ws_port=" + std::to_string(host->port) + "#token=";
         constexpr char hex[] = "0123456789ABCDEF";

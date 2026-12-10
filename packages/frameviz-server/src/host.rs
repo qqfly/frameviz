@@ -429,21 +429,35 @@ impl Host {
     }
 
     fn set_camera_view(&mut self, view_id: &str, camera: &Value) -> Result<(), HostError> {
-        let eye = self.require_vec3(&camera["eye"], "eye")?;
-        let target = self.require_vec3(&camera["target"], "target")?;
-        let up = self.require_vec3(&camera["up"], "up")?;
-        if eye == target || up == [0.0; 3] {
-            return Err(HostError::new("ERR_INVALID_ARGS", "Camera direction and up must be nonzero"));
+        let mut pose = None;
+        if ["eye", "target", "up"].iter().any(|key| camera.get(*key).is_some()) {
+            let eye = self.require_vec3(&camera["eye"], "eye")?;
+            let target = self.require_vec3(&camera["target"], "target")?;
+            let up = self.require_vec3(&camera["up"], "up")?;
+            if eye == target || up == [0.0; 3] {
+                return Err(HostError::new("ERR_INVALID_ARGS", "Camera direction and up must be nonzero"));
+            }
+            pose = Some(json!({"eye": eye, "target": target, "up": up}));
         }
-        let projection = &camera["projection"];
-        if projection["type"].as_str() != Some("perspective") {
-            return Err(HostError::new("ERR_INVALID_ARGS", "Camera projection must be perspective"));
+        let fov = if let Some(projection) = camera.get("projection") {
+            if projection["type"].as_str() != Some("perspective") {
+                return Err(HostError::new("ERR_INVALID_ARGS", "Camera projection must be perspective"));
+            }
+            Some(Self::validate_fov(&projection["fov"])?)
+        } else {
+            None
+        };
+        if pose.is_none() && fov.is_none() {
+            return Err(HostError::new("ERR_INVALID_ARGS", "Camera View requires a pose or projection"));
         }
-        let fov = Self::validate_fov(&projection["fov"])?;
         let view = self.views.get_mut(view_id)
             .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "View not found"))?;
-        view.camera_pose = Some(json!({"eye": eye, "target": target, "up": up}));
-        view.camera_controls.insert("fov".into(), json!(fov));
+        if let Some(pose) = pose {
+            view.camera_pose = Some(pose);
+        }
+        if let Some(fov) = fov {
+            view.camera_controls.insert("fov".into(), json!(fov));
+        }
         Ok(())
     }
 

@@ -57,7 +57,7 @@ def main() -> None:
     print("    ✓ 灰度对象已创建")
 
     # 设置相机
-    viz.set_camera_pose(
+    viz.set_camera_view(
         eye=[6, 6, 4],
         target=[0, 0, 0.5],
         up=[0, 0, 1],
