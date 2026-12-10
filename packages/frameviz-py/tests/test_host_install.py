@@ -15,6 +15,60 @@ import frameviz as fv
 from frameviz import host
 
 
+def test_bundled_standalone_fallback_preserves_native_preference(tmp_path, monkeypatch):
+    from frameviz import _host_install as installer
+
+    monkeypatch.setenv('FRAMEVIZ_HOME', str(tmp_path / 'state'))
+    monkeypatch.setattr(host, '_RUNTIME_DIRECTORY', tmp_path)
+    monkeypatch.setattr(host, '_desktop_available', lambda: True)
+    monkeypatch.setattr(host, '_get_repo_root', lambda: None)
+    monkeypatch.setattr(host, '_get_tauri_app_candidates', lambda _: [])
+    monkeypatch.setattr(host, '_get_tauri_exec_candidates', lambda _: [])
+    monkeypatch.setattr(host, '_get_appimage_candidates', lambda _: [])
+    monkeypatch.setattr(host, '_standalone_candidates', lambda _: [])
+    monkeypatch.setattr(installer, '_sdk_release', lambda: '0.5.1')
+    binary = tmp_path / 'frameviz-server'
+    binary.write_text('#!/bin/sh\necho \'{"role":"standalone","release":"0.5.1","protocol":"0.5.0"}\'\n')
+    binary.chmod(0o755)
+    assert host.find_host_executable() == binary
+    assert host.find_host_executable(native_only=True) is None
+    assert host.find_host_executable(prefer_browser=True) == binary
+
+    desktop = tmp_path / 'frameviz'
+    desktop.write_text('#!/bin/sh\necho \'{"role":"desktop","release":"0.5.1","protocol":"0.5.0"}\'\n')
+    desktop.chmod(0o755)
+    monkeypatch.setattr(host, '_get_tauri_exec_candidates', lambda _: [desktop])
+    assert host.find_host_executable() == desktop
+    assert host.find_host_executable(prefer_browser=True) == binary
+
+
+def test_bundled_host_is_shared_at_the_versioned_discovery_path(tmp_path, monkeypatch):
+    from frameviz import _host_install as installer
+
+    state = tmp_path / 'user state'
+    monkeypatch.setenv('FRAMEVIZ_DISCOVERY_PATH', str(state / 'custom-host.json'))
+    monkeypatch.setattr(installer, '_sdk_release', lambda: '0.5.1')
+    monkeypatch.setattr(installer, '_ASSET_MANIFEST', tmp_path / 'absent.json')
+    binary = tmp_path / 'frameviz-server'
+    binary.write_bytes(b'candidate runtime')
+    binary.chmod(0o755)
+    receipt = binary.with_name('build.json')
+    receipt.write_text(json.dumps({
+        'sdk_release': '0.5.1',
+        'runtimes': [{'role': 'standalone', 'sha256': sha256(binary.read_bytes()).hexdigest()}],
+    }))
+
+    shared = installer.share_bundled_standalone(binary)
+    assert shared == state / 'runtimes' / '0.5.1' / 'frameviz-server'
+    assert installer.installed_runtime('standalone') == (shared, 'shared standalone runtime')
+    assert installer.share_bundled_standalone(binary) == shared
+    shared.unlink()
+    binary.write_bytes(b'corrupt copy')
+    with pytest.raises(RuntimeError, match='SHA-256'):
+        installer.share_bundled_standalone(binary)
+    assert not shared.exists()
+
+
 @pytest.mark.parametrize('command', ['runtime-info', 'install-host'])
 def test_explicit_host_rejects_incompatible_build_info(command, tmp_path, monkeypatch, capsys):
     from frameviz.__main__ import main

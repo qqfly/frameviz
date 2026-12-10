@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -18,6 +19,7 @@ from urllib.request import urlopen
 from ._internal import _get_macos_app_executable
 from ._linux_runtime import _unpack
 from .client import PROTOCOL_VERSION
+from .discovery import get_discovery_path
 from .version import host_version_error
 
 _ASSET_MANIFEST = Path(__file__).with_name('runtime-assets.json')
@@ -153,6 +155,55 @@ def _destination(asset):
     return _runtime_root() / release / f"{key}-{entry['sha256']}"
 
 
+def _shared_standalone_path(release):
+    discovery = get_discovery_path()
+    if discovery is None or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', release or ''):
+        return None
+    return discovery.parent / 'runtimes' / release / 'frameviz-server'
+
+
+def share_bundled_standalone(binary):
+    """Make the verified wheel Host available to later C++ processes."""
+    receipt = binary.with_name('build.json')
+    if not receipt.is_file():
+        return binary
+    try:
+        source = json.loads(receipt.read_text(encoding='utf-8'))
+        release = source['sdk_release']
+        runtime, = (item for item in source['runtimes'] if item['role'] == 'standalone')
+        expected = runtime['sha256']
+        if (release != _sdk_release()
+                or not re.fullmatch(r'[a-f0-9]{64}', expected)):
+            raise ValueError('invalid release or checksum')
+    except (OSError, ValueError, TypeError, KeyError) as error:
+        raise RuntimeError(f'Invalid bundled FrameViz Host receipt: {receipt}. Reinstall FrameViz.') from error
+    target = _shared_standalone_path(release)
+    if target is None:
+        # CMake's version is numeric. A prerelease can still start its own Host.
+        return binary
+
+    target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+
+    def matches(path):
+        if path.is_symlink() or not path.is_file() or not os.access(path, os.X_OK):
+            return False
+        with path.open('rb') as stream:
+            return hashlib.sha256(stream.read()).hexdigest() == expected
+
+    if not matches(target):
+        with TemporaryDirectory(dir=target.parent) as stage:
+            staged = Path(stage) / binary.name
+            shutil.copy2(binary, staged)
+            if not matches(staged):
+                raise RuntimeError(f'Bundled FrameViz Host failed SHA-256 verification: {binary}. Reinstall FrameViz.')
+            try:
+                os.link(staged, target)
+            except FileExistsError:
+                if not matches(target):
+                    raise RuntimeError(f'Existing FrameViz runtime does not match this wheel: {target}')
+    return target.resolve()
+
+
 def _archive_app(directory, key):
     if key.startswith('macos-'):
         return directory / 'FrameViz.app'
@@ -165,6 +216,9 @@ def installed_runtime(role):
         return binary, 'registered local runtime'
     if (asset := _asset(role)) and (binary := _binary(_archive_app(_destination(asset), asset[1]))):
         return binary, 'cached release archive'
+    if role == 'standalone' and (path := _shared_standalone_path(_sdk_release())):
+        if not path.is_symlink() and (binary := _binary(path)):
+            return binary, 'shared standalone runtime'
     return None
 
 
@@ -284,13 +338,15 @@ def install_host(path=None):
 
 
 def runtime_info():
-    """Describe the local selection used by install-host without starting a service."""
+    """Describe the local startup selection without starting a service."""
     from . import host
 
     desktop = host._desktop_available()
     role = 'desktop' if desktop else 'standalone'
     lines = [f'SDK: {_sdk_release() or "source checkout"}', f'Target: {role}']
-    runtime = host._find_host_runtime(prefer_browser=not desktop, native_only=desktop)
+    runtime = host._find_host_runtime(prefer_browser=not desktop)
+    if runtime and runtime.path.name == 'frameviz-server':
+        lines[1] = 'Target: standalone'
     if not runtime:
         lines.append('Runtime: not installed')
         if asset := _asset(role):

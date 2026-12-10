@@ -1,5 +1,34 @@
 # Releasing
 
+## Browser wheel and C++ SDK artifacts
+
+Build the bundled Web Viewer with `node scripts/prepare_web_viewer_dist.mjs`, then build the standalone Rust binary on the target environment. Use the source commit's version for the SDK and standalone Host. On Apple Silicon, build for the declared macOS deployment target. For x86-64 Ubuntu, use the oldest supported build environment and audit the resulting binary and wheel before assigning any public compatibility tag.
+
+```sh
+revision=$(git rev-parse HEAD)
+target=$(rustc -vV | sed -n 's/^host: //p')
+scratch=$(mktemp -d)
+cargo build --locked --release --manifest-path packages/frameviz-server/Cargo.toml
+cargo metadata --locked --format-version 1 --filter-platform "$target" \
+  --manifest-path packages/frameviz-server/Cargo.toml > "$scratch/server-metadata.json"
+python scripts/release/collect_macos_licenses.py \
+  --metadata "$scratch/server-metadata.json" --resources "$scratch/notices"
+python -m build --wheel --outdir "$scratch/plain" packages/frameviz-py
+host=packages/frameviz-server/target/release/frameviz-server
+python scripts/release/build_runtime_wheel.py "$scratch"/plain/frameviz-*-py3-none-any.whl dist/browser \
+  --standalone-host "$host" --standalone-notices "$scratch/notices" --source-revision "$revision"
+
+cmake -S packages/frameviz-cpp -B .cache/cpp-release -DCMAKE_BUILD_TYPE=Release -DFRAMEVIZ_BUILD_TESTS=OFF
+cmake --build .cache/cpp-release --parallel
+cmake --install .cache/cpp-release --prefix "$PWD/.cache/cpp-sdk-release"
+python scripts/release/build_cpp_sdk.py .cache/cpp-sdk-release dist/cpp \
+  --standalone-host "$host" --standalone-notices "$scratch/notices" --source-revision "$revision"
+```
+
+The intermediate universal wheel can also be used by the desktop release builder to bind official desktop archives. To ship those assets with the platform wheels, use the manifest-stamped universal wheel produced by that builder as the browser wheel input.
+
+For candidate acceptance, install the final wheel in an isolated environment with no existing App or Host. Disable network access after pulling the Python dependencies, then run the default Python entry point. Verify browser or headless startup, rendering and interactive input. Quit Python and compile an independent CMake project from the extracted C++ SDK. Run it cold against the runtime installed by Python. Repeat with a separate user state provisioned only through the C++ archive. Keep desktop release acceptance separate from browser-wheel acceptance.
+
 The Apple Silicon `0.5.0rc1` wheel is available on [PyPI](https://pypi.org/project/frameviz/0.5.0rc1/). Version `0.5.0` uses one SDK wheel and matching native archives. Local builds and manual CI produce artifacts for review.
 
 1. Review the [changelog](../CHANGELOG.md) for user-facing features, compatibility changes, fixes, and known limitations. Keep candidate changes under Unreleased until publication. Run source/privacy, license, version, contract, and installed-consumer checks against the exact source manifest.

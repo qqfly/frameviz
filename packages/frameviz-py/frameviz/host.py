@@ -117,13 +117,13 @@ def _standalone_candidates(repo_root: Optional[Path]) -> list[Path]:
 
 
 def _bundled_runtime(*, native: bool) -> Optional[Path]:
+    if not native and sys.platform in ("darwin", "linux"):
+        return _RUNTIME_DIRECTORY / "frameviz-server"
     if native and sys.platform == "darwin":
         return _RUNTIME_DIRECTORY / "FrameViz.app"
     if sys.platform.startswith("linux"):
-        if native:
-            from ._linux_runtime import prepare_desktop_runtime
-            return prepare_desktop_runtime(_RUNTIME_DIRECTORY)
-        return _RUNTIME_DIRECTORY / "frameviz-server"
+        from ._linux_runtime import prepare_desktop_runtime
+        return prepare_desktop_runtime(_RUNTIME_DIRECTORY)
     return None
 
 
@@ -171,6 +171,29 @@ def _inspect_runtime(path: Path, binary: Path, source: str, *, legacy_protocol: 
     return _HostRuntime(binary, source, release, legacy_protocol)
 
 
+def _bundled_candidate(native: bool) -> Optional[_HostRuntime]:
+    bundled = _bundled_runtime(native=native)
+    if bundled is None or not bundled.exists():
+        return None
+    binary = _executable(bundled)
+    if binary is None:
+        raise RuntimeError(f"Incomplete FrameViz runtime in the Python wheel: {bundled}. Reinstall the matching wheel.")
+    receipt_protocol = _bundled_protocol(native=native)
+    if receipt_protocol and (error := host_version_error(receipt_protocol, PROTOCOL_VERSION)):
+        raise ProtocolError(f"{bundled}: {error}", code="ERR_PROTOCOL_VERSION")
+    runtime = _inspect_runtime(bundled, binary, 'bundled with SDK', legacy_protocol=receipt_protocol)
+    if runtime.release is None and runtime.protocol is None:
+        raise RuntimeError(f"Cannot determine the bundled FrameViz runtime version: {bundled}. Reinstall the matching wheel.")
+    return runtime
+
+
+def _managed_candidate(native: bool) -> Optional[_HostRuntime]:
+    if installed := _host_install.installed_runtime('desktop' if native else 'standalone'):
+        binary, source = installed
+        return _inspect_runtime(binary, binary, source)
+    return _bundled_candidate(native)
+
+
 def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = False) -> Optional[_HostRuntime]:
     for key in ("FRAMEVIZ_HOST_PATH", "FRAMEVIZ_TAURI_APP"):
         if not (configured := os.environ.get(key)):
@@ -188,20 +211,8 @@ def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = Fals
     for native in (False, True) if prefer_browser else (True, False):
         if (native and not desktop) or (not native and (native_only or (desktop and not prefer_browser))):
             continue
-        if installed := _host_install.installed_runtime('desktop' if native else 'standalone'):
-            binary, source = installed
-            return _inspect_runtime(binary, binary, source)
-        if (bundled := _bundled_runtime(native=native)) is None or not bundled.exists():
-            continue
-        if (binary := _executable(bundled)) is None:
-            raise RuntimeError(f"Incomplete FrameViz runtime in the Python wheel: {bundled}. Reinstall the matching wheel.")
-        receipt_protocol = _bundled_protocol(native=native)
-        if receipt_protocol and (error := host_version_error(receipt_protocol, PROTOCOL_VERSION)):
-            raise ProtocolError(f"{bundled}: {error}", code="ERR_PROTOCOL_VERSION")
-        runtime = _inspect_runtime(bundled, binary, 'bundled with SDK', legacy_protocol=receipt_protocol)
-        if runtime.release is None and runtime.protocol is None:
-            raise RuntimeError(f"Cannot determine the bundled FrameViz runtime version: {bundled}. Reinstall the matching wheel.")
-        return runtime
+        if runtime := _managed_candidate(native):
+            return runtime
     repo_root = None if _host_install.has_release_manifest() else _get_repo_root()
     gui = _get_tauri_app_candidates(repo_root) + _get_tauri_exec_candidates(repo_root) + _get_appimage_candidates(repo_root)
     server = [] if native_only else _standalone_candidates(repo_root)
@@ -226,9 +237,14 @@ def _find_host_runtime(prefer_browser: bool = False, *, native_only: bool = Fals
                 unknown = unknown or runtime
             else:
                 return runtime
-    if unknown is None and first_error and not native_only:
+    if unknown is not None:
+        return unknown
+    if desktop and not native_only and not prefer_browser:
+        if runtime := _managed_candidate(False):
+            return runtime
+    if first_error and not native_only:
         raise first_error
-    return unknown
+    return None
 
 
 def _launch_executable(path: Path, args: list[str]) -> subprocess.Popen:
@@ -281,6 +297,10 @@ def start_host(
 
     path = find_host_executable(prefer_browser=prefer_browser)
     if path:
+        if path == _RUNTIME_DIRECTORY / "frameviz-server":
+            path = _host_install.share_bundled_standalone(path)
+            if not prefer_browser and _desktop_available():
+                print("FrameViz: starting the browser runtime.", file=sys.stderr)
         proc = _launch_executable(path, args)
         deadline=time.monotonic()+timeout
         while time.monotonic()<deadline and proc.poll() is None:

@@ -98,6 +98,27 @@ def linux_runtime(desktop_archive, host, revision):
     return 'linux_x86_64', {'desktop.tar.xz': desktop_archive, 'frameviz-server': host}, native
 
 
+def standalone_runtime(host, notices, revision):
+    if host.name != 'frameviz-server' or not os.access(host, os.X_OK):
+        raise ValueError('Expected an executable named frameviz-server')
+    with host.open('rb') as stream:
+        header = stream.read(20)
+    if header[:8] == struct.pack('<II', 0xfeedfacf, 0x0100000c):
+        platform = 'macosx_11_0_arm64'
+    elif header[:6] == b'\x7fELF\x02\x01' and header[18:20] == b'\x3e\x00':
+        platform = 'linux_x86_64'
+    else:
+        raise ValueError('Expected an arm64 macOS or x86-64 Linux standalone Host')
+    if not all((notices / name).is_file() for name in ('LICENSE', 'NOTICE', 'runtime-dependencies.json')):
+        raise ValueError('The Host notice directory must include LICENSE, NOTICE and runtime-dependencies.json')
+    files = {'frameviz-server': host}
+    for path in sorted(notices.rglob('*')):
+        if path.is_file():
+            files[f'notices/{path.relative_to(notices).as_posix()}'] = path
+    info = dict(build_info(host, 'standalone'), sha256=file_hash(host), source_revision=revision)
+    return platform, files, [info]
+
+
 def build_wheel(sdk, output, platform, runtime, native, revision):
     if not re.fullmatch(r'[a-f0-9]{40}', revision):
         raise ValueError('Use a full FrameViz source commit SHA')
@@ -155,7 +176,9 @@ def main():
     inputs = parser.add_mutually_exclusive_group(required=True)
     inputs.add_argument('--mac-app', type=Path)
     inputs.add_argument('--linux-desktop', type=Path, help='Local Linux candidate AppDir archive')
-    parser.add_argument('--linux-host', type=Path)
+    inputs.add_argument('--standalone-host', type=Path, help='Package only the Host with its embedded browser Viewer')
+    parser.add_argument('--linux-host', type=Path, help='Standalone Host paired with --linux-desktop')
+    parser.add_argument('--standalone-notices', type=Path)
     parser.add_argument('--source-revision', required=True, help='Source revision for the SDK build receipt')
     parser.add_argument('--runtime-source-revision', help='Revision in the existing native build receipt, if different')
     args = parser.parse_args()
@@ -167,6 +190,10 @@ def main():
             if args.linux_host:
                 parser.error('--linux-host requires --linux-desktop')
             platform, files, native = mac_runtime(args.mac_app, revision)
+        elif args.standalone_host:
+            if args.linux_host or not args.standalone_notices:
+                parser.error('--standalone-host needs --standalone-notices and does not use --linux-host')
+            platform, files, native = standalone_runtime(args.standalone_host, args.standalone_notices, revision)
         elif args.linux_host:
             platform, files, native = linux_runtime(args.linux_desktop, args.linux_host, revision)
         else:

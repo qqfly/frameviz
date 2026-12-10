@@ -428,9 +428,15 @@ void addLinuxInstallations(std::vector<std::string> &out) {
     add(std::string(home) + "/.local/bin/frameviz-server");
   }
 }
+#endif
 
+#ifndef _WIN32
 int freeLocalPort() {
+#ifdef __linux__
   const int socketFd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+#else
+  const int socketFd = socket(AF_INET, SOCK_STREAM, 0);
+#endif
   if (socketFd < 0) throw std::runtime_error("Cannot allocate a local port for FrameViz");
   sockaddr_in address{};
   address.sin_family = AF_INET;
@@ -514,6 +520,14 @@ std::vector<std::string> getCandidates() {
     addAppBundle(*repo_root +
                  "/packages/frameviz-host-tauri/src-tauri/target/debug/"
                  "bundle/macos/FrameViz.app");
+  }
+#endif
+
+#ifndef _WIN32
+  if (auto discovery = getDiscoveryPath()) {
+    const auto binary = std::filesystem::path(*discovery).parent_path() /
+                        "runtimes" / FRAMEVIZ_SDK_RELEASE / "frameviz-server";
+    addIfExecutable(candidates, binary.string());
   }
 #endif
 
@@ -923,7 +937,7 @@ std::string detail::startLocalHost(const std::string &ws_url, double timeout_sec
   }
 
   auto hp = parseWsUrl(ws_url);
-#ifdef __linux__
+#ifndef _WIN32
   if (automaticEndpoint && isHostRunning(ws_url) &&
       std::filesystem::path(*exe).filename() == "frameviz-server") {
     hp.port = freeLocalPort();

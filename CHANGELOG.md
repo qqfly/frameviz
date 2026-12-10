@@ -1,7 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.1 (Unreleased)
 
+- On supported Mac and Ubuntu wheels, Python can open the browser on first use without downloading a runtime. An installed desktop App is still preferred.
+- Prebuilt C++ SDK archives include the headers, CMake package, and standalone runtime. Python and C++ can start the same runtime installation.
 - `install-host` shows download progress and the failing URL. `runtime-info` shows the selected local runtime and its version.
 - Runtime installation accepts cache directories reached through a symbolic link.
 - Get the current View’s local browser URL and subscribe to Viewer connection changes.

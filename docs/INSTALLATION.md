@@ -1,5 +1,11 @@
 # Installation
 
+## Python and C++ in the 0.5.1 candidate
+
+The platform-specific Python wheels for Apple Silicon macOS and x86-64 Ubuntu include the standalone Host and its browser Viewer. Install the matching candidate wheel, then run `import frameviz as fv; viz = fv.open(); viz.add_box()`. An installed compatible desktop App is preferred. A fresh setup opens a browser on a desktop and prints a private Viewer link on a headless machine. To install the native App separately, use the matching desktop installer. The released 0.5.0 commands below still apply to its universal wheel.
+
+The C++ SDK archives are separate assets of the same release. Unpack the archive for your platform. If you have already run the bundled Python runtime, C++ can start it even after Python has exited. If this is a C++-only setup, run `./install-runtime.sh` once from the extracted directory. It verifies and shares the included Host in the same per-user, versioned location used by Python. A compatible desktop App is also usable. Use the extracted SDK directory as `CMAKE_PREFIX_PATH`, then link against `frameviz::cpp` via `find_package(frameviz CONFIG REQUIRED)`.
+
 ## Apple Silicon Mac preview
 
 With Python 3.9 or newer, install the [0.5.0 preview](https://pypi.org/project/frameviz/0.5.0rc1/) from PyPI. The wheel provides both the Python SDK and the signed, notarized desktop App.
@@ -31,7 +37,7 @@ For offline setup, obtain the official SDK wheel, its Python dependency wheels a
 python -m frameviz runtime-info
 ```
 
-This command shows the local runtime that `install-host` would reuse, with its source, executable path, release and protocol version. Legacy runtimes may report a release only. An incompatible protocol reported by an explicitly selected runtime causes both commands to fail with the path and actual protocol. If a release archive is needed, `runtime-info` shows the exact download URL without starting a Host or downloading anything.
+This command shows the local runtime available for startup, with its source, executable path, release and protocol version. Legacy runtimes may report a release only. An incompatible protocol reported by an explicitly selected runtime causes both commands to fail with the path and actual protocol. If a release archive is needed, `runtime-info` shows the exact download URL without starting a Host or downloading anything.
 
 When downloading, `install-host` reports progress on stderr and confirms the archive after size and SHA-256 verification. Download errors include the URL. If the response ends early, the error shows how many bytes arrived and how many were expected.
 
