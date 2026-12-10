@@ -525,8 +525,6 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
             this.eye.copy(this.cameraPosition).sub(this.worldPosition).normalize();
         }
 
-        super.updateMatrixWorld(force);
-
         // Update gizmo visibility based on mask
         this._gizmo.update(
             this.worldPosition,
@@ -542,6 +540,8 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
             this.screenVerticalSpan?.()
         );
         this._plane.update(this.worldPosition, this.worldQuaternion, this.eye, this.axis, this._currentMode, this.space);
+        // Apply the new handle and picker transforms in this rendered frame.
+        super.updateMatrixWorld(force);
     }
 
     private hitsVisibleHandle(picker: Object3D, camera: PerspectiveCamera | OrthographicCamera): boolean {

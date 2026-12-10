@@ -25,7 +25,6 @@ function dragHandle(near: number, far: number, angle: number, x: number) {
   controls.attach(object);
   scene.add(controls);
   scene.updateMatrixWorld(true);
-  scene.updateMatrixWorld(true);
 
   const ndc = parent.localToWorld(new Vector3(x, 0, 0)).project(camera);
   const clientX = (1 + ndc.x) * 320;
@@ -42,7 +41,13 @@ function dragHandle(near: number, far: number, angle: number, x: number) {
   return { captured: capture.mock.calls.length === 1, x: object.position.x };
 }
 
-describe('Gizmo clipping', () => {
+describe('Gizmo picking', () => {
+  it('uses the rotated handle after the first rendered frame', () => {
+    const drag = dragHandle(0.1, 4, -0.17, 0.7 * 0.18);
+    expect(drag.captured).toBe(true);
+    expect(drag.x).toBeGreaterThan(0.01);
+  });
+
   it('drags a visible shaft even when both proxy surfaces are outside the clipping interval', () => {
     const drag = dragHandle(0.98, 1.02, 0, 0.62 * 0.18);
     expect(drag.captured).toBe(true);
