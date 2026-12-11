@@ -253,6 +253,62 @@ describe('CameraController', () => {
     });
   });
 
+  describe('zoom-to-cursor point cloud clipping', () => {
+    function zoom(points: number[]): number {
+      camera.position.set(0, 0, 0);
+      camera.up.set(0, 1, 0);
+      camera.lookAt(0, 0, -10);
+      camera.fov = 90;
+      camera.near = 1;
+      camera.far = 20;
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld(true);
+      controller.controls.target.set(0, 0, -10);
+      controller.setMousePreset('trackpad');
+      controller.setZoomToCursor(true);
+      vi.spyOn(domElement, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 640, 640));
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+      const material = new THREE.PointsMaterial();
+      const cloud = new THREE.Points(geometry, material);
+      const frame = new THREE.Group();
+      frame.position.z = -1;
+      frame.add(cloud);
+      frame.updateMatrixWorld(true);
+      const objects = new Map<string, THREE.Object3D>();
+      if (points.length) objects.set('chunked-cloud', frame);
+
+      controller.handleZoom(new WheelEvent('wheel', { clientX: 480, clientY: 320, deltaY: 100 }), objects);
+      geometry.dispose();
+      material.dispose();
+      return camera.position.z;
+    }
+
+    // At this cursor, Three.js can report a point on the ray on the opposite
+    // side of a clip plane from the actual vertex. Coordinates are frame-local.
+    it.each([
+      { plane: 'near', vertex: [0.508, 0, 0.001] },
+      { plane: 'far', vertex: [9.99, 0, -19.001] },
+    ])('ignores a vertex outside the $plane plane', ({ vertex }) => {
+      const emptyScene = zoom([]);
+      expect(emptyScene).toBeCloseTo(1, 6);
+      expect(zoom(vertex)).toBeCloseTo(emptyScene, 6);
+    });
+
+    it.each([
+      { plane: 'near', vertex: [0.492, 0, -0.001], movement: 0.09976 },
+      { plane: 'far', vertex: [10.01, 0, -18.999], movement: 2.00032 },
+    ])('uses a visible vertex just inside the $plane plane', ({ vertex, movement }) => {
+      expect(zoom(vertex)).toBeCloseTo(movement, 5);
+    });
+
+    it('can still anchor on a farther visible vertex in the same cloud', () => {
+      const visible = [1, 0, -1];
+      expect(zoom([0.508, 0, 0.001, ...visible])).toBeCloseTo(zoom(visible), 6);
+    });
+  });
+
   describe('fitToObjects', () => {
     it('should fit camera to single object', (done) => {
       const mesh = new THREE.Mesh(
