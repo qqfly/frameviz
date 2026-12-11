@@ -104,7 +104,9 @@ def test_examples_zip_contains_teaching_inputs_and_resolves_links(tmp_path):
         archive.extractall(unpacked)
     manifest = json.loads((unpacked/'source-manifest.json').read_text())
     assert manifest['documentation_ref'] == 'synthetic-candidate'
-    assert len(list((unpacked/'examples/cpp').glob('[0-9]*/*/main.cpp'))) == 24
+    assert len(list((unpacked/'examples/cpp').glob('[0-9]*/*/main.cpp'))) == 25
+    assert (unpacked/'examples/python/04_robotics/use_robot_wrist_camera.py').is_file()
+    assert (unpacked/'examples/cpp/04_robotics/robot_wrist_camera/main.cpp').is_file()
     assert (unpacked/'examples/python/04_robotics/extra/so101_model.py').is_file()
     assert (unpacked/'data/models/pointcloud/synthetic_cloud.pcd').is_file()
     assert not (unpacked/'examples/vue').exists()

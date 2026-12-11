@@ -1,8 +1,8 @@
 # FrameViz 示例包 / Examples ZIP
 
-从 [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.1) 下载配套示例 ZIP 和 `SHA256SUMS`。包里有 24 组 Python／C++ 示例、CMake 和合成点云。从解压目录的根目录运行以下命令。[案例清单](INVENTORY.md)
+从 [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.1) 下载配套示例 ZIP 和 `SHA256SUMS`。包里有 配对的 Python／C++ 示例、CMake 和合成点云。从解压目录的根目录运行以下命令。[案例清单](INVENTORY.md)
 
-Download the matching examples ZIP and `SHA256SUMS` from the [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.1). The ZIP includes 24 paired Python/C++ examples, CMake files and a sample point cloud. Run commands from the unpacked ZIP root. [Example index](INVENTORY.md)
+Download the matching examples ZIP and `SHA256SUMS` from the [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.1). The ZIP includes paired Python/C++ examples, CMake files and a sample point cloud. Run commands from the unpacked ZIP root. [Example index](INVENTORY.md)
 
 ## Python
 
