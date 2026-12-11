@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Add a robot wrist camera example in Python and C++. The arm and the live camera view open in two native windows.
+- Make zoom-to-cursor respect the near and far clip planes of point clouds.
+- Make the standalone Host handle shutdown signals as soon as clients can discover it.
+
 ## 0.5.1 (2026-12-10)
 
 - The Python wheel includes a Host and browser Viewer. A matching desktop App takes priority when installed. To get the App, run `python -m frameviz install-host`.
