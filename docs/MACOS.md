@@ -1,6 +1,8 @@
-# macOS Apple Silicon preview
+# macOS Apple Silicon
 
-For current Apple Silicon Python use, install the [0.5.0 preview from PyPI](INSTALLATION.md#apple-silicon-mac-preview). Its wheel contains the Developer ID signed, notarized App. The 0.4 DMG steps below describe archived private previews.
+For current Apple Silicon Python use, follow the [0.5.1 installation guide](INSTALLATION.md#python-051-on-macos-and-ubuntu). The wheel includes the local Host and browser Viewer. Run [the optional desktop installer](INSTALLATION.md#optional-desktop-app) for the signed, notarized App.
+
+## Archived 0.4 DMG
 
 The published 0.4 private preview targets Apple Silicon (M-series) Macs. Its executable and bundle declare macOS 11.0 as the minimum deployment target; runtime acceptance has been executed on the maintainer's macOS 27.2 machine. That declaration is not independent testing on every older macOS version. The other Mac remains a separate acceptance environment.
 
