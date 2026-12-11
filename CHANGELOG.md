@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.2
 
 - Add a robot wrist camera example in Python and C++. The arm and the live camera view open in two native windows.
 - Make zoom-to-cursor respect the near and far clip planes of point clouds.

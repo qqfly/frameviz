@@ -1,6 +1,6 @@
 [package]
 name = "frameviz"
-version = "0.5.1"
+version = "0.5.2"
 description = "FrameViz - Lightweight 3D Visualization Server"
 authors = ["qqfly"]
 edition = "2021"

@@ -1,6 +1,6 @@
 # Installation
 
-## Python 0.5.1 on macOS and Ubuntu
+## Python 0.5.2 on macOS and Ubuntu
 
 Use Python 3.9 or newer on Apple Silicon macOS or Ubuntu 22.04/24.04 x86-64.
 
@@ -33,7 +33,7 @@ The installer reuses the matching App when available. Otherwise it gets the macO
 
 For offline setup, download the target wheel and its Python dependency wheels in advance. To also install the desktop App offline, download its archive and run `python -m frameviz install-host --path /path/to/archive.tar.xz`. The SDK verifies the same release manifest. Local source builds can be registered separately as described below.
 
-Ubuntu desktop testing for 0.5.1 used containers. Validation on a physical Ubuntu desktop with a real GPU is pending. See the [0.5.1 release and checksums](https://github.com/qqfly/frameviz/releases/tag/v0.5.1).
+Ubuntu desktop testing for 0.5.2 used containers. Validation on a physical Ubuntu desktop with a real GPU is pending. See the [0.5.2 release and checksums](https://github.com/qqfly/frameviz/releases/tag/v0.5.2).
 
 ### Inspect runtime selection
 
@@ -47,11 +47,11 @@ When downloading, `install-host` reports progress on stderr and confirms the arc
 
 ## C++ SDK
 
-Download the [Apple Silicon macOS SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-cpp-sdk-macos-arm64.tar.gz) or [Ubuntu x86-64 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-cpp-sdk-linux-x86_64.tar.gz). Verify it with the release's [SHA256SUMS](https://github.com/qqfly/frameviz/releases/download/v0.5.1/SHA256SUMS), then extract it. The archive contains the CMake package, headers, libraries, and a matching standalone Host.
+Download the [Apple Silicon macOS SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-cpp-sdk-macos-arm64.tar.gz) or [Ubuntu x86-64 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-cpp-sdk-linux-x86_64.tar.gz). Verify it with the release's [SHA256SUMS](https://github.com/qqfly/frameviz/releases/download/v0.5.2/SHA256SUMS), then extract it. The archive contains the CMake package, headers, libraries, and a matching standalone Host.
 
 Run `./install-runtime.sh` from the SDK directory to install its Host for your user. If you already have a compatible FrameViz App or have started the bundled Python Host from the same release, C++ can reuse that runtime. Set `CMAKE_PREFIX_PATH` to the extracted SDK directory and link `frameviz::cpp` via `find_package(frameviz CONFIG REQUIRED)`.
 
-The [common examples ZIP](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-examples.zip) includes both languages. See [running the examples](../examples/DOWNLOAD.md).
+The [common examples ZIP](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-examples.zip) includes both languages. See [running the examples](../examples/DOWNLOAD.md).
 
 ## Source and standalone installations
 

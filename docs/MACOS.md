@@ -1,6 +1,6 @@
 # macOS Apple Silicon
 
-For current Apple Silicon Python use, follow the [0.5.1 installation guide](INSTALLATION.md#python-051-on-macos-and-ubuntu). The wheel includes the local Host and browser Viewer. Run [the optional desktop installer](INSTALLATION.md#optional-desktop-app) for the signed, notarized App.
+For current Apple Silicon Python use, follow the [0.5.2 installation guide](INSTALLATION.md#python-052-on-macos-and-ubuntu). The wheel includes the local Host and browser Viewer. Run [the optional desktop installer](INSTALLATION.md#optional-desktop-app) for the signed, notarized App.
 
 ## Archived 0.4 DMG
 

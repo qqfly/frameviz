@@ -1,6 +1,6 @@
 # FrameViz C++ SDK
 
-Release: `0.5.1`. Wire protocol: `0.5.0`. The SDK is C++17, uses IXWebSocket for transport, and includes nlohmann/json. First-party source is MIT, copyright qqfly; preserve bundled third-party notices.
+Release: `0.5.2`. Wire protocol: `0.5.0`. The SDK is C++17, uses IXWebSocket for transport, and includes nlohmann/json. First-party source is MIT, copyright qqfly; preserve bundled third-party notices.
 
 See [prebuilt SDK downloads](../../docs/INSTALLATION.md#c-sdk) and [source installation](../../docs/INSTALLATION.md#source-and-standalone-installations). Configure consumers with `-DCMAKE_PREFIX_PATH=/your/frameviz-sdk`, `find_package(frameviz CONFIG REQUIRED)`, and `target_link_libraries(app PRIVATE frameviz::cpp)`.
 

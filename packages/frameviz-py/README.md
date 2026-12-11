@@ -8,7 +8,7 @@ Watch a live Python session build the scene one command at a time. The commands 
 
 ## Install
 
-FrameViz requires Python 3.9 or newer. On Apple Silicon macOS and x86-64 Ubuntu 22.04 or 24.04, the 0.5.1 wheel includes the local Host and browser Viewer.
+FrameViz requires Python 3.9 or newer. On Apple Silicon macOS and x86-64 Ubuntu 22.04 or 24.04, the 0.5.2 wheel includes the local Host and browser Viewer.
 
 ```sh
 python -m pip install frameviz
@@ -43,7 +43,7 @@ Run these lines in IPython and keep adding or moving objects. In a standalone sc
 - **Inspect your data in context.** Draw points, lines, meshes, coordinate frames, and labels together. Attach geometry to a sensor or robot link so it follows the parent pose. Open a second view for an independent camera. [Scene tree](https://github.com/qqfly/frameviz/blob/main/examples/python/05_scene/use_scene_tree.py) · [Multiple views](https://github.com/qqfly/frameviz/blob/main/examples/python/02_camera_views/use_multi_view.py)
 - **Make the viewer an input to your program.** Click a point to look up its input array index. Drag a goal pose to recompute and redraw a path with your own code. Add sliders for interactive tuning. [Point picking](https://github.com/qqfly/frameviz/blob/main/examples/python/03_interaction/use_picking.py) · [Interactive trajectory](https://github.com/qqfly/frameviz/blob/main/examples/python/03_interaction/use_target_trajectory.py) · [Widgets](https://github.com/qqfly/frameviz/blob/main/examples/python/03_interaction/use_widget_panel.py)
 
-The [SO-101 example](https://github.com/qqfly/frameviz/blob/main/examples/python/04_robotics/extra/README.md) combines mesh geometry, parent-relative poses, and joint sliders in one scene.
+The [SO-101 example](https://github.com/qqfly/frameviz/blob/main/examples/python/04_robotics/extra/README.md) combines mesh geometry, parent-relative poses, and joint sliders in one scene. The [robot wrist camera example](https://github.com/qqfly/frameviz/blob/main/examples/python/04_robotics/use_robot_wrist_camera.py) pairs the arm overview with a tool-mounted camera in two native windows.
 
 ## Embed the viewer in a Vue app
 

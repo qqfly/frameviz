@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "frameviz"
-version = "0.5.1"
+version = "0.5.2"
 description = "Interactive 3D visualization for robotics, geometry, and point clouds"
 readme = "README.md"
 license = "MIT"
