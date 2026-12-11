@@ -4,7 +4,7 @@
 
 Draw and interact with 3D data from **Python or C++**, in a desktop window, browser, or your **Vue** application. FrameViz provides object handles, NumPy/array input, instancing, camera control, picking events, and transform handles. A local Rust Host keeps scene state; a Three.js viewer renders it.
 
-**FrameViz 0.5.0** · [Python SDK on PyPI](https://pypi.org/project/frameviz/0.5.0/) · [Runtime and example downloads](https://github.com/qqfly/frameviz/releases/tag/v0.5.0)
+**FrameViz 0.5.1** · [Python on PyPI](https://pypi.org/project/frameviz/0.5.1/) · [Desktop runtime, C++ SDK, and examples](https://github.com/qqfly/frameviz/releases/tag/v0.5.1)
 
 Copyright **qqfly**, [MIT](LICENSE). See [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) for third-party attribution.
 
@@ -19,13 +19,12 @@ Use Python 3.9 or newer on Apple Silicon macOS or Ubuntu 22.04 or 24.04 x86-64.
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install frameviz
-.venv/bin/python -m frameviz install-host
 .venv/bin/python -c 'import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()'
 ```
 
-`pip install frameviz` installs the Python SDK. `install-host` reuses a runtime in the same protocol series (`0.5.x` for this SDK) when available. Otherwise it downloads the platform archive from the GitHub Release tagged for the SDK version. Before installing, it checks the archive size and SHA-256, and verifies the runtime's release and protocol versions against the manifest included in the wheel.
+`pip install frameviz` includes the local Host and browser Viewer. `fv.open()` prefers a desktop App from the same FrameViz release and otherwise opens the browser. On headless Ubuntu it prints a private Viewer link. The installed wheel can start the browser workflow offline.
 
-After setup, FrameViz can open its desktop window offline. On Ubuntu without a desktop session, `install-host` sets up the standalone Host, and `fv.open()` prints a private browser link.
+For a native window, optionally run `.venv/bin/python -m frameviz install-host` and rerun the example. The command downloads and verifies the matching App when needed. See [installation](docs/INSTALLATION.md#optional-desktop-app).
 
 Press Ctrl+C in the terminal to finish. Try [Hello World](examples/python/01_basic_primitives/hello_world.py) or browse the [example index](examples/README.md). See [Installation](docs/INSTALLATION.md) for Windows, C++, and source builds.
 
@@ -193,7 +192,7 @@ The recording runs the [SO-101 teaching example](examples/python/04_robotics/ext
 
 ## C++ and further examples
 
-C++ uses the same Host/protocol and object handles, with APIs such as `addMesh`, `updateInstances`, `setCameraView`, and `attachGizmo`. See [C++ setup](packages/frameviz-cpp/README.md), [C++ examples](examples/cpp/README.md), and the [example index](examples/README.md). The media above was driven by Python, plus the actual Vue component; it is not a separate recording of every C++ example.
+C++ uses the same Host, protocol, and object handles, with APIs such as `addMesh`, `updateInstances`, `setCameraView`, and `attachGizmo`. Download the [Apple Silicon SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-cpp-sdk-macos-arm64.tar.gz) or [Ubuntu x86-64 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-cpp-sdk-linux-x86_64.tar.gz) and follow the [CMake setup](docs/INSTALLATION.md#c-sdk). Both SDKs use the [same examples ZIP](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-examples.zip).
 
 Application examples include a [generated robot arm](examples/python/04_robotics/use_robot_arm.py), [instanced occupancy boxes](examples/python/01_basic_primitives/use_instancing.py), and [standalone applications](examples/apps/README.md).
 
@@ -223,8 +222,8 @@ For source development, start `cargo run --manifest-path packages/frameviz-serve
 
 ## Scope and support
 
-Host, SDK, viewer, and templates use the **0.5.x** protocol series. Versions outside this series are rejected. Use App/SDK artifacts from the same preview; a version string alone does not identify a preview build.
+FrameViz 0.5.1 uses wire protocol **0.5.0**. Use the App and SDK from the same release. Python wheels and C++ SDK archives are available for Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64. On Ubuntu, browser and container desktop workflows were exercised. Physical GPU desktop validation is pending.
 
-The acceptance target is local single-user use. Remote multi-user authorization, shared-memory upload, persistence across Host restart, production load limits, and signed cross-platform installers remain outside this preview's acceptance. Software WebGL captures are not hardware GPU benchmarks.
+FrameViz targets local, single-user use.
 
 [Architecture](docs/ARCHITECTURE.md) · [Compatibility](docs/COMPATIBILITY.md) · [Validation](docs/VALIDATION.md) · [Release checks](docs/RELEASING.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)

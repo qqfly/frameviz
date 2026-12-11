@@ -1,6 +1,8 @@
 # FrameViz 示例
 
-本目录包含 FrameViz 的使用示例，按语言与场景分类。先按[安装说明](../docs/INSTALLATION.md)安装运行环境和配套 SDK。macOS 和 Linux 上的 Python `fv.open()` 会自动查找已安装的运行时。Windows 上用 Python 冷启动前，请按[试用指引](../docs/INSTALLATION.md#windows-x64-trial)设置 App 路径。强制使用浏览器可指定 `window_mode=1`，无桌面 Linux 会打印私有链接。[故障排查](../docs/TROUBLESHOOTING.md)。
+本目录包含 24 组配对的 Python／C++ 示例，以及 Vue 和应用案例。在 Apple 芯片 Mac 或 Ubuntu x86-64 上，安装 `frameviz` 后即可运行 Python 示例。`fv.open()` 会打开浏览器或已安装的同版本 App。无桌面 Ubuntu 会打印私有 Viewer 链接。[安装说明](../docs/INSTALLATION.md) · [Windows 试用](../docs/INSTALLATION.md#windows-x64-trial) · [故障排查](../docs/TROUBLESHOOTING.md)
+
+可以从仓库运行，也可以下载[同版本示例 ZIP](DOWNLOAD.md)。使用 PyPI 安装的 SDK 时，可运行 `python -m frameviz download-examples --output ./frameviz-examples`，然后进入解压目录。
 
 [Python／C++ 案例清单](INVENTORY.md)列出 Python 和 C++ 的成对案例和运行入口，以及 Vue 和完整应用的运行路线。
 
@@ -64,11 +66,11 @@ python examples/python/01_basic_primitives/serve_sample_mesh.py --run \
 
 ## C++ 示例
 
-按[安装说明](../docs/INSTALLATION.md)安装 C++ SDK 并准备匹配的 Host。若 SDK 安装到了说明中的 `.local/sdk`，从仓库根目录构建并运行图元示例。连接要求见 [C++ 示例说明](cpp/README.md)。
+下载并解压[配套 C++ SDK](../docs/INSTALLATION.md#c-sdk)，从 SDK 目录运行一次 `./install-runtime.sh`。在仓库或示例包根目录运行以下命令，将路径替换为解压后的 SDK 目录。使用源码安装的 SDK 时可填 `$PWD/.local/sdk`。
 
 ```bash
-cmake -S examples/cpp -B .cache/cpp-examples -DCMAKE_PREFIX_PATH="$PWD/.local/sdk"
-cmake --build .cache/cpp-examples --parallel
+cmake -S examples/cpp -B .cache/cpp-examples "-DCMAKE_PREFIX_PATH=/path/to/FrameViz SDK"
+cmake --build .cache/cpp-examples --target hello_world
 .cache/cpp-examples/bin/01_basic_primitives/hello_world
 ```
 

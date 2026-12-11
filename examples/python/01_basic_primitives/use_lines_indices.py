@@ -1,9 +1,8 @@
 """
 FrameViz 验证示例 - add_lines.indices 行为
 
-运行前请确保：
-先安装 FrameViz 运行环境和配套 Python SDK；fv.open() 会自动发现并启动。
-需要浏览器时使用 fv.open(window_mode=1)。安装与故障排查见 docs/INSTALLATION.md。
+在 Apple 芯片 Mac 或 Ubuntu x86-64 上，安装 SDK 后即可运行。
+fv.open() 使用已安装的同版本桌面 App，否则打开浏览器。安装说明见 docs/INSTALLATION.md。
 
 使用方法：
 python3 examples/python/01_basic_primitives/use_lines_indices.py

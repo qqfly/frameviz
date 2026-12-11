@@ -1,8 +1,6 @@
 # C++ examples
 
-Install this project's C++ SDK into a chosen prefix and pass that prefix with `CMAKE_PREFIX_PATH`. No global shell profile, company SDK, or internal installer is needed.
-
-Run against a dedicated Host using protocol 0.5.0 with a matching credential and live viewer. Examples demonstrate APIs; they are not performance or platform qualification. See the root installation and validation guides.
+Download the [matching C++ SDK](../../docs/INSTALLATION.md#c-sdk) and run `./install-runtime.sh` from the extracted SDK directory. The examples use the same standalone Host as Python when running without a desktop App. Set `CMAKE_PREFIX_PATH` to the extracted SDK directory, or use the source-install prefix shown below.
 
 Configure from the repository root. The complete [case list](../INVENTORY.md)
 links each target to its Python counterpart.
@@ -17,7 +15,7 @@ Executables are under `bin/<category>/` in the build directory. To build one
 case, pass `--target <name>`. Output cases use the [optional renderer](../../packages/frameviz-cpp/README.md#screenshots-and-offline-html).
 
 Run the compiled example directly after installing the matching runtime.
-The SDK reuses a compatible running Host, or starts one from these locations.
+The SDK reuses a compatible running Host or starts a registered user runtime. It also checks these platform installations.
 
 - macOS looks in `~/Applications` and `/Applications`.
 - Linux uses `/usr/bin/frameviz` on a desktop. The standalone Host is searched
