@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.5.1 (Unreleased)
+## 0.5.1 (2026-12-10)
 
-- Python prefers a desktop App from the same release. If the App is absent or from another release, FrameViz shows how to install the matching version and opens the browser using the bundled Host.
+- The Python wheel includes a Host and browser Viewer. A matching desktop App takes priority when installed. To get the App, run `python -m frameviz install-host`.
 - Prebuilt C++ SDK archives include the headers, CMake package, and standalone runtime. Python and C++ can start the same runtime installation.
 - `install-host` shows download progress and the failing URL. `runtime-info` shows the selected local runtime and its version.
 - Runtime installation accepts cache directories reached through a symbolic link.

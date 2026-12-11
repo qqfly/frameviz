@@ -1,14 +1,14 @@
 # FrameViz 示例包 / Examples ZIP
 
-解压后从包根目录运行。包里有 24 组配对的 Python/C++ 源码、CMake、默认合成点云和操作说明。请向维护者获取同一候选的运行时和所需 SDK，并核对版本与 SHA-256。[安装指引](../docs/INSTALLATION.md) · [案例清单](INVENTORY.md)
+从 [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.1) 下载配套示例 ZIP 和 `SHA256SUMS`。包里有 24 组 Python／C++ 示例、CMake 和合成点云。从解压目录的根目录运行以下命令。[案例清单](INVENTORY.md)
 
-Run these commands from the unpacked ZIP root. Obtain the matching FrameViz runtime and SDK from the maintainer and check their SHA-256. See the [installation guide](../docs/INSTALLATION.md) and [example index](INVENTORY.md).
+Download the matching examples ZIP and `SHA256SUMS` from the [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.1). The ZIP includes 24 paired Python/C++ examples, CMake files and a sample point cloud. Run commands from the unpacked ZIP root. [Example index](INVENTORY.md)
 
 ## Python
 
-安装配套 wheel 后，在同一个 Python 环境运行。Windows 冷启动需先按指南设置 App 路径。PowerShell 可用 `.\.venv\Scripts\python.exe` 替换 `python`。
+在 Apple 芯片 Mac 或 Ubuntu x86-64 的虚拟环境运行 `python -m pip install frameviz==0.5.1`，然后使用同一环境运行示例。Windows 使用[试用环境](../docs/INSTALLATION.md#windows-x64-trial)。
 
-Use the environment with the installed FrameViz wheel. For a Windows cold start, follow the installation guide to set the App path. In PowerShell you can use `.\.venv\Scripts\python.exe` in place of `python`.
+On Apple Silicon macOS or Ubuntu x86-64, run `python -m pip install frameviz==0.5.1` in your virtual environment and use that interpreter for the examples. On Windows use the [trial setup](../docs/INSTALLATION.md#windows-x64-trial).
 
 ```sh
 python examples/python/01_basic_primitives/hello_world.py
@@ -18,9 +18,9 @@ python examples/python/01_basic_primitives/use_pcd_pointcloud.py
 
 ## C++
 
-用已安装 SDK 的路径替换 `/path/to/FrameViz SDK`。PowerShell 中可填写如 `C:\FrameViz SDK` 的路径。带 `--config Release` 的命令也适用于 Visual Studio 多配置生成器。
+先在[解压的 C++ SDK](../docs/INSTALLATION.md#c-sdk)目录运行 `./install-runtime.sh`。用 SDK 的路径替换 `/path/to/FrameViz SDK`。PowerShell 中可填写如 `C:\FrameViz SDK` 的路径。带 `--config Release` 的命令也适用于 Visual Studio 多配置生成器。
 
-Point `CMAKE_PREFIX_PATH` at the installed SDK. With a Visual Studio generator, use the x64 developer environment and an x64 MSVC SDK. The Windows path can be `C:\FrameViz SDK`.
+Run `./install-runtime.sh` from the [unpacked C++ SDK](../docs/INSTALLATION.md#c-sdk), then point `CMAKE_PREFIX_PATH` at the SDK directory. With a Visual Studio generator, use the x64 developer environment and an x64 MSVC SDK. The Windows path can be `C:\FrameViz SDK`.
 
 ```sh
 cmake -S examples/cpp -B .cache/cpp-examples "-DCMAKE_PREFIX_PATH=/path/to/FrameViz SDK" -DCMAKE_BUILD_TYPE=Release

@@ -3,9 +3,8 @@ FrameViz 基础示例 - Hello World
 
 展示最简单的 FrameViz 使用方式：连接、绘制、关闭。
 
-运行前请确保：
-先安装 FrameViz 运行环境和配套 Python SDK；fv.open() 会自动发现并启动。
-需要浏览器时使用 fv.open(window_mode=1)。安装与故障排查见 docs/INSTALLATION.md。
+在 Apple 芯片 Mac 或 Ubuntu x86-64 上，安装 SDK 后即可运行。
+fv.open() 使用已安装的同版本桌面 App，否则打开浏览器。安装说明见 docs/INSTALLATION.md。
 """
 
 import frameviz as fv
@@ -22,7 +21,7 @@ def main():
         print(f"    ✓ 已连接! scene={viz.scene_id}, view={viz.view_id}")
     except Exception as e:
         print(f"    ✗ 连接失败: {e}")
-        print("\n请按 docs/INSTALLATION.md 安装运行环境及配套 SDK；无需启动开发服务器。")
+        print("\n请按 docs/INSTALLATION.md 检查 SDK 版本和当前平台。")
         return
     
     # 2. 绘制基础图元

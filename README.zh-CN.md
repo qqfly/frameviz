@@ -4,7 +4,7 @@
 
 用 **Python 或 C++** 绘制并交互操作三维数据，显示在桌面窗口、浏览器或你的 **Vue** 应用里。FrameViz 提供对象句柄、NumPy/数组输入、实例化、相机控制、拾取事件和 Gizmo。Rust Host 在本地维护场景，Three.js Viewer 负责渲染。
 
-**FrameViz 0.5.0 正式版** · [PyPI Python SDK](https://pypi.org/project/frameviz/0.5.0/) · [运行时和示例下载](https://github.com/qqfly/frameviz/releases/tag/v0.5.0)
+**FrameViz 0.5.1 正式版** · [PyPI Python SDK](https://pypi.org/project/frameviz/0.5.1/) · [桌面运行时、C++ SDK 和示例下载](https://github.com/qqfly/frameviz/releases/tag/v0.5.1)
 
 版权 **qqfly**，采用 [MIT](LICENSE) 许可证。第三方署名与许可见 [NOTICE](NOTICE) 和 [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)。
 
@@ -19,13 +19,12 @@
 ```sh
 python3 -m venv .venv
 .venv/bin/python -m pip install frameviz
-.venv/bin/python -m frameviz install-host
 .venv/bin/python -c 'import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()'
 ```
 
-`pip install frameviz` 安装 Python SDK。`install-host` 优先复用同一协议系列的本机运行时（此版本为 `0.5.x`）。需要下载时，它会从 SDK 版本对应的 GitHub Release 获取平台归档，并按 wheel 内的清单核对归档大小、SHA-256、运行时发行版本和协议版本。
+`pip install frameviz` 已包含本机 Host 和浏览器 Viewer。`fv.open()` 优先使用发行版本相同的桌面 App，否则打开浏览器。无桌面 Ubuntu 会打印私有 Viewer 链接。安装完成后，浏览器方式可以离线启动。
 
-安装后可以离线打开桌面窗口。无桌面 Ubuntu 会安装独立 Host，调用 `fv.open()` 后会输出私有浏览器链接。
+如需原生窗口，可额外运行 `.venv/bin/python -m frameviz install-host`，然后重跑示例。需要下载时，命令会获取并校验配套 App。见[安装说明](docs/INSTALLATION.md#optional-desktop-app)。
 
 在终端按 Ctrl+C 结束。接着可以运行 [Hello World](examples/python/01_basic_primitives/hello_world.py)，或查看[示例目录](examples/README.md)。Windows、C++ 和源码构建见[安装指引](docs/INSTALLATION.md)。
 
@@ -191,7 +190,7 @@ python examples/apps/simple_slider/python/run_browser_demo.py
 
 ## C++ 与更多案例
 
-C++ SDK 使用同一 Host/协议与对象句柄流程，API 采用 `addMesh`、`updateInstances`、`setCameraView`、`attachGizmo` 等驼峰命名。参见 [C++ 安装](packages/frameviz-cpp/README.md)、[C++ 示例](examples/cpp/README.md)和[示例索引](examples/README.md)。上述动图由 Python 驱动，Vue 案例使用真实组件；并非逐项重新录制了 C++ 示例。
+C++ SDK 使用同一 Host、协议和对象句柄，API 采用 `addMesh`、`updateInstances`、`setCameraView`、`attachGizmo` 等驼峰命名。下载 [Apple 芯片 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-cpp-sdk-macos-arm64.tar.gz)或 [Ubuntu x86-64 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-cpp-sdk-linux-x86_64.tar.gz)，按 [CMake 安装说明](docs/INSTALLATION.md#c-sdk)接入。两种语言共用一个[示例 ZIP](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-examples.zip)。
 
 应用场景还包括[合成机械臂](examples/python/04_robotics/use_robot_arm.py)、[占据格实例](examples/python/01_basic_primitives/use_instancing.py)和[独立应用](examples/apps/README.md)。
 
@@ -220,8 +219,8 @@ Windows 将 `.venv/bin/python` 替换为 `.venv/Scripts/python.exe`。运行隔�
 
 ## 兼容范围与限制
 
-Host、SDK、Viewer 和模板使用 **0.5.x 协议系列**。其他系列的连接会被拒绝。请使用同一预览版配套 App/SDK；相同版本号本身不能唯一标识预览构建。
+FrameViz 0.5.1 使用 **0.5.0 协议**。请使用同一发行版本的 App 与 SDK。Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64 提供 Python wheel 和 C++ SDK。Ubuntu 已验证浏览器及容器桌面流程，实体机显卡与原生窗口交互待验收。
 
-当前验收目标为本地单用户使用。远程多用户授权、共享内存上传、Host 重启持久恢复、生产负载上限和签名跨平台安装包，仍不属于本预览版的已验收范围。浏览器采集使用软件 WebGL，不能据此判断硬件 GPU 性能。
+FrameViz 面向本地单用户使用。
 
 [架构](docs/ARCHITECTURE.md) · [兼容性](docs/COMPATIBILITY.md) · [验证说明](docs/VALIDATION.md) · [发布检查](docs/RELEASING.md) · [贡献指南](CONTRIBUTING.md) · [安全反馈](SECURITY.md)
