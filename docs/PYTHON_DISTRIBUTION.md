@@ -1,6 +1,6 @@
 # Python 安装与分发
 
-## macOS 和 Ubuntu 0.5.1 安装
+## macOS 和 Ubuntu 0.5.2 安装
 
 Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64 使用 Python 3.9 或更高版本。在虚拟环境中安装后即可启动：
 
@@ -19,7 +19,7 @@ wheel 已包含本机 Host 和浏览器 Viewer。已有同版本桌面 App 时�
 
 | 用法 | 安装入口 |
 | --- | --- |
-| Apple 芯片 Mac、Ubuntu x86-64 Python | [PyPI 0.5.1 平台 wheel](https://pypi.org/project/frameviz/0.5.1/) |
+| Apple 芯片 Mac、Ubuntu x86-64 Python | [PyPI 0.5.2 平台 wheel](https://pypi.org/project/frameviz/0.5.2/) |
 | Mac 和 Ubuntu 原生窗口 | [配套 App](INSTALLATION.md#optional-desktop-app)，Ubuntu 还可使用 Release 的 `.deb` |
 | 无桌面 Ubuntu | 平台 wheel 内的 Host，可通过 [SSH 转发](INSTALLATION.md#standalone-host-and-browser)查看 |
 | C++ | [Mac 或 Ubuntu 的预编译 SDK](INSTALLATION.md#c-sdk) |
@@ -33,7 +33,7 @@ wheel 已包含本机 Host 和浏览器 Viewer。已有同版本桌面 App 时�
 python -m frameviz download-examples --output ./frameviz-examples
 ```
 
-命令只请求当前 SDK 版本的 ZIP，核对归档和清单中的 SHA-256，再解压到新目录。也可以从 [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.1) 手动下载。构建验收可用 `--asset-base` 指定提供两个文件的 HTTPS 或本机 HTTP 目录。[运行示例](../examples/DOWNLOAD.md)。
+命令只请求当前 SDK 版本的 ZIP，核对归档和清单中的 SHA-256，再解压到新目录。也可以从 [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.2) 手动下载。构建验收可用 `--asset-base` 指定提供两个文件的 HTTPS 或本机 HTTP 目录。[运行示例](../examples/DOWNLOAD.md)。
 
 ## 可选依赖和公开发行
 

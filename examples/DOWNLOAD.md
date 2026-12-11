@@ -1,14 +1,14 @@
 # FrameViz 示例包 / Examples ZIP
 
-从 [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.1) 下载配套示例 ZIP 和 `SHA256SUMS`。包里有 配对的 Python／C++ 示例、CMake 和合成点云。从解压目录的根目录运行以下命令。[案例清单](INVENTORY.md)
+从 [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.2) 下载配套示例 ZIP 和 `SHA256SUMS`。包里有配对的 Python／C++ 示例、CMake 和合成点云。从解压目录的根目录运行以下命令。[案例清单](INVENTORY.md)
 
-Download the matching examples ZIP and `SHA256SUMS` from the [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.1). The ZIP includes paired Python/C++ examples, CMake files and a sample point cloud. Run commands from the unpacked ZIP root. [Example index](INVENTORY.md)
+Download the matching examples ZIP and `SHA256SUMS` from the [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.2). The ZIP includes paired Python/C++ examples, CMake files and a sample point cloud. Run commands from the unpacked ZIP root. [Example index](INVENTORY.md)
 
 ## Python
 
-在 Apple 芯片 Mac 或 Ubuntu x86-64 的虚拟环境运行 `python -m pip install frameviz==0.5.1`，然后使用同一环境运行示例。Windows 使用[试用环境](../docs/INSTALLATION.md#windows-x64-trial)。
+在 Apple 芯片 Mac 或 Ubuntu x86-64 的虚拟环境运行 `python -m pip install frameviz==0.5.2`，然后使用同一环境运行示例。Windows 使用[试用环境](../docs/INSTALLATION.md#windows-x64-trial)。
 
-On Apple Silicon macOS or Ubuntu x86-64, run `python -m pip install frameviz==0.5.1` in your virtual environment and use that interpreter for the examples. On Windows use the [trial setup](../docs/INSTALLATION.md#windows-x64-trial).
+On Apple Silicon macOS or Ubuntu x86-64, run `python -m pip install frameviz==0.5.2` in your virtual environment and use that interpreter for the examples. On Windows use the [trial setup](../docs/INSTALLATION.md#windows-x64-trial).
 
 ```sh
 python examples/python/01_basic_primitives/hello_world.py

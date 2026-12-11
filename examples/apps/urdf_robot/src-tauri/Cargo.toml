@@ -1,6 +1,6 @@
 [package]
 name = "urdf-robot-app"
-version = "0.5.1"
+version = "0.5.2"
 description = "FrameViz URDF Robot App (Embedded UI)"
 authors = ["qqfly"]
 edition = "2021"

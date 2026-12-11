@@ -4,7 +4,7 @@
 
 Draw and interact with 3D data from **Python or C++**, in a desktop window, browser, or your **Vue** application. FrameViz provides object handles, NumPy/array input, instancing, camera control, picking events, and transform handles. A local Rust Host keeps scene state; a Three.js viewer renders it.
 
-**FrameViz 0.5.1** · [Python on PyPI](https://pypi.org/project/frameviz/0.5.1/) · [Desktop runtime, C++ SDK, and examples](https://github.com/qqfly/frameviz/releases/tag/v0.5.1)
+**FrameViz 0.5.2** · [Python on PyPI](https://pypi.org/project/frameviz/0.5.2/) · [Desktop runtime, C++ SDK, and examples](https://github.com/qqfly/frameviz/releases/tag/v0.5.2)
 
 Copyright **qqfly**, [MIT](LICENSE). See [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) for third-party attribution.
 
@@ -192,7 +192,7 @@ The recording runs the [SO-101 teaching example](examples/python/04_robotics/ext
 
 ## C++ and further examples
 
-C++ uses the same Host, protocol, and object handles, with APIs such as `addMesh`, `updateInstances`, `setCameraView`, and `attachGizmo`. Download the [Apple Silicon SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-cpp-sdk-macos-arm64.tar.gz) or [Ubuntu x86-64 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-cpp-sdk-linux-x86_64.tar.gz) and follow the [CMake setup](docs/INSTALLATION.md#c-sdk). Both SDKs use the [same examples ZIP](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-examples.zip).
+C++ uses the same Host, protocol, and object handles, with APIs such as `addMesh`, `updateInstances`, `setCameraView`, and `attachGizmo`. Download the [Apple Silicon SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-cpp-sdk-macos-arm64.tar.gz) or [Ubuntu x86-64 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-cpp-sdk-linux-x86_64.tar.gz) and follow the [CMake setup](docs/INSTALLATION.md#c-sdk). Both SDKs use the [same examples ZIP](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-examples.zip).
 
 Application examples include a [generated robot arm](examples/python/04_robotics/use_robot_arm.py), [instanced occupancy boxes](examples/python/01_basic_primitives/use_instancing.py), and [standalone applications](examples/apps/README.md).
 
@@ -222,7 +222,7 @@ For source development, start `cargo run --manifest-path packages/frameviz-serve
 
 ## Scope and support
 
-FrameViz 0.5.1 uses wire protocol **0.5.0**. Use the App and SDK from the same release. Python wheels and C++ SDK archives are available for Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64. On Ubuntu, browser and container desktop workflows were exercised. Physical GPU desktop validation is pending.
+FrameViz 0.5.2 uses wire protocol **0.5.0**. Use the App and SDK from the same release. Python wheels and C++ SDK archives are available for Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64. On Ubuntu, browser and container desktop workflows were exercised. Physical GPU desktop validation is pending.
 
 FrameViz targets local, single-user use.
 

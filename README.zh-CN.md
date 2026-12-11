@@ -4,7 +4,7 @@
 
 用 **Python 或 C++** 绘制并交互操作三维数据，显示在桌面窗口、浏览器或你的 **Vue** 应用里。FrameViz 提供对象句柄、NumPy/数组输入、实例化、相机控制、拾取事件和 Gizmo。Rust Host 在本地维护场景，Three.js Viewer 负责渲染。
 
-**FrameViz 0.5.1 正式版** · [PyPI Python SDK](https://pypi.org/project/frameviz/0.5.1/) · [桌面运行时、C++ SDK 和示例下载](https://github.com/qqfly/frameviz/releases/tag/v0.5.1)
+**FrameViz 0.5.2 正式版** · [PyPI Python SDK](https://pypi.org/project/frameviz/0.5.2/) · [桌面运行时、C++ SDK 和示例下载](https://github.com/qqfly/frameviz/releases/tag/v0.5.2)
 
 版权 **qqfly**，采用 [MIT](LICENSE) 许可证。第三方署名与许可见 [NOTICE](NOTICE) 和 [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)。
 
@@ -190,7 +190,7 @@ python examples/apps/simple_slider/python/run_browser_demo.py
 
 ## C++ 与更多案例
 
-C++ SDK 使用同一 Host、协议和对象句柄，API 采用 `addMesh`、`updateInstances`、`setCameraView`、`attachGizmo` 等驼峰命名。下载 [Apple 芯片 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-cpp-sdk-macos-arm64.tar.gz)或 [Ubuntu x86-64 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-cpp-sdk-linux-x86_64.tar.gz)，按 [CMake 安装说明](docs/INSTALLATION.md#c-sdk)接入。两种语言共用一个[示例 ZIP](https://github.com/qqfly/frameviz/releases/download/v0.5.1/FrameViz-0.5.1-examples.zip)。
+C++ SDK 使用同一 Host、协议和对象句柄，API 采用 `addMesh`、`updateInstances`、`setCameraView`、`attachGizmo` 等驼峰命名。下载 [Apple 芯片 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-cpp-sdk-macos-arm64.tar.gz)或 [Ubuntu x86-64 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-cpp-sdk-linux-x86_64.tar.gz)，按 [CMake 安装说明](docs/INSTALLATION.md#c-sdk)接入。两种语言共用一个[示例 ZIP](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-examples.zip)。
 
 应用场景还包括[合成机械臂](examples/python/04_robotics/use_robot_arm.py)、[占据格实例](examples/python/01_basic_primitives/use_instancing.py)和[独立应用](examples/apps/README.md)。
 
@@ -219,7 +219,7 @@ Windows 将 `.venv/bin/python` 替换为 `.venv/Scripts/python.exe`。运行隔�
 
 ## 兼容范围与限制
 
-FrameViz 0.5.1 使用 **0.5.0 协议**。请使用同一发行版本的 App 与 SDK。Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64 提供 Python wheel 和 C++ SDK。Ubuntu 已验证浏览器及容器桌面流程，实体机显卡与原生窗口交互待验收。
+FrameViz 0.5.2 使用 **0.5.0 协议**。请使用同一发行版本的 App 与 SDK。Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64 提供 Python wheel 和 C++ SDK。Ubuntu 已验证浏览器及容器桌面流程，实体机显卡与原生窗口交互待验收。
 
 FrameViz 面向本地单用户使用。
 
