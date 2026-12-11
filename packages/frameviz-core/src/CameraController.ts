@@ -1,5 +1,6 @@
 import type { PointerProjection, RenderCamera } from './CameraProjection.js';
 import * as THREE from 'three';
+import { intersectionWorldPosition } from './intersections.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 export interface ViewPreset {
@@ -286,16 +287,16 @@ export class CameraController {
       this.raycasterZoom.params.Points.threshold = 0.05;
       this.raycasterZoom.params.Line.threshold = 0.05;
       const point = new THREE.Vector3();
-      const intersects = this.raycasterZoom.intersectObjects(Array.from(objects.values()), true)
-        .filter(hit => {
-          const depth = -point.copy(hit.point).applyMatrix4(this.camera.matrixWorldInverse).z;
+      const intersection = this.raycasterZoom.intersectObjects(Array.from(objects.values()), true)
+        .find(hit => {
+          const depth = -intersectionWorldPosition(hit, point).applyMatrix4(this.camera.matrixWorldInverse).z;
           return depth >= this.camera.near && depth <= this.camera.far;
         });
 
       let zoomPoint: THREE.Vector3 | null = null;
-      if (intersects.length > 0) {
-        // Use intersection point
-        zoomPoint = intersects[0].point.clone();
+      if (intersection) {
+        // Keep the zoom anchor on the cursor ray.
+        zoomPoint = intersection.point;
       } else {
         // Fallback: intersect with plane through target, perpendicular to camera
         const planeNormal = new THREE.Vector3();
