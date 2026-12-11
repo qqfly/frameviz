@@ -1,6 +1,6 @@
 # FrameViz 案例清单
 
-24 个 SDK 案例各有 Python 和 C++ 入口。按[示例首页](README.md)准备运行环境，再选择想做的操作。
+25 个 SDK 案例各有 Python 和 C++ 入口。按[示例首页](README.md)准备运行环境，再选择想做的操作。
 
 | 案例 | Python | C++ | 观察步骤 |
 | --- | --- | --- | --- |
@@ -25,6 +25,7 @@
 | `scene_slider` | [脚本](python/03_interaction/use_scene_slider.py) | [源码](cpp/03_interaction/scene_slider/main.cpp) | 拖滑条或输入精确数字，比较连续和松手提交，再点 Reset。 |
 | `widget_panel` | [脚本](python/03_interaction/use_widget_panel.py) | [源码](cpp/03_interaction/widget_panel/main.cpp) | 用一个小面板补齐 `checkbox`、`select`、`text_input`、`text`、`group`。 |
 | `robot_arm` | [脚本](python/04_robotics/use_robot_arm.py) | [源码](cpp/04_robotics/robot_arm/main.cpp) | 用三个盒子和局部关节位姿组成机械臂。 |
+| `robot_wrist_camera` | [脚本](python/04_robotics/use_robot_wrist_camera.py) | [源码](cpp/04_robotics/robot_wrist_camera/main.cpp) | 在两个原生窗口对照机械臂运动与末端相机画面，拖动肩、肘和腕关节滑条。 |
 | `so101_display` | [脚本](python/04_robotics/extra/so101_display.py) | [源码](cpp/04_robotics/so101_display/main.cpp) | 使用同一版本、同一缓存的模型，操纵关节滑条并复位。 |
 | `save_png` | [脚本](python/06_scene_output/save_png.py) | [源码](cpp/06_scene_output/save_png/main.cpp) | 从临时视角保存 640×480 PNG。 |
 | `export_html` | [脚本](python/06_scene_output/export_html.py) | [源码](cpp/06_scene_output/export_html/main.cpp) | 在浏览器离线打开，播放方块轨迹并用 Loop 循环。 |
@@ -39,7 +40,7 @@
 
 点云拾取使用 `picking --points`，Gizmo 配置使用 `gizmo --mode`，双场景对照使用 `multi_view --independent`。实例化例覆盖合成占据格更新。场景树例集中展示局部位姿、改挂、几何缩放和状态查询。README 的演示链接到本清单中的教学案例。
 
-## 本轮验证
+## 0.5.1 示例包验收
 
 - 在 macOS 上用隔离的本机 Host 和无窗口 Chrome 启动了 24 个 Python 和 24 个 C++ 入口。核对了 640×480 PNG 和离线 HTML 的播放与进度控制。
 - 用两个 SDK 分别启动同一个 Vue 嵌入页，确认组件卸载、重新挂载后恢复原 View。滑条应用和六轴应用的两种后端均在浏览器中完成连接和滑条操作。

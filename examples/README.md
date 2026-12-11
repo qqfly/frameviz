@@ -1,6 +1,6 @@
 # FrameViz 示例
 
-本目录包含 24 组配对的 Python／C++ 示例，以及 Vue 和应用案例。在 Apple 芯片 Mac 或 Ubuntu x86-64 上，安装 `frameviz` 后即可运行 Python 示例。`fv.open()` 会打开浏览器或已安装的同版本 App。无桌面 Ubuntu 会打印私有 Viewer 链接。[安装说明](../docs/INSTALLATION.md) · [Windows 试用](../docs/INSTALLATION.md#windows-x64-trial) · [故障排查](../docs/TROUBLESHOOTING.md)
+本目录包含 25 组配对的 Python／C++ 示例，以及 Vue 和应用案例。在 Apple 芯片 Mac 或 Ubuntu x86-64 上，安装 `frameviz` 后即可运行 Python 示例。`fv.open()` 会打开浏览器或已安装的同版本 App。无桌面 Ubuntu 会打印私有 Viewer 链接。[安装说明](../docs/INSTALLATION.md) · [Windows 试用](../docs/INSTALLATION.md#windows-x64-trial) · [故障排查](../docs/TROUBLESHOOTING.md)
 
 可以从仓库运行，也可以下载[同版本示例 ZIP](DOWNLOAD.md)。使用 PyPI 安装的 SDK 时，可运行 `python -m frameviz download-examples --output ./frameviz-examples`，然后进入解压目录。
 
@@ -58,6 +58,20 @@ python examples/python/01_basic_primitives/serve_sample_mesh.py --run \
 ```
 
 按 Enter 移动模型。三维文字随模型移动，屏幕文字保持原位。两种语言也都可以给模型案例直接传入自己的 STL 或 DAE URL。
+
+## 机械臂末端相机
+
+[Python](python/04_robotics/use_robot_wrist_camera.py) 和 [C++](cpp/04_robotics/robot_wrist_camera/main.cpp) 示例使用同一场景的两个 FrameViz 原生窗口。拖动 **Robot overview** 中的 Shoulder、Elbow 和 Wrist 滑条，观察末端镜头如何扫过桌上的彩色标记。末端相机跟随关节移动，俯视窗口显示相机画面。回终端按 Enter 关闭两个窗口。
+
+需要配套的 FrameViz 0.5.1 桌面 App。macOS 上要让两个 SDK 自动发现 App，可将 `FrameViz.app` 放在 `~/Applications` 或 `/Applications`。Python SDK 也支持通过 `python -m frameviz install-host` 安装的托管 App。Ubuntu 可通过发行版的 `.deb` 安装。安装后直接运行示例即可。[安装说明](../docs/INSTALLATION.md)
+
+从仓库根目录运行 Python。C++ 先按下文配置 CMake，再构建相机示例。
+
+```bash
+python examples/python/04_robotics/use_robot_wrist_camera.py
+cmake --build .cache/cpp-examples --config Release --target robot_wrist_camera
+.cache/cpp-examples/bin/04_robotics/robot_wrist_camera
+```
 
 ## 进阶案例
 
