@@ -59,16 +59,26 @@ fn options(args: impl Iterator<Item = String>) -> Result<Option<Options>, String
     Ok(Some(options))
 }
 
-async fn termination_signal() -> std::io::Result<()> {
-    #[cfg(unix)] {
-        use tokio::signal::unix::{signal,SignalKind};
-        let mut terminate=signal(SignalKind::terminate())?;
-        tokio::select! {
-            _=terminate.recv()=>Ok(()),
-            result=tokio::signal::ctrl_c()=>result,
-        }
+fn termination_signal() -> std::io::Result<impl std::future::Future<Output = ()>> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let mut terminate = signal(SignalKind::terminate())?;
+        let mut interrupt = signal(SignalKind::interrupt())?;
+        Ok(async move {
+            tokio::select! {
+                _ = terminate.recv() => {},
+                _ = interrupt.recv() => {},
+            }
+        })
     }
-    #[cfg(not(unix))] { tokio::signal::ctrl_c().await }
+    #[cfg(windows)]
+    {
+        let mut interrupt = tokio::signal::windows::ctrl_c()?;
+        Ok(async move {
+            interrupt.recv().await;
+        })
+    }
 }
 
 #[tokio::main]
@@ -93,6 +103,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     };
     println!("[FrameViz] Starting Standalone Host Server...");
+    // Install handlers before binding listeners or publishing discovery.
+    let termination = termination_signal()?;
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", options.ws_port)).await?;
     let actual_http_port = start_http_server(HttpServerConfig {
@@ -118,8 +130,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("[FrameViz] Press Ctrl+C to stop");
     tokio::select! {
         result = &mut server => result?,
-        signal = termination_signal() => {
-            signal?;
+        _ = termination => {
             println!("[FrameViz] Shutting down...");
             let _ = shutdown_tx.send(true);
             server.await?;
