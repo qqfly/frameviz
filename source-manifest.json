@@ -383,7 +383,7 @@
     "packages/frameviz-server/src/host.rs": "fda02c7d929643240f99444022c3a9abcf8aa9f810dbc9a6a99dce510f03a971",
     "packages/frameviz-server/src/http_server.rs": "cbb64317ecafd3899bc75c84d483ca4710676bf31547916164aad26dbd1e4b2a",
     "packages/frameviz-server/src/lib.rs": "72621528a392d1dc90bc640560236af5e1a4a8f47e67603203cd4ccda4e51556",
-    "packages/frameviz-server/src/main.rs": "0eb9a04ee041488cc8dea30f46ce297bc8eaeddbcc895094330dc7561a4d0bc0",
+    "packages/frameviz-server/src/main.rs": "5d8d777b58b761af16161fb9136b8029fe43998c225cf324fa638f6c644dff87",
     "packages/frameviz-server/src/registry.rs": "076d5f1ef931ddbe46cf13973ae1b8b9b014c481a9693d16fc5ce2932d2aa128",
     "packages/frameviz-server/src/server.rs": "f1a71e0ee51f62109662f5d1a7caa7ff8bc2fd7738f0f7d0cee66eed90a17c17",
     "packages/frameviz-server/src/version.rs": "c9d46680db5f47f35cd9a48aab536c6daf7fdbb26acd622ffa333193a3ba7f99",
