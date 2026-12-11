@@ -17,8 +17,8 @@ namespace {
 constexpr int windowHeight = 480;
 constexpr int windowTop = 76;
 constexpr char desktopRequired[] =
-    "This example needs the FrameViz desktop App. Start a matching App or "
-    "set FRAMEVIZ_TAURI_APP to its path.";
+    "This example needs the FrameViz 0.5.1 desktop App. Install it in your "
+    "platform's standard application location and run the example again.";
 
 struct Joint {
     const char *name;

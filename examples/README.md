@@ -63,7 +63,7 @@ python examples/python/01_basic_primitives/serve_sample_mesh.py --run \
 
 [Python](python/04_robotics/use_robot_wrist_camera.py) 和 [C++](cpp/04_robotics/robot_wrist_camera/main.cpp) 示例使用同一场景的两个 FrameViz 原生窗口。拖动 **Robot overview** 中的 Shoulder、Elbow 和 Wrist 滑条，观察末端镜头如何扫过桌上的彩色标记。末端相机跟随关节移动，俯视窗口显示相机画面。回终端按 Enter 关闭两个窗口。
 
-需要配套的 FrameViz 0.5.1 桌面 App。Python 可运行 `python -m frameviz install-host` 安装，C++ 可使用已安装的 App，或将 `FRAMEVIZ_TAURI_APP` 指向相同的桌面运行时。[桌面安装说明](../docs/INSTALLATION.md#optional-desktop-app)
+需要配套的 FrameViz 0.5.1 桌面 App。macOS 上要让两个 SDK 自动发现 App，可将 `FrameViz.app` 放在 `~/Applications` 或 `/Applications`。Python SDK 也支持通过 `python -m frameviz install-host` 安装的托管 App。Ubuntu 可通过发行版的 `.deb` 安装。安装后直接运行示例即可。[安装说明](../docs/INSTALLATION.md)
 
 从仓库根目录运行 Python。C++ 先按下文配置 CMake，再构建相机示例。
 
