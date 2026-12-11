@@ -18,7 +18,7 @@
 | `object_lifecycle` | [脚本](python/05_scene/use_object_lifecycle.py) | [源码](cpp/05_scene/object_lifecycle/main.cpp) | 创建、克隆、隐藏、删除一个盒子，再清空场景。 |
 | `scene_tree` | [脚本](python/05_scene/use_scene_tree.py) | [源码](cpp/05_scene/scene_tree/main.cpp) | 在两个父节点间改挂一个盒子。 |
 | `camera_controls_fit_object` | [脚本](python/02_camera_views/use_camera_controls_fit_object.py) | [源码](cpp/02_camera_views/camera_controls_fit_object/main.cpp) | 聚焦对象，修改并读回透视视场角、相机方向、网格与原点坐标轴开关。 |
-| `multi_view` | [脚本](python/02_camera_views/use_multi_view.py) | [源码](cpp/02_camera_views/multi_view/main.cpp) | 用两个 View 共享对象并独立转动相机，再通过独立场景模式作对照。 |
+| `multi_view` | [脚本](python/02_camera_views/use_multi_view.py) | [源码](cpp/02_camera_views/multi_view/main.cpp) | 用两个 View 共享对象并独立转动相机。使用 `--mounted` 让第二台相机跟随方块，或使用 `--independent` 对比独立场景。 |
 | `picking` | [脚本](python/03_interaction/use_picking.py) | [源码](cpp/03_interaction/picking/main.cpp) | 点选物体后改色，切换到点选模式后用返回的索引查原始点，观察世界命中坐标。 |
 | `gizmo` | [脚本](python/03_interaction/use_gizmo.py) | [源码](cpp/03_interaction/gizmo/main.cpp) | 为选中对象绑上拖动手柄，拖动后读回位姿，切换平移、旋转和自由度。 |
 | `target_trajectory` | [脚本](python/03_interaction/use_target_trajectory.py) | [源码](cpp/03_interaction/target_trajectory/main.cpp) | 处理拖动事件里的世界位姿，重画应用计算出的路径。 |

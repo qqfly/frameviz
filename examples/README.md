@@ -27,7 +27,7 @@ viz.set_transform(box, position=[1, 0, 0])
 | 一次绘制或更新大量重复对象 | [实例化](python/01_basic_primitives/use_instancing.py) | 多个盒子使用同一实例对象，随后可以批量更新。 |
 | 点选和拖动 | [物体拾取](python/03_interaction/use_picking.py) · [Gizmo](python/03_interaction/use_gizmo.py)（加 `--points` 观察点云索引） | 选择物体、拖动手柄，或在终端读到单点索引与世界坐标。 |
 | 滑条、精确输入和重置 | [滑条](python/03_interaction/use_scene_slider.py) · [完整面板](python/03_interaction/use_widget_panel.py) | 拖动或输入方块的位置。用 `--mode commit` 对比松手后更新。 |
-| 相机和多个 View | [相机适配物体](python/02_camera_views/use_camera_controls_fit_object.py) · [共享场景](python/02_camera_views/use_multi_view.py)（加 `--app` 优先打开桌面窗口，加 `--independent` 使用独立场景） | 比较共享场景的不同视角与各自拥有对象的独立场景。 |
+| 相机和多个 View | [相机适配物体](python/02_camera_views/use_camera_controls_fit_object.py) · [共享场景](python/02_camera_views/use_multi_view.py) | 对比独立视角、挂载相机和独立场景。 |
 | 场景树和局部关节位姿 | [场景树](python/05_scene/use_scene_tree.py) · [三连杆](python/04_robotics/use_robot_arm.py) · [父子节点与改挂用法](../docs/SCENE_TREE.md#3-通用场景树与独立-camera-view) | 更新父节点后，子连杆跟随移动。 |
 | 查询显示状态 | [场景与相机查询](../docs/SCENE_TREE.md#6-显示状态查询截图与教程-html-导出) | 查看对象层级、位姿和相机参数。 |
 | 无窗口截图 | [生成 PNG](python/06_scene_output/save_png.py) | 从临时视角保存 `scene.png`，不打开交互窗口。 |
@@ -58,6 +58,20 @@ python examples/python/01_basic_primitives/serve_sample_mesh.py --run \
 ```
 
 按 Enter 移动模型。三维文字随模型移动，屏幕文字保持原位。两种语言也都可以给模型案例直接传入自己的 STL 或 DAE URL。
+
+## 挂载相机
+
+Python 和 C++ 的 `multi_view` 都支持 `--mounted`，可用 0.5.1 SDK 和配套运行时。从仓库根目录运行 Python，或按下文配置 CMake 后运行 C++。
+
+```bash
+python examples/python/02_camera_views/use_multi_view.py --mounted
+cmake --build .cache/cpp-examples --config Release --target multi_view
+.cache/cpp-examples/bin/02_camera_views/multi_view --mounted
+```
+
+在 Front View 拖动可自由观察。Mounted View 跟随蓝色方块，手动旋转被锁定。回到终端按 Enter，方块沿 X 轴移动。挂载视图中方块保持在画面中央，固定的橙色球在画面中偏移。再按一次 Enter 结束。
+
+两种语言都可加 `--app` 优先打开原生窗口。使用 `--independent` 可对照两个独立场景，它与 `--mounted` 互斥。
 
 ## 进阶案例
 
