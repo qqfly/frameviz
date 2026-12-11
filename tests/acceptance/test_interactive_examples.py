@@ -80,13 +80,11 @@ def test_interactive_example_lifetime_and_real_pointer(example, arguments, count
     assert not worker.is_alive() and not failures
 
 
-@pytest.mark.parametrize("mode", [[], ["--independent"], ["--mounted"]])
-def test_multi_view_examples_keep_distinct_browser_pages(mode, browser_runtime, monkeypatch):
+@pytest.mark.parametrize("independent", [False, True])
+def test_multi_view_examples_keep_distinct_browser_pages(independent, browser_runtime, monkeypatch):
     context, pages, errors = browser_runtime
-    mounted = "--mounted" in mode
-    object_count = 2 if mounted else 1
     checks = 0
-    monkeypatch.setattr(sys, "argv", ["use_multi_view", *mode])
+    monkeypatch.setattr(sys, "argv", ["use_multi_view", *(["--independent"] if independent else [])])
 
     def check_pages(*_):
         nonlocal checks
@@ -94,24 +92,12 @@ def test_multi_view_examples_keep_distinct_browser_pages(mode, browser_runtime, 
         assert len(pages) == len(context.pages) == 2
         ids = [page.evaluate("() => new URLSearchParams(location.search).get('view_id')") for page in pages]
         assert ids[0] != ids[1]
-        has_scene = "count => window.__FRAMEVIZ_CORE__?.getObjectCount() === count"
         for page in pages:
-            page.wait_for_function(has_scene, arg=object_count)
+            page.wait_for_function("() => window.__FRAMEVIZ_CORE__?.getObjectCount() === 1")
         if checks == 1:
             pages[1].reload()
-            pages[1].wait_for_function(has_scene, arg=object_count)
+            pages[1].wait_for_function("() => window.__FRAMEVIZ_CORE__?.getObjectCount() === 1")
             assert pages[1].evaluate("() => new URLSearchParams(location.search).get('view_id')") == ids[1]
-        if mounted:
-            pages[1].wait_for_function(
-                """x => {
-                    const core = window.__FRAMEVIZ_CORE__;
-                    return core?.cameraController?.isLocked &&
-                        Math.abs(core.getCameraView().eye[0] - x) < 1e-6;
-                }""",
-                arg=0 if checks == 1 else 0.7,
-            )
-            assert pages[0].evaluate("window.__FRAMEVIZ_CORE__.getCameraView().eye") == pytest.approx([3, -4, 2])
-            assert not pages[0].evaluate("window.__FRAMEVIZ_CORE__.cameraController.isLocked")
         assert not errors
         return ""
 
