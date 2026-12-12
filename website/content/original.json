@@ -1,0 +1,426 @@
+{
+ "groups": [
+  [
+   "start",
+   "快速开始",
+   [
+    [
+     "install",
+     "安装与运行",
+     "Python 用户可通过 pip 安装 FrameViz，C++ 用户需下载对应平台的 SDK 和示例包。运行方块示例可验证安装结果。",
+     "pip install cmake",
+     "docs/INSTALLATION.md"
+    ],
+    [
+     "hello_world",
+     "第一张三维图",
+     "绘制方块、球和坐标轴，了解尺寸和位置的定义。边长为 1 的方块放在地面上时，中心的 Z 坐标应为 0.5。",
+     "add_axes add_box add_arrow add_sphere add_cone add_cylinder add_plane 箭头 平面 圆柱 圆锥 球 长方体"
+    ],
+    [
+     "concepts",
+     "对象、视图和窗口",
+     "同一场景可以在多个窗口中显示。通过对象句柄修改方块的位置，通过场景 ID 创建独立的俯视图。",
+     "open scene view handle",
+     "docs/ARCHITECTURE.md"
+    ]
+   ]
+  ],
+  [
+   "draw",
+   "绘制三维对象",
+   [
+    [
+     "pointcloud_mesh",
+     "点云与网格",
+     "点云适合检查采样范围、密度和缺失区域。已知顶点之间的连接关系时，还可以绘制网格，检查表面的形状。",
+     "add_points add_mesh"
+    ],
+    [
+     "lines_indices",
+     "线段与折线",
+     "采样中断后，按顺序连接轨迹点会多画一条线。用索引指定每条线段的端点，就能保留这段缺口。",
+     "add_lines"
+    ],
+    [
+     "pcd_pointcloud",
+     "读取 PCD 点云",
+     "读取一组按 10 × 10 × 10 排列的点，检查点云的范围和原点位置。改变采样步长，观察规则抽样对空间分布的影响。",
+     "add_points"
+    ],
+    [
+     "load_mesh_and_labels",
+     "STL、DAE 与文字标注",
+     "导入 STL 或 DAE 模型后，使用三维文字标注模型名称，用屏幕文字显示固定提示。移动模型可比较两类标注的位置变化。",
+     "load_mesh add_text_2d add_text_3d 模型"
+    ]
+   ]
+  ],
+  [
+   "looks",
+   "颜色与表面",
+   [
+    [
+     "colors_and_transparency",
+     "颜色与透明度",
+     "前方的薄板遮挡了球体。调整薄板的透明度，可以同时观察两者的位置关系。",
+     "set_color set_alpha"
+    ],
+    [
+     "mesh_color_modes",
+     "网格着色",
+     "将构成正方形的两个三角面分别着色，检查网格的剖分方向。",
+     "add_mesh colors"
+    ],
+    [
+     "mesh_transparency",
+     "边线与线框",
+     "为单个模型添加边线，检查三角面的分布。需要同时观察多个模型的内部结构时，可将整个视图切换为线框模式。",
+     "set_render_mode wireframe"
+    ],
+    [
+     "mesh_smooth_shading",
+     "平滑着色",
+     "两个球体的三角面数量相同。对照表面高光和外轮廓，可以区分平滑着色与增加网格密度的效果。",
+     "smooth_shading"
+    ]
+   ]
+  ],
+  [
+   "pose",
+   "坐标系与对象更新",
+   [
+    [
+     "scene_tree",
+     "局部坐标与世界坐标",
+     "切换父节点时，可以保留对象的局部位姿或世界位姿。对照方块相对于父节点和世界原点的 X 坐标，观察两种操作的区别。",
+     "add_node set_parent get_transform geometry_scale"
+    ],
+    [
+     "object_lifecycle",
+     "克隆、隐藏与删除",
+     "需要临时移除遮挡时，可以隐藏对象并保留句柄。删除对象后，原句柄不再有效。",
+     "clone_object set_visible remove clear"
+    ],
+    [
+     "batch_transforms",
+     "批量修改位姿",
+     "通过一次调用更新多个对象的位姿。每项更新包含目标对象的句柄及其新位姿。",
+     "set_object_transforms"
+    ],
+    [
+     "instancing",
+     "实例化绘制",
+     "大量物体共用相同的几何形状时，可以用一组实例绘制。示例通过更新位置和颜色数组生成由 512 个方块组成的波面。",
+     "add_instances update_instances"
+    ]
+   ]
+  ],
+  [
+   "view",
+   "相机与多视图",
+   [
+    [
+     "camera_controls_fit_object",
+     "聚焦与相机控制",
+     "场景中的目标较小时，可通过对象句柄指定相机的聚焦对象，使其完整显示在视图内。",
+     "reset_camera set_camera_controls fit_object fov"
+    ],
+    [
+     "multi_view",
+     "共享对象，独立视角",
+     "两个窗口共享同一组对象，各自控制相机。俯视图适合检查平面位置，侧视图适合检查高度。",
+     "share_scene reuse_browser 俯视图"
+    ],
+    [
+     "projection",
+     "投影与相机挂载",
+     "透视投影反映物体与相机的距离，正交投影便于比较尺寸。需要与实拍图像对齐时，可使用相机标定得到的内参。",
+     "pinhole orthographic set_camera_view reference_frame",
+     "docs/SCENE_TREE.md"
+    ]
+   ]
+  ],
+  [
+   "input",
+   "拾取与拖动",
+   [
+    [
+     "picking",
+     "点云拾取",
+     "在点云中选取异常点，通过拾取事件返回的数组索引定位原始数据，并读取该点的世界坐标。",
+     "point_index point_world on_pick set_pick_config"
+    ],
+    [
+     "gizmo",
+     "选中、移动与旋转",
+     "选中对象后，沿操作轴平移或绕圆环旋转。程序通过回调读取新位姿，用作下一次计算的输入。",
+     "gizmo attach_gizmo on_transform 物体拾取"
+    ],
+    [
+     "target_trajectory",
+     "拖动目标，更新轨迹",
+     "沿三个坐标轴移动终点，程序重新计算轨迹。对照斜视图和俯视图，检查高度变化在不同视角下的投影。",
+     "world_transform update_instances"
+    ]
+   ]
+  ],
+  [
+   "widgets",
+   "控件与回调",
+   [
+    [
+     "scene_slider",
+     "滑条、数值输入与重置",
+     "颜色预览适合在拖动时连续更新。计算耗时较长时，可以在松开滑块后再触发回调。两个方块分别展示这两种更新方式。",
+     "add_widget on_widget_change slider reset"
+    ],
+    [
+     "widget_panel",
+     "控件面板",
+     "先在面板中设置位置和颜色，再通过 Apply 一次提交两项参数，避免显示中间状态。",
+     "get_widget_value set_widget_value 选择框 分组 文本"
+    ]
+   ]
+  ],
+  [
+   "output",
+   "截图与分享",
+   [
+    [
+     "save_png",
+     "保存 PNG",
+     "固定相机位姿和图像尺寸，将不同实验的结果保存为相同视角的 PNG，便于在报告中对照。",
+     "screenshot 截图"
+    ],
+    [
+     "export_html",
+     "离线三维图与动画",
+     "单张截图难以呈现遮挡关系和姿态变化。将场景和动画导出为 HTML，接收者即可在浏览器中离线旋转视角、放大细节和逐帧检查运动过程。",
+     "export_html 轨迹"
+    ],
+    [
+     "lan",
+     "局域网只读分享",
+     "通过只读链接向同一局域网内的用户展示运行结果。访问者可以独立调整视角，不影响原窗口的相机。",
+     "get_lan_view_link",
+     "docs/SCENE_TREE.md"
+    ]
+   ]
+  ],
+  [
+   "app",
+   "接入已有程序",
+   [
+    [
+     "connect",
+     "用 Python 接入 C++ 视图",
+     "保持 C++ 程序运行，从 Python 接入已有视图并平移点云。再次拾取同一个点，检查 C++ 回调返回的索引和世界坐标。",
+     "fv.connect view_id describe_scene",
+     "packages/frameviz-py/README.md"
+    ],
+    [
+     "vue",
+     "嵌入 Vue 页面",
+     "将 FrameViz 视图嵌入 Vue 页面。通过页面控件切换视图的显示状态，检查 Python 创建的对象是否保留。",
+     "iframe FrameVizViewer",
+     "examples/vue/README.md"
+    ],
+    [
+     "slider_app",
+     "自定义应用面板",
+     "使用同一套 Vue 控件分别连接 Python 和 C++ 后端。滑条提供位置和角度参数，后端根据参数更新方块位姿。",
+     "simple_slider vue",
+     "examples/apps/simple_slider/README.md"
+    ]
+   ]
+  ],
+  [
+   "api",
+   "API 参考",
+   [
+    [
+     "python",
+     "Python API",
+     "按常用操作查阅 Python 接口、参数和对应示例。",
+     "viz.py",
+     "packages/frameviz-py/frameviz/viz.py"
+    ],
+    [
+     "cpp",
+     "C++ API",
+     "按常用操作查阅 C++ 接口、参数和对应示例。",
+     "viz.hpp",
+     "packages/frameviz-cpp/include/frameviz/viz.hpp"
+    ],
+    [
+     "vueapi",
+     "Vue 组件",
+     "查阅 Vue 组件的属性和事件。通过视图 ID 复用指定视图，或通过场景 ID 创建独立视角。",
+     "FrameVizViewer",
+     "packages/frameviz-vue/src/types/index.ts"
+    ]
+   ]
+  ],
+  [
+   "notes",
+   "使用说明",
+   [
+    [
+     "coords",
+     "坐标和数据约定",
+     "物体位置正确但朝向异常时，先核对四元数的分量顺序。示例对比同一点上的两种姿态。",
+     "xyzw numpy",
+     "docs/SCENE_TREE.md"
+    ],
+    [
+     "runtime",
+     "运行环境与排错",
+     "按现象排查窗口未打开、脚本退出后视图关闭、连接到其他视图等问题。",
+     "runtime-info install-host",
+     "docs/INSTALLATION.md"
+    ]
+   ]
+  ]
+ ],
+ "pairs": {
+  "hello_world": [
+   "examples/python/01_basic_primitives/hello_world.py",
+   "examples/cpp/01_basic_primitives/hello_world/main.cpp"
+  ],
+  "colors_and_transparency": [
+   "examples/python/01_basic_primitives/use_colors_and_transparency.py",
+   "examples/cpp/01_basic_primitives/colors_and_transparency/main.cpp"
+  ],
+  "object_lifecycle": [
+   "examples/python/05_scene/use_object_lifecycle.py",
+   "examples/cpp/05_scene/object_lifecycle/main.cpp"
+  ],
+  "pointcloud_mesh": [
+   "examples/python/01_basic_primitives/use_pointcloud_mesh.py",
+   "examples/cpp/01_basic_primitives/pointcloud_mesh/main.cpp"
+  ],
+  "lines_indices": [
+   "examples/python/01_basic_primitives/use_lines_indices.py",
+   "examples/cpp/01_basic_primitives/lines_indices/main.cpp"
+  ],
+  "pcd_pointcloud": [
+   "examples/python/01_basic_primitives/use_pcd_pointcloud.py",
+   "examples/cpp/01_basic_primitives/pcd_pointcloud/main.cpp"
+  ],
+  "mesh_color_modes": [
+   "examples/python/01_basic_primitives/use_mesh_color_modes.py",
+   "examples/cpp/01_basic_primitives/mesh_color_modes/main.cpp"
+  ],
+  "mesh_transparency": [
+   "examples/python/01_basic_primitives/use_mesh_transparency.py",
+   "examples/cpp/01_basic_primitives/mesh_transparency/main.cpp"
+  ],
+  "mesh_smooth_shading": [
+   "examples/python/01_basic_primitives/use_mesh_smooth_shading.py",
+   "examples/cpp/01_basic_primitives/mesh_smooth_shading/main.cpp"
+  ],
+  "load_mesh_and_labels": [
+   "examples/python/01_basic_primitives/use_load_mesh_and_labels.py",
+   "examples/cpp/01_basic_primitives/load_mesh_and_labels/main.cpp"
+  ],
+  "batch_transforms": [
+   "examples/python/05_scene/use_batch_transforms.py",
+   "examples/cpp/05_scene/batch_transforms/main.cpp"
+  ],
+  "instancing": [
+   "examples/python/01_basic_primitives/use_instancing.py",
+   "examples/cpp/01_basic_primitives/instancing/main.cpp"
+  ],
+  "scene_tree": [
+   "examples/python/05_scene/use_scene_tree.py",
+   "examples/cpp/05_scene/scene_tree/main.cpp"
+  ],
+  "camera_controls_fit_object": [
+   "examples/python/02_camera_views/use_camera_controls_fit_object.py",
+   "examples/cpp/02_camera_views/camera_controls_fit_object/main.cpp"
+  ],
+  "multi_view": [
+   "examples/python/02_camera_views/use_multi_view.py",
+   "examples/cpp/02_camera_views/multi_view/main.cpp"
+  ],
+  "picking": [
+   "examples/python/03_interaction/use_picking.py",
+   "examples/cpp/03_interaction/picking/main.cpp"
+  ],
+  "gizmo": [
+   "examples/python/03_interaction/use_gizmo.py",
+   "examples/cpp/03_interaction/gizmo/main.cpp"
+  ],
+  "target_trajectory": [
+   "examples/python/03_interaction/use_target_trajectory.py",
+   "examples/cpp/03_interaction/target_trajectory/main.cpp"
+  ],
+  "scene_slider": [
+   "examples/python/03_interaction/use_scene_slider.py",
+   "examples/cpp/03_interaction/scene_slider/main.cpp"
+  ],
+  "widget_panel": [
+   "examples/python/03_interaction/use_widget_panel.py",
+   "examples/cpp/03_interaction/widget_panel/main.cpp"
+  ],
+  "save_png": [
+   "examples/python/06_scene_output/save_png.py",
+   "examples/cpp/06_scene_output/save_png/main.cpp"
+  ],
+  "export_html": [
+   "examples/python/06_scene_output/export_html.py",
+   "examples/cpp/06_scene_output/export_html/main.cpp"
+  ]
+ },
+ "details": {
+  "axes": [
+   "hello_world",
+   "坐标系与箭头",
+   "坐标系告诉你物体朝哪边。要标出速度或受力方向，可以再画一支从起点指向终点的箭头。",
+   "import frameviz as fv\nimport numpy as np\nv = fv.open()\nv.set_view_config(show_axes=False, show_grid=False, background='white')\nv.set_camera_view(eye=(2.6, -4, 2.4), target=(0.26, 0.23, 0.35),\n                  projection=fv.Orthographic(ortho_height=1.58))\nv.add_axes(length=1,radius=.041)\nv.add_arrow(start=[0,0,0],end=[.7,.55,.9],radius=.042,color='#ef6306')"
+  ],
+  "points": [
+   "pointcloud_mesh",
+   "点与点云",
+   "扫描仪采到的是一行行坐标。把它们画成点云，就能看出哪里采得密，哪里漏了一块。下面用一个圆环演示怎样给每个点单独上色。",
+   "import frameviz as fv\nimport numpy as np\nv = fv.open()\nv.set_view_config(show_axes=False, show_grid=False, background='white')\nv.set_camera_view(eye=(0.5, -3, 2.55), target=(0, 0, 0),\n                  projection=fv.Orthographic(ortho_height=1.9))\n# A sampled torus with per-point colours.\na,b=np.meshgrid(np.arange(94)*np.pi*2/94,np.arange(25)*np.pi*2/25)\nr=.76+.255*np.cos(b)\nxyz=np.stack([r*np.cos(a),r*np.sin(a),.25*np.sin(b)+.22*np.sin(2*a)],axis=-1).reshape(-1,3)\nt=np.clip((xyz[:,2]+.48)/.96,0,1)[:,None]\ncolors=np.stack([np.interp(t[:,0],[0,.38,.7,1],x) for x in [[.02,.01,.0,.97],[.025,.25,.62,.31],[.62,.96,.27,.04]]],axis=1)\nv.add_points(xyz,colors=colors,size=5)"
+  ],
+  "lines": [
+   "lines_indices",
+   "线段与折线",
+   "按时间记录的位置，依次连起来就是轨迹。这里在每个采样点上再画一个小球，方便分辨原始数据和连线。",
+   "import frameviz as fv\nimport numpy as np\nv = fv.open()\nv.set_view_config(show_axes=False, show_grid=False, background='white')\nv.set_camera_view(eye=(0.6, -5, 1.7), target=(0, 0, 0),\n                  projection=fv.Orthographic(ortho_height=1.75))\nt=np.linspace(-1,1,200)\nfor i,c in enumerate(['#1653c9','#039887','#fd7122']):\n    line=np.c_[t,.33*np.cos(t*6),.35*np.sin(t*6)+(i-1)*.22]\n    v.add_lines(line,color=c)\n    v.add_instances('sphere',line,params={'radius':.018},color=c)\n    v.add_instances('sphere',line[::28],params={'radius':.045},color=c)"
+  ],
+  "basic": [
+   "hello_world",
+   "基本几何体",
+   "只关心物体的尺寸和大致位置时，用方块、球或圆锥就能先把布局画出来。",
+   "import frameviz as fv\nimport numpy as np\nv = fv.open()\nv.set_view_config(show_axes=False, show_grid=False, background='white')\nv.set_camera_view(eye=(2.6, -4, 2.4), target=(0, 0, 0.52),\n                  projection=fv.Orthographic(ortho_height=1.92))\nv.add_box(size=[.75,.75,.86],position=[-.45,.21,.43],color='#0d5ac7')\nv.add_sphere(radius=.405,position=[.17,-.5,.405],color='#ff6613')\nv.add_cone(radius=.38,height=1.12,position=[.52,.25,.56],color='#03a08d')"
+  ],
+  "mesh": [
+   "pointcloud_mesh",
+   "网格",
+   "要画出采样点之间的表面，可以把每四个相邻的点分成两个三角形。叠上边线后，就能看清每个面用到了哪些顶点。",
+   "import frameviz as fv\nimport numpy as np\nv = fv.open()\nv.set_view_config(show_axes=False, show_grid=False, background='white')\nv.set_camera_view(eye=(1.9, -3, 2.15), target=(0, 0, 0),\n                  projection=fv.Orthographic(ortho_height=2.46))\nu=np.linspace(-1,1,12)\nx,y=np.meshgrid(u,u)\nz=.47*np.cos(2.8*x)*np.cos(y*2.35)\nvertices=np.c_[x.ravel(),y.ravel(),z.ravel()]\nfaces=np.array([tr for i in range(11) for j in range(11) for k in [12*i+j] for tr in [(k,k+1,k+12),(k+12,k+1,k+13)]])\nt=(vertices[:,2]+.48)[:,None]/.96\nv.add_mesh(vertices,faces,colors=(1-t)*[.02,.07,.55]+t*[.02,.85,.51],smooth_shading=False)\nv.add_mesh(vertices+[0,0,.005],faces,color='#0f396e',wireframe=True)"
+  ],
+  "model": [
+   "load_mesh_and_labels",
+   "加载 STL 或 DAE",
+   "手里已有 STL 或 DAE 文件，可以直接加载模型。下面的四棱锥来自示例包。",
+   "import frameviz as fv\nimport numpy as np\nv = fv.open()\nv.set_view_config(show_axes=False, show_grid=False, background='white')\nfrom serve_sample_mesh import sample_mesh_url\nv.set_camera_view(eye=(2.6, -4, 2.4), target=(0, 0, 0.35),\n                  projection=fv.Orthographic(ortho_height=1.52))\nwith sample_mesh_url() as url:\n    v.load_mesh(url,color='#ed730e')\n    input('Wait for the model, then press Enter. ')"
+  ],
+  "text": [
+   "load_mesh_and_labels",
+   "文字标注",
+   "图里有多个对象时，给每个对象加个名字，转动相机也能认出它们。下面把标签放在球的上方。",
+   "import frameviz as fv\nimport numpy as np\nv = fv.open()\nv.set_view_config(show_axes=False, show_grid=False, background='white')\nv.set_camera_view(eye=(1, -4, 1.55), target=(0, 0, 0.32),\n                  projection=fv.Orthographic(ortho_height=1.1))\nv.add_sphere(radius=.15,color='#0b52c4')\nv.add_lines(np.array([[0,0,0],[0,0,.54]]),color='#07337a')\nv.add_text_3d('P 04',position=[0,0,.62],font_size=45,color='#062953',background_color='#d8e9ff')"
+  ],
+  "instances": [
+   "instancing",
+   "批量实例",
+   "这座小金字塔里的方块尺寸相同。给出每一块的位置和颜色，一次调用就能画完。",
+   "import frameviz as fv\nimport numpy as np\nv = fv.open()\nv.set_view_config(show_axes=False, show_grid=False, background='white')\nv.set_camera_view(eye=(2.5, -3, 2.7), target=(0, 0, 0.28),\n                  projection=fv.Orthographic(ortho_height=2.04))\npts=[];colors=[]\nfor x in range(-2,3):\n    for y in range(-2,3):\n        for z in range(int(np.clip(4-np.hypot(x,y)*1.3,1,4))):\n            pts.append([x,y,z]);colors.append([[.04,.2,.64],[.01,.51,.68],[.03,.76,.37],[1,.32,.03]][z])\nv.add_instances('box',np.array(pts)*.32,size=[.275]*3,colors=np.array(colors))"
+  ]
+ }
+}

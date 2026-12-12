@@ -1,0 +1,75 @@
+/* The initial preference is resolved in the document head, before hydration. */
+html {color-scheme:light}
+html[data-theme=dark] {
+  color-scheme:dark;
+  --page:#0e1622;
+  --panel:#151f2e;
+  --raised:#1c293c;
+  --hover:#213550;
+  --chosen:#213d63;
+  --accent:#87b9ff;
+  --strong:#ecf2fc;
+  --body:#c7d4e6;
+  --secondary:#a3b5cc;
+  --rule:#304057;
+  --canvas:#172436;
+  --cta:#225ec1;
+  background:var(--page);
+  color:var(--strong);
+}
+html[data-theme=dark] :is(.product,.reader,.lab-debug,.fv-live) {
+  --text:var(--strong);
+  --ink:var(--strong);
+  --brand:var(--accent);
+  --blue:var(--accent);
+  --muted:var(--secondary);
+  --edge:var(--rule);
+  --line:var(--rule);
+  --bg:var(--panel);
+}
+html[data-theme=dark] .lab-debug {--accent:#87b9ff}
+html[data-theme=dark] :is(.reader,.product,body){background:var(--page);color:var(--strong)}
+html[data-theme=dark] :is(.product .nav .locale,.locale,.reader header small a,.db-article summary){color:var(--accent)}
+html[data-theme=dark] :is(.credits a,.api-view aside span,.api-rows>a>small,.api-view .args small,.reader aside .label,.db-article .db-aside,.db-explain){color:var(--secondary)}
+html[data-theme=dark] :is(.intro p,.copy p,.reader .intro,.comparelead p,.api-rows>a>span,.reader aside a,.reader aside summary,.control,.live-note,.fv-live .live-stills>p,.db-article p){color:var(--body)}
+html[data-theme=dark] :is(.live-links b,.reader .logo,.product .brand,.dialoghead,#close){color:var(--strong)}
+html[data-theme=dark] :is(.workbench,.offline,.product dialog,.dialoghead,.reader aside,.reader .zoom-photo,.reader .comparelead,.fv-live,.lab-debug,.band,.reader .note){background:var(--panel);border-color:var(--rule)}
+html[data-theme=dark] :is(.reader header,.product header){background:var(--page);border-color:var(--rule)}
+html[data-theme=dark] :is(.button,.bar,.bar button,.live-links,.db-article details,.zoom-bar,.reader img,.reader .visual.two img+img,.live-head,.live-tools,.article table,.api-rows>a,.paired>div+div){border-color:var(--rule)}
+html[data-theme=dark] :is(.product .button:not(.primary):hover,.reader .obj:hover,.reader .row:hover,.fv-live button:hover,.db-view button:hover){background:var(--hover)}
+html[data-theme=dark] :is(.product .primary,.product .advance,.reader .primary a:first-child,button.action,.fv-live [data-shift],.fv-live [data-animate],.fv-live [data-join],.fv-live button[aria-pressed=true]){color:white;background:var(--cta);border-color:#3974d6}
+html[data-theme=dark] :is(.product .primary,.product .advance,.reader .primary a:first-child):hover{background:#276ad6}
+html[data-theme=dark] :is(.reader code,.reader th,.reader .metrics,.reader .values,.reader .output,.reader .viewsteps,.reader .switch,.reader .ref-chips a,.reader .ref-chips button,.reader .zoom-bar button,.db-choice,.fv-live button,.db-view button){background:var(--raised);color:var(--body);border-color:var(--rule)}
+html[data-theme=dark] :is(.reader .output,.reader .note,.reader .metrics,.reader .values,.reader .viewsteps button,.reader .lang){color:var(--body)}
+html[data-theme=dark] :is(.reader aside a.current,.reader aside a:hover,.reader .viewsteps button[aria-pressed=true],.reader .lang[aria-pressed=true],.reader .ref-chips a:hover,.reader .ref-chips button:hover,.db-article .db-kit){color:#a4ceff;background:var(--chosen);border-color:#365a88}
+html[data-theme=dark] :is(.reader select,.reader #search,.api-view #api-find,.fv-live #box-color){color:var(--strong);background:var(--page);border-color:#415671}
+html[data-theme=dark] input::placeholder{color:#95a8c0}
+html[data-theme=dark] :is(.reader pre,.reader .codebox,.product pre,.terminal){background:#0a111d;color:#dfebff;border-color:var(--rule)}
+html[data-theme=dark] .reader .topline{background:#1a2a41;border-color:var(--rule)}
+html[data-theme=dark] :is(.db-stage,.live-views,.live-surface,.fv-live .waiting,.reader .visual,.reader .visual img,.reader .lab .visual,.reader .lab .visual img,.stage,#playerBox){background:var(--canvas)}
+html[data-theme=dark] .fv-live .live-views.pairedViews {background:var(--rule)}
+html[data-theme=dark] .fv-live .live-surface>span{background:#101c2ce8;color:var(--body)}
+html[data-theme=dark] .fv-live :is(.gesture-note,[data-reset]){color:var(--secondary)}
+html[data-theme=dark] .axis-tools .axis:nth-child(1) b{color:#ff9693}
+html[data-theme=dark] .axis-tools .axis:nth-child(2) b{color:#6ce6b8}
+html[data-theme=dark] .axis-tools .axis:nth-child(3) b{color:var(--accent)}
+html[data-theme=dark] .fv-live .live-data b{color:var(--accent)}
+html[data-theme=dark] .fv-live input[type=range]{accent-color:var(--accent)}
+html[data-theme=dark] .lab-debug :is(.db-actions>button,.db-candidates button,.db-view button){border-color:#3a506a}
+html[data-theme=dark] .lab-debug button:hover:not(:disabled){background:var(--hover);color:var(--strong)}
+html[data-theme=dark] .lab-debug button[aria-pressed=true]{background:var(--chosen);border-color:#4b73a6;color:#b3d6ff}
+html[data-theme=dark] .db-good{color:#64deb4}
+html[data-theme=dark] :is(.db-bad,.db-values output){color:#ffab8c}
+html[data-theme=dark] .db-blue::before{background:#66abff}
+html[data-theme=dark] .db-orange::before{background:#ff994b}
+html[data-theme=dark] .db-fallback{background:#3a2c17;color:#ffd396}
+html[data-theme=dark] :is(.lab-debug,.fv-live) :focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+html[data-theme=dark] .product dialog::backdrop{background:#030914be}
+html[data-theme=dark] .product .objects a+a:before{background:var(--rule)}
+/* Original recordings and exported HTML keep their own colors. Dim their paper
+   backgrounds in-place, and retain the original image in the zoom dialog. */
+html[data-theme=dark] :is(.reader article img,.product #cloud img,.product .live-stills img,#playerBox img,.db-cover img,.product iframe,.reader iframe){filter:brightness(.69)}
+html[data-theme=dark] :is(.product iframe:focus,.reader iframe:focus,.reader article img:focus-visible){filter:brightness(.84)}
+html[data-theme=dark] .reader .zoom-area img{filter:none}
+html[data-theme=dark] .product .objects img{filter:url(#gallery-cutout) brightness(1.35)}
+html[data-theme=dark] .product .objects a:hover img{filter:url(#gallery-cutout) brightness(1.5)}

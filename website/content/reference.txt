@@ -1,0 +1,119 @@
+@start|创建与连接|Views and connections
+open|hello_world|创建视图。Python 默认优先打开同版本桌面 App，缺失时打开浏览器。window_mode=0 不弹窗。用 share_scene 指定已有场景，reuse_browser=False 让浏览器另开一页。|Create a view. Python looks for a matching desktop app and falls back to the browser. Use window_mode=0 to skip opening a window. Pass share_scene to reuse a scene and reuse_browser=False for a separate browser tab.
+connect|connect|接入现有视图。多个视图同时存在时，指定 view_id。接入方调用 close 后，创建方仍能使用原视图。|Attach to a running view. If several views exist, pass the view ID. Closing this connection leaves the original view running.
+scene_id|multi_view|读出场景标识。把它传给另一个视图，两个窗口就能看到同一批对象。|Read the scene ID. Pass it to a second view so that both windows show the same objects.
+view_id|connect|标识当前视图。两个窗口即使共用场景，也各有自己的视图 ID。|Identify this view. Two windows can share a scene and still have different view IDs.
+wait_for_viewer|runtime|等待 Viewer 接入当前视图。检查返回值，超时后先确认窗口已打开。|Wait for a viewer to join this view. Check the result before continuing. If the wait times out, check that the window opened.
+is_viewer_ready|runtime|查询此刻是否有 Viewer 接入。需要持续跟踪时再订阅 viewer_status。|Check for a connected viewer now. Subscribe to viewer_status to track subsequent changes.
+get_viewer_url|runtime|获取本机打开当前视图的地址。链接可能包含凭据，请勿贴进公开日志。|Get a local URL for this view. Keep it out of public logs because the URL can contain credentials.
+get_lan_view_link|lan|向 Host 请求局域网查看链接。仅向受信任的接收方提供，先检查 Host 的网络配置。|Request a LAN viewing link from the host. Check the host network settings and share the link only with trusted recipients.
+list_hosts|runtime|列出本机可发现的 Host。多个程序同时运行时先确认要连接的实例。|List discoverable local hosts. Check which instance owns the view before connecting.
+list_scenes|multi_view|列出指定 Host 上的场景。用场景 ID 让另一个视图共享对象。|List scenes on the selected host. Use a scene ID to share objects with another view.
+list_views|connect|列出视图。找到目标 view_id 后传给 connect。|List views. Pass the target view_id to connect.
+attach_scene|multi_view|将当前视图改绑到给定场景。用 scene_id 核对新的绑定。|Bind this view to a different scene. Check scene_id to confirm the new binding.
+destroy_view|runtime|按 ID 销毁视图。若只想断开接入方，调用接入句柄的 close。|Destroy the named view. To detach a client, close its attached handle instead.
+destroy_scene|runtime|按 ID 销毁场景。先检查是否还有其他视图使用其中的数据。|Destroy a scene by ID. Check whether another view still needs its objects first.
+close|runtime|结束连接。open 创建的视图也会关闭，最后一个视图退出时场景可被释放。connect 接入的视图会保留。|Close the connection. A view owned by open closes too, and its scene can be released when unused. A view joined with connect stays open.
+@draw|几何体与标注|Shapes and labels
+add_box|hello_world|size 给出沿 X、Y、Z 的三条边长。保存返回的句柄，后面可用它移动或改色。|Supply the side lengths along X, Y and Z in size. Keep the handle to move or recolor the box.
+add_sphere|hello_world|radius 为半径。用 pos 指定球心，返回球的句柄。|Set the radius and use pos for the center. The result is a sphere handle.
+add_cylinder|hello_world|用半径和高度定义圆柱，再用四元数调整朝向。|Set the radius and height. Rotate the cylinder with a quaternion.
+add_cone|hello_world|指定底面半径和高度。需要标出方向时也可以直接给箭头两个端点。|Specify the base radius and height. To mark a direction with two endpoints, use an arrow.
+add_arrow|hello_world|start 和 end 决定方向与长度。两点重合时没有可画的方向。|The start and end points set both direction and length. Use two distinct points.
+add_axes|coords|length 和 radius 控制轴长和粗细。把坐标轴挂在节点下，观察节点的局部方向。|Set length and radius for the axes. Parent them to a node to inspect its local orientation.
+add_plane|hello_world|width、height 控制平面尺寸。可以用四元数旋转平面。|Set width and height. Use a quaternion to orient the plane.
+add_text_3d:addText3D|load_mesh_and_labels|在三维位置添加标注。移动相机时，标注仍指向场景中的位置。|Anchor a label at a 3D position. Orbit the camera and the label stays with the scene.
+update_text_3d|load_mesh_and_labels|用三维文字句柄更新内容、位置、字号或颜色。未给出的项保留原值。|Update the text, position, size or color of a 3D label by handle. Omit fields to keep them unchanged.
+add_text_2d:addText2D|load_mesh_and_labels|在当前视图的屏幕坐标 x、y 放置文字，适合显示状态和操作提示。|Place text at screen coordinates x and y in the current view. Use it for status or instructions.
+update_text_2d|load_mesh_and_labels|传入二维文字句柄。只改 text 就能更新读数并保留原位置。|Pass a 2D label handle. Change just text to update a reading without moving it.
+@data|点、线、网格与实例|Points, lines, meshes and instances
+add_points|pointcloud_mesh|把 N 个采样点画成一片点云。Python 按行传入 N×3 数组，C++ 依次放入每个点的 x、y、z。用 color 统一着色，或用 colors 为每个点指定颜色。返回的句柄可以移动整片点云。|Draw N points from an N×3 Python array or consecutive xyz triples in C++. Use color for the entire cloud or colors for individual points. Move the cloud with the returned handle.
+add_lines|lines_indices|画轨迹时，省略 indices 就会按顶点顺序连线。两段之间要留空时，传入一组索引对，每对指定一条线段的两个端点，编号从 0 开始。|Omit indices to connect the vertices in order. To leave gaps, pass pairs of zero-based indices, one pair for each segment.
+add_mesh|mesh_color_modes|三角网格使用 V×3 顶点和 F×3 索引。多边形要标出每个面的边界。逐顶点颜色与顶点顺序一致。|For triangles supply V×3 positions and F×3 indices. For polygons specify where each face ends. Match per-vertex colors to vertex order.
+load_mesh|load_mesh_and_labels|传给 Viewer 可访问的 DAE 或 STL 地址。用示例服务器提供本地模型，先确认浏览器能取到文件。|Give the viewer a reachable DAE or STL URL. Serve local models over HTTP and check that the browser can load them.
+add_instances|instancing|同一批实例共用一种几何体，支持 box、sphere、axes。每行给一个位置，旋转四元数按 x、y、z、w 排列。返回整批的句柄。|Use one shape per batch, either box, sphere or axes. Supply one position per instance and order quaternion components x, y, z, w. The handle refers to the batch.
+update_instances|instancing|传入整批的句柄，按原顺序更新位置、旋转、缩放或颜色。只改位置时可省略颜色数组。在 Python 中传入形状为 (0, 3) 的 positions 可清空实例并保留句柄。|Pass the batch handle and update positions, rotations, scales or colors in the original order. In Python an empty (0, 3) positions array clears the batch but keeps its handle.
+@objects|对象与坐标|Objects and transforms
+add_node|scene_tree|创建一个不带几何体的节点。让多个对象共用这个父节点，就能一起移动它们。|Create a node without geometry. Parent several shapes to it to move them together.
+set_parent|scene_tree|换父节点时默认保留世界位姿。如果传入 local_transform，则用新父节点下的局部位姿。|Changing parents preserves the world pose by default. Pass local_transform to specify a pose relative to the new parent.
+set_object_metadata|handoff|为对象设置 name 和 tags。第二个程序可以用这些信息找到目标。|Assign a name and tags so that a second program can locate the object.
+set_geometry_scale|scene_tree|缩放对象自身的几何体。子节点的位置不跟着放大。|Scale the geometry of this object. Child offsets stay unchanged.
+set_transform|multi_view|通过句柄修改局部位姿。Python 中 position 和 pos 表示同一项，二选一。查看最终世界坐标时使用 get_transform。|Set a local pose by handle. In Python choose one spelling for position, either position or pos. Read the world pose with get_transform.
+set_object_transforms|batch_transforms|把多个对象的句柄和新位姿放入同一批请求。每个对象仍能单独选择。|Send handles and new poses for several objects together. Each object remains individually selectable.
+get_transform:getTransform,getTransformMatrix|scene_tree|默认读取局部位姿。space="world" 获取世界位姿。Python 可传 matrix=True 取得按列存放的 16 个数，C++ 另有 getTransformMatrix。|Read the local pose by default. Use world space for the composed pose. Python returns 16 values in column-major order with matrix=True and C++ provides getTransformMatrix.
+set_color|colors_and_transparency|把对象句柄和新颜色一起传入。要单独改变透明度，使用 set_alpha。|Pass an object handle and its new color. Use the alpha setter to change opacity separately.
+get_color|colors_and_transparency|读取对象颜色。先判断是否返回了颜色，再取 RGB 分量。|Read the object color. Check that a value is present before indexing its RGB channels.
+set_alpha|mesh_transparency|0 表示完全透明，1 表示不透明。修改同一对象，便于比较内部结构。|Use 0 for transparent and 1 for opaque. Vary the same object to inspect geometry behind it.
+get_alpha|mesh_transparency|读取当前不透明度，适合在临时调低透明度之前保存原值。|Read the current opacity so you can restore it after inspecting the interior.
+set_visible|object_lifecycle|设为 false 隐藏对象，仍可用原句柄重新显示。|Hide the object with false. Show it again using the same handle.
+get_visible|object_lifecycle|读取可见性开关。即便开关为真，对象也可能在取景范围外。|Read the visibility flag. A visible object may still be outside the camera frame.
+clone_object|object_lifecycle|复制一次并返回新句柄。把副本移开才能看出两个对象。|Clone the object and keep its new handle. Move the copy away to see both objects.
+is_object_alive|object_lifecycle|检查句柄对应的对象是否仍存在，尤其适合多个程序同时修改场景时使用。|Check that the object still exists when several clients edit a scene.
+remove:removeObject|object_lifecycle|删除句柄所指对象。之后不要再用旧句柄移动它。|Remove the object identified by the handle. Discard that handle after removal.
+remove_objects|object_lifecycle|用一组句柄在同一条命令中删除多个对象。|Remove several objects in one command by passing their handles together.
+list_objects|connect|列出当前场景中的对象。默认隐藏内部项，排查分块数据时可以包含这些项。|List objects in this scene. Include internal entries when inspecting chunked data.
+clear|object_lifecycle|清空场景对象和本视图的二维叠加内容。共享场景的其他视图也会失去这些对象。|Clear scene objects and this view’s 2D overlays. Other views sharing the scene lose those objects too.
+@camera|相机与显示|Camera and display
+set_camera_view|projection|用 eye、target、up 指定观察方向，或直接给位置和四元数。透视视场角和针孔内参是两种描述透视投影的方式。|Use eye, target and up or supply a position and quaternion. A field of view and calibrated pinhole intrinsics both describe perspective projection.
+get_camera_view|projection|默认在世界坐标系下读取相机。保存当前结果后可以比较挂载前后的变化。|Read the camera in world coordinates by default. Compare snapshots before and after mounting the camera.
+get_camera_pose|camera_controls_fit_object|取得相机位姿。若还要查看投影设置，调用 get_camera_view。|Read the camera pose. Use the camera view query for projection settings as well.
+Pinhole|projection|fx、fy 是像素焦距，cx、cy 是主点。image_size 按宽、高给出，使用与标定时一致的分辨率。把结果传给 projection。|Supply focal lengths fx and fy and principal point cx and cy in pixels. Use the calibration image width and height for image_size. Pass the result as projection.
+Orthographic|projection|ortho_height 指定画面垂直方向覆盖的世界长度。横向范围还取决于窗口宽高比。|Set ortho_height to the vertical span in world units. The horizontal span also depends on the viewport aspect ratio.
+set_camera_controls|camera_controls_fit_object|指定是否允许旋转、平移和缩放。保留未传入的控制项。|Enable or disable orbit, pan and zoom individually. Omitted controls keep their values.
+get_camera_controls|camera_controls_fit_object|读取当前视图的交互开关和灵敏度。|Read the input switches and sensitivity settings for this view.
+set_view_config|camera_controls_fit_object|按视图设置网格、地面和坐标轴。共享场景时可以让一个窗口保留辅助线。|Configure the grid, ground and axes per view. Keep guides in only one of two views.
+get_view_config|multi_view|读取当前视图的显示设置，用于核对网格和坐标轴开关。|Read this view’s display settings, including the grid and axes switches.
+reset_camera|camera_controls_fit_object|默认取景整个场景。使用 fit_object 并提供 fit_handle 可对准单个对象。|Fit the whole scene by default. Use fit_object with a target handle to frame one object.
+set_view|camera_controls_fit_object|切到预设朝向。fit_all 控制是否同时把对象纳入画面。|Select a preset view. Use fit_all to control whether the camera also frames the scene.
+set_render_mode|mesh_transparency|在 solid、wireframe 和 points 之间切换，检查表面、连线和顶点。|Switch among solid, wireframe and points to inspect surfaces, edges and vertices.
+set_performance_mode|runtime|选择 performance、balanced 或 quality。切换时会重建渲染器，画面可能短暂闪烁。|Choose performance, balanced or quality. Recreating the renderer can cause a brief flicker.
+enable_keyboard_shortcuts|runtime|嵌入自己的界面时，可以关闭 Viewer 的默认快捷键，避免按键冲突。|Disable viewer shortcuts if your application needs the same keys.
+get_display_state|handoff|读取当前显示状态。C++ 接入后可在返回结果里按名字查找对象。需要包围盒时启用 include_bounds。|Inspect display state. A C++ client can look up a named object in the result. Request bounds if needed.
+describe_scene|runtime|获取便于在终端阅读的场景描述。需要程序处理时用 get_display_state。|Get a text description for the terminal. Use display state for structured data.
+screenshot|save_png|返回 PNG 数据。指定输出文件可同时保存，临时传入 camera_view 可只为这张图调整相机。|Return PNG data. Supply a path to save it as well. Pass a temporary camera view to frame just this shot.
+export_html|export_html|把当前三维图保存为一个 HTML 文件。收件人只需浏览器就能离线查看。传入 animation 和关键帧，还可以播放运动过程。|Save the scene as a single HTML file that opens offline in a browser. Pass keyframes in animation to let the reader replay the motion.
+@interaction|拾取与拖动|Picking and manipulation
+set_pick_config|picking|启用拾取。用 object 选择整个对象，point 标记命中位置。点云回调里要检查 point_index 是否存在。|Enable picking. Use object to select a whole object or point to mark a hit. Check for point_index before indexing a cloud.
+get_pick_config|picking|读取当前拾取模式、按键和标记参数。点击没有反应时先检查 enabled。|Read the pick mode, button and marker options. If clicks have no effect, check enabled first.
+clear_pick_highlight|picking|清除拾取高亮，保留场景中的原对象。|Clear the selection highlight while keeping the selected geometry.
+get_picked_info|picking|读取最近的拾取结果。未命中时 point_world 或 point_index 可以为空。|Read the latest pick. Either point_world or point_index can be absent when there is no hit.
+attach_gizmo|gizmo|在指定物体上显示平移箭头或旋转圆环。用 mask 选择哪些轴可以拖动，用 scale_mode 指定手柄大小按屏幕还是世界坐标计算。|Show translation arrows or rotation rings on an object. Use mask to enable individual axes and scale_mode to size the controls in screen or world units.
+set_gizmo_mode|gizmo|修改已挂载手柄的轴、大小或缩放方式。|Change the active manipulator’s axes, size or scaling mode.
+detach_gizmo|gizmo|移除操作手柄。对象保留拖动后的位姿。|Remove the manipulator. The object keeps its final pose.
+@widgets|场景控件|Scene controls
+add_widget|scene_slider|返回控件 ID。数值控件同时设置上下限就会出现滑条。commit 在提交时触发，continuous 在值变化时触发。|Create a control and retain its ID. A number with both bounds gets a slider. Use commit for the final value or continuous for each change.
+list_widgets|widget_panel|按创建顺序列出控件及当前值。|List controls and current values in creation order.
+get_widget|widget_panel|按 ID 读取控件定义和当前值。|Read the control definition and current value by ID.
+get_widget_value|widget_panel|只取当前值。可以在 Apply 按钮的回调里一次读完几个输入。|Read just the current value. Read several inputs in the Apply callback to apply them together.
+set_widget_value|scene_slider|按 ID 写入控件值，同一场景中的视图一起更新。默认不触发回调，emit=True 才发送事件。|Set a value across views of the scene. Programmatic writes are silent by default. Enable emit to dispatch an event.
+remove_widget|widget_panel|删除控件。删除分组时，其下的控件也会移除。|Remove a control. Removing a group also removes its children.
+on_widget_change|scene_slider|用控件 ID 订阅变化。默认替换该控件已有的处理函数，append=True 追加一个。|Subscribe by control ID. Registration replaces the current handler by default. Enable append to add another one.
+off_widget_change|scene_slider|取消该控件的变化回调。控件本身仍然可用。|Unsubscribe from changes for this control. The control stays in the scene.
+@handlers|事件处理与日志|Callbacks and logs
+on:onEvent|picking|按事件名注册处理函数。Python 收到字典，C++ 收到 JSON。先按 handle 筛选目标再更新数据。|Register a handler by event name. Python receives a dictionary and C++ receives JSON. Filter by handle before editing the object.
+on_pick|picking|订阅 picked。点云中同一个点移动后，原始数组索引不变，世界坐标会变。C++ 用 onEvent 注册。|Subscribe to picked. Moving a cloud changes a point’s world coordinates but preserves its input index. Use onEvent in C++.
+on_viewer_status|runtime|接收当前视图之后的 viewer_status 变化。返回取消订阅的函数。初始状态另用 is_viewer_ready 查询。|Subscribe to future viewer_status changes for this view. Call the returned function to unsubscribe. Read the initial state with is_viewer_ready.
+on_transform|target_trajectory|订阅手柄拖动产生的 transformed。读取 world_transform.position，重算轨迹。C++ 用 onEvent 注册。|Subscribe to transformed from the manipulator. Read world_transform.position to recompute a path. Use onEvent in C++.
+on_log|runtime|订阅 log 事件。要分批读取之前的记录，使用 read_logs。|Subscribe to log events. Use read_logs to fetch earlier entries in batches.
+wait_for_event:waitForEvent|load_mesh_and_labels|等待指定事件，可传入筛选函数。默认等待两秒。检查返回的 optional 再读事件。|Wait for an event by name, optionally with a filter. The default timeout is two seconds. Check the optional before reading the event.
+spin|runtime|阻塞并处理事件，连接关闭时返回。需要执行自己的循环时用 poll_events。|Block and process events until the connection closes. Use poll_events when running your own loop.
+keep_running|runtime|脚本画完图后保持运行，直到断开连接或按 Ctrl+C。退出时关闭连接。|Keep a script alive after drawing. A disconnect or Ctrl+C ends the loop and closes the connection.
+poll_events|runtime|处理已排队的事件后返回。在 Python 中用 auto_events=False 选择手动分发。|Process queued events without blocking. Select manual dispatch in Python with auto_events=False.
+set_log_config|runtime|设置最低日志级别和输出目标，缩小排查范围。|Set the minimum log level and destinations to narrow down a problem.
+read_logs|runtime|按序号分页读取日志。把返回的下一序号传给下次调用的 after_seq。|Read logs in batches. Use the returned cursor as after_seq for the next request.
+@event|事件字段|Event fields
+picked|picking|先核对 handle。点云命中时 point_index 从 0 开始。point_world 是当前世界坐标，平移对象不会重排输入数组。|Check handle first. A cloud hit has a zero-based point_index. The point_world coordinates follow the object while the input order stays fixed.
+transformed|target_trajectory|拖动物体时，先看 handle 就知道哪个物体动了。轨迹示例用 world_transform.position 作为新的终点坐标。|Check handle to see which object moved. The path example uses world_transform.position as the new endpoint.
+widget_changed|scene_slider|按控件 ID 注册后，回调从 value 取得新值。用同一位置比较拖动中和松手后的回调。|Register by control ID and read the new value from value. Compare callbacks during a drag and after release at the same position.
+viewer_status|runtime|view_id 指明视图，scene_id 指明它绑定的场景，ready 表示当前是否连接了 Viewer。|Use view_id to identify the view, scene_id for its scene and ready for viewer availability.
+@host|本机运行环境|Local runtime
+install_host|install|安装匹配版本的运行环境。可传入本地构建路径或匹配的离线安装包，返回安装路径。|Install the matching runtime. Pass a local build or a matching archive for offline setup. The result is the path.
+is_host_running|runtime|检查指定 WebSocket 地址上的 Host 是否响应。|Check whether the host responds at the given WebSocket address.
+find_host_executable:findHostExecutable|install|查找可运行的 Host。未找到时返回空的 optional。|Locate the host executable. An empty optional means none was found.
+start_host|runtime|显式启动 Host。普通绘图从 open 开始即可。|Start a host explicitly. For a simple drawing, open handles startup.
+ensure_host_running|runtime|确认 Host 可用，必要时启动。|Check for an available host and start one if necessary.
+stop_host|runtime|停止由当前模块启动的 Host。先确认其他客户端已经用完它。|Stop the host started by this module. Check that other clients have finished using it.
+@vue|Vue 组件与组合式函数|Vue component and composables
+FrameVizViewer|vue|传入 name，按需指定 sceneId 或 viewId。ready 表示渲染核心就绪，registered 才能读到分配的视图和场景 ID。|Pass name and optionally sceneId or viewId. The ready event gives you the rendering core. Read the assigned IDs from registered.
+useFrameViz|vue|管理连接和已注册的 Viewer。用 connectionState 读取连接状态，用 viewers 查已注册的视图。|Manage the connection and registered viewers. Inspect connectionState for connectivity and viewers for registrations.
+useFrameVizConnection|slider_app|需要在 Vue 页面显示连接状态时，读取 connectionStatus 和 error。可以用 retry 重新连接。|Show connectionStatus and error in the Vue page. Call retry to reconnect.

@@ -1,8 +1,12 @@
 # FrameViz
 
-[中文](README.zh-CN.md) · [Examples](examples/README.md) · [API contract](docs/API_Definition.md) · [Changelog](CHANGELOG.md)
+[中文](README.zh-CN.md) · [Website](https://frameviz.qqfly.net/) · [Tutorials](https://frameviz.qqfly.net/docs/) · [API reference](https://frameviz.qqfly.net/api/) · [Examples](examples/README.md) · [Changelog](CHANGELOG.md)
 
-Draw and interact with 3D data from **Python or C++**, in a desktop window, browser, or your **Vue** application. FrameViz provides object handles, NumPy/array input, instancing, camera control, picking events, and transform handles. A local Rust Host keeps scene state; a Three.js viewer renders it.
+Plot and inspect 3D data in **Python or C++**. Pick a point to find its row in a NumPy array, or drag a target to recalculate a path. Both languages can work on the same scene, so you can adjust a running C++ program’s plot from a Python prompt.
+
+[Try picking a point](https://frameviz.qqfly.net/docs/picking/#live) or [drag a path endpoint in two views](https://frameviz.qqfly.net/docs/target_trajectory/#live) in your browser. No installation required.
+
+FrameViz runs in a desktop window, a browser, or a **Vue** app. A local Rust host manages the scene and a Three.js viewer renders it. See the [API contract](docs/API_Definition.md) for implementation details.
 
 **FrameViz 0.5.2** · [Python on PyPI](https://pypi.org/project/frameviz/0.5.2/) · [Desktop runtime, C++ SDK, and examples](https://github.com/qqfly/frameviz/releases/tag/v0.5.2)
 

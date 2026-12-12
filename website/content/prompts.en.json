@@ -1,0 +1,19 @@
+{
+  "同一个方块，两个相机。运行前安装 frameviz==0.5.2。": "One box, two cameras. Install frameviz==0.5.2.",
+  "试着只转动左边的相机，然后按 Enter 移动方块。": "Orbit just the left camera. Press Enter to move the box.",
+  "比较两个视角里的方块，按 Enter 退出。": "Compare the two views. Press Enter to close.",
+  "保持观察位置不变，依次切换三种投影。": "Switch projection with a fixed camera pose.",
+  "透视投影。按 Enter 切换到正交投影。": "Perspective. Press Enter for orthographic.",
+  "正交投影。按 Enter 使用示例内参。": "Orthographic. Press Enter for calibrated intrinsics.",
+  "针孔投影。主点向右偏移了约 75 像素。按 Enter 退出。": "Pinhole. The principal point is 75 pixels right of center. Press Enter to exit.",
+  "用一个句柄同时更新 512 个方块的高度和颜色。": "Update the height and color of 512 boxes with one handle.",
+  "按 Enter 一次更新所有方块。": "Press Enter to update all 512 boxes.",
+  "高处和低处的方块交换了高度和颜色。按 Enter 退出。": "Peaks and valleys have swapped heights and colors. Press Enter to exit.",
+  "用两个独立相机看同一条轨迹。运行前安装 frameviz==0.5.2 和 numpy。": "View one trajectory from two cameras. Install frameviz==0.5.2 and numpy.",
+  "将两个视图并排，拖动斜视图的终点。按 Enter 退出。": "Place the two views side by side. Drag the handle in the side view. Press Enter to exit.",
+  "同一批坐标，先画 50 个点，再补到 2,000 个，最后只看网格。": "Use the same data for 50 points, 2,000 points and two meshes.",
+  "当前有 {len(xyz[::step])} 个点。按 Enter 继续。": "Showing {len(xyz[::step])} points. Press Enter to continue.",
+  "现在只显示两个网格。按 Enter 退出。": "Only the two meshes are visible. Press Enter to exit.",
+  "请在另一个终端运行 move_box，结束后按 Enter。": "Run move_box in another terminal, then press Enter here.",
+  "再按一次 Enter 关闭视图。": "Press Enter again to close the view."
+}

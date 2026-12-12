@@ -1,0 +1,14 @@
+{
+  "origin": "http://127.0.0.1:4173",
+  "base": "/",
+  "icp": {
+    "text": "粤ICP备2026094704号",
+    "url": "https://beian.miit.gov.cn"
+  },
+  "police": {
+    "text": "粤公网安备44030002014762号",
+    "url": "https://beian.mps.gov.cn/#/query/webSearch?code=44030002014762"
+  },
+  "preview": true,
+  "publicOrigin": "https://frameviz.qqfly.net"
+}

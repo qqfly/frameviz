@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(Handoff LANGUAGES CXX)
+find_package(frameviz 0.5.0 CONFIG REQUIRED)
+add_executable(move_box main.cpp)
+target_compile_features(move_box PRIVATE cxx_std_17)
+target_link_libraries(move_box PRIVATE frameviz::cpp)

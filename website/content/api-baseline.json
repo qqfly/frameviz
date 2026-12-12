@@ -1,0 +1,521 @@
+{
+  "C++ frameviz::Viz::connect": [
+    "static std::unique_ptr<Viz> connect(const std::string &url = \"ws://127.0.0.1:9527\", const std::string &view_id = \"\", std::chrono::seconds timeout = std::chrono::seconds(10), bool autoEvents = true);"
+  ],
+  "C++ frameviz::Viz::open": [
+    "static std::unique_ptr<Viz> open(const std::string &url = \"ws://127.0.0.1:9527\", const std::string &title = \"FrameViz\", int width = 800, int height = 600, bool windowDecorations = true, const std::optional<std::string>& shareScene = std::nullopt, int windowMode = 2, bool autoEvents = true, const InitialViewOptions &initial = {});"
+  ],
+  "C++ frameviz::ensureHostRunning": [
+    "void ensureHostRunning(const std::string &ws_url = \"ws://127.0.0.1:9527\", double timeout_sec = 10.0, bool headless = false);"
+  ],
+  "C++ frameviz::findHostExecutable": [
+    "std::optional<std::string> findHostExecutable();"
+  ],
+  "C++ frameviz::isHostRunning": [
+    "bool isHostRunning(const std::string &ws_url = \"ws://127.0.0.1:9527\", double timeout_sec = 0.2);"
+  ],
+  "C++ frameviz::startHost": [
+    "void startHost(const std::string &ws_url = \"ws://127.0.0.1:9527\", double timeout_sec = 10.0, bool headless = false);"
+  ],
+  "C++ frameviz::stopHost": [
+    "void stopHost();"
+  ],
+  "C++ viz->addArrow": [
+    "Handle addArrow(Vec3 start = {0.0f, 0.0f, 0.0f}, Vec3 end = {0.0f, 0.0f, 1.0f}, float radius = 0.05f, Color color = {1.0f, 1.0f, 1.0f}, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addAxes": [
+    "Handle addAxes(float length = 1.0f, float radius = 0.02f, Vec3 pos = {0.0f, 0.0f, 0.0f}, Quat quat = {0.0f, 0.0f, 0.0f, 1.0f}, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addBox": [
+    "Handle addBox(Vec3 size = {1.0f, 1.0f, 1.0f}, Vec3 pos = {0.0f, 0.0f, 0.0f}, Quat quat = {0.0f, 0.0f, 0.0f, 1.0f}, Color color = {1.0f, 1.0f, 1.0f}, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addCone": [
+    "Handle addCone(float radius = 0.5f, float height = 1.0f, Vec3 pos = {0.0f, 0.0f, 0.0f}, Quat quat = {0.0f, 0.0f, 0.0f, 1.0f}, Color color = {1.0f, 1.0f, 1.0f}, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addCylinder": [
+    "Handle addCylinder(float radius = 0.5f, float height = 1.0f, Vec3 pos = {0.0f, 0.0f, 0.0f}, Quat quat = {0.0f, 0.0f, 0.0f, 1.0f}, Color color = {1.0f, 1.0f, 1.0f}, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addInstances": [
+    "Handle addInstances(InstanceType type, const std::vector<float> &positions, const std::vector<float> &quats = {}, const std::vector<float> &scales = {}, const std::vector<Color> &colors = {}, std::optional<Color> uniform_color = std::nullopt, std::optional<float> alpha = std::nullopt, const std::optional<Vec3> &size = std::nullopt, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addLines": [
+    "Handle addLines(const std::vector<float> &positions, const std::vector<uint32_t> &indices = {}, float width = 1.0f, Color color = {1.0f, 1.0f, 1.0f}, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addMesh": [
+    "Handle addMesh(const std::vector<float> &vertices, const std::vector<uint32_t> &faces, FacesFormat format = FacesFormat::TRI, Color color = {1.0f, 1.0f, 1.0f}, const std::vector<Color> &face_colors = {}, std::optional<float> alpha = std::nullopt, bool wireframe = false, bool smooth_shading = true, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addNode": [
+    "Handle addNode(const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addPlane": [
+    "Handle addPlane(float width = 1.0f, float height = 1.0f, Vec3 pos = {0.0f, 0.0f, 0.0f}, Quat quat = {0.0f, 0.0f, 0.0f, 1.0f}, Color color = {0.5f, 0.5f, 0.5f}, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addPoints": [
+    "Handle addPoints(const std::vector<float> &positions, Color color = {1.0f, 1.0f, 1.0f}, float size = 1.0f, const SceneNodeOptions &node = {});",
+    "Handle addPoints(const std::vector<float> &positions, const std::vector<Color> &colors, float size = 1.0f, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addSphere": [
+    "Handle addSphere(float radius = 0.5f, Vec3 pos = {0.0f, 0.0f, 0.0f}, Quat quat = {0.0f, 0.0f, 0.0f, 1.0f}, Color color = {1.0f, 1.0f, 1.0f}, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addText2D": [
+    "Handle addText2D(const std::string &text, int x = 10, int y = 10, int font_size = 14, Color color = {1.0f, 1.0f, 1.0f});"
+  ],
+  "C++ viz->addText3D": [
+    "Handle addText3D(const std::string &text, Vec3 pos, int font_size = 14, Color color = {1.0f, 1.0f, 1.0f}, const std::optional<std::string> &background_color = std::nullopt, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->addWidget": [
+    "Handle addWidget(const std::string &kind, const std::string &label, const json &value = nullptr, const json &options = json::object());"
+  ],
+  "C++ viz->attachGizmo": [
+    "void attachGizmo(Handle handle, std::optional<int> mask = std::nullopt, float size = 1.0f, std::optional<std::string> scale_mode = std::nullopt);"
+  ],
+  "C++ viz->clear": [
+    "void clear();"
+  ],
+  "C++ viz->cloneObject": [
+    "Handle cloneObject(Handle handle);"
+  ],
+  "C++ viz->close": [
+    "void close();"
+  ],
+  "C++ viz->detachGizmo": [
+    "void detachGizmo();"
+  ],
+  "C++ viz->exportHtml": [
+    "void exportHtml(const std::string &path, const json &animation = nullptr);"
+  ],
+  "C++ viz->getAlpha": [
+    "float getAlpha(Handle handle);"
+  ],
+  "C++ viz->getCameraControls": [
+    "json getCameraControls();"
+  ],
+  "C++ viz->getCameraPose": [
+    "CameraPose getCameraPose();"
+  ],
+  "C++ viz->getCameraView": [
+    "json getCameraView(CameraFrame frame = CameraFrame::World);"
+  ],
+  "C++ viz->getColor": [
+    "std::optional<Color> getColor(Handle handle);"
+  ],
+  "C++ viz->getDisplayState": [
+    "json getDisplayState(bool includeBounds = false);"
+  ],
+  "C++ viz->getPickConfig": [
+    "json getPickConfig();"
+  ],
+  "C++ viz->getTransform": [
+    "Pose getTransform(Handle handle, TransformSpace space = TransformSpace::Local);"
+  ],
+  "C++ viz->getTransformMatrix": [
+    "std::array<double, 16> getTransformMatrix( Handle handle, TransformSpace space = TransformSpace::Local);"
+  ],
+  "C++ viz->getViewConfig": [
+    "json getViewConfig();"
+  ],
+  "C++ viz->getWidget": [
+    "json getWidget(const Handle &widget);"
+  ],
+  "C++ viz->getWidgetValue": [
+    "json getWidgetValue(const Handle &widget);"
+  ],
+  "C++ viz->isObjectAlive": [
+    "bool isObjectAlive(Handle handle);"
+  ],
+  "C++ viz->listWidgets": [
+    "json listWidgets();"
+  ],
+  "C++ viz->loadMesh": [
+    "Handle loadMesh(const std::string &url, Vec3 pos = {0.0f, 0.0f, 0.0f}, Quat quat = {0.0f, 0.0f, 0.0f, 1.0f}, Vec3 scale = {1.0f, 1.0f, 1.0f}, std::optional<Color> color = std::nullopt, const SceneNodeOptions &node = {});"
+  ],
+  "C++ viz->offWidgetChange": [
+    "void offWidgetChange(const Handle &widget);"
+  ],
+  "C++ viz->onEvent": [
+    "void onEvent(const std::string &name, EventHandler handler);"
+  ],
+  "C++ viz->onWidgetChange": [
+    "void onWidgetChange(const Handle &widget, EventHandler handler, bool append = false);"
+  ],
+  "C++ viz->pollEvents": [
+    "void pollEvents();"
+  ],
+  "C++ viz->removeObject": [
+    "void removeObject(Handle handle);"
+  ],
+  "C++ viz->removeObjects": [
+    "void removeObjects(const std::vector<Handle> &handles);"
+  ],
+  "C++ viz->removeWidget": [
+    "void removeWidget(const Handle &widget);"
+  ],
+  "C++ viz->resetCamera": [
+    "void resetCamera(const std::string &mode = \"fit_scene\", const std::string &fit_handle = \"\");"
+  ],
+  "C++ viz->sceneId": [
+    "std::string sceneId() const;"
+  ],
+  "C++ viz->screenshot": [
+    "std::vector<uint8_t> screenshot(const std::string &path = \"\", const std::optional<json> &cameraView = std::nullopt, const std::optional<int> &width = std::nullopt, const std::optional<int> &height = std::nullopt);"
+  ],
+  "C++ viz->setAlpha": [
+    "void setAlpha(Handle handle, float alpha);"
+  ],
+  "C++ viz->setCameraControls": [
+    "void setCameraControls(const json &config);"
+  ],
+  "C++ viz->setCameraView": [
+    "void setCameraView(const CameraViewOptions &options);"
+  ],
+  "C++ viz->setColor": [
+    "void setColor(Handle handle, Color rgba);"
+  ],
+  "C++ viz->setGeometryScale": [
+    "void setGeometryScale(Handle handle, Vec3 scale);"
+  ],
+  "C++ viz->setGizmoMode": [
+    "void setGizmoMode(std::optional<int> mask = std::nullopt, std::optional<float> size = std::nullopt, std::optional<std::string> scale_mode = std::nullopt);"
+  ],
+  "C++ viz->setObjectMetadata": [
+    "void setObjectMetadata(Handle handle, const std::optional<std::string> &name, const json &tags);"
+  ],
+  "C++ viz->setObjectTransforms": [
+    "void setObjectTransforms(const std::vector<TransformItem> &items);"
+  ],
+  "C++ viz->setParent": [
+    "void setParent(Handle handle, const std::optional<Handle> &parent, const std::optional<RigidPose> &localTransform = std::nullopt);"
+  ],
+  "C++ viz->setPickConfig": [
+    "void setPickConfig(const json &config);"
+  ],
+  "C++ viz->setRenderMode": [
+    "void setRenderMode(const std::string &mode);"
+  ],
+  "C++ viz->setTransform": [
+    "void setTransform(Handle handle, Vec3 pos, Quat quat);",
+    "void setTransform(Handle handle, const RigidPose &pose);"
+  ],
+  "C++ viz->setView": [
+    "void setView(const std::string &view_preset, bool fit_all = true);"
+  ],
+  "C++ viz->setViewConfig": [
+    "void setViewConfig(const json &config);"
+  ],
+  "C++ viz->setVisible": [
+    "void setVisible(Handle handle, bool visible);"
+  ],
+  "C++ viz->setWidgetValue": [
+    "void setWidgetValue(const Handle &widget, const json &value, bool emit = false);"
+  ],
+  "C++ viz->updateInstances": [
+    "void updateInstances(Handle handle, const std::vector<float> &positions = {}, const std::vector<float> &quats = {}, const std::vector<float> &scales = {}, const std::vector<Color> &colors = {}, std::optional<Color> uniform_color = std::nullopt, std::optional<float> alpha = std::nullopt);"
+  ],
+  "C++ viz->viewId": [
+    "std::string viewId() const;"
+  ],
+  "C++ viz->waitForEvent": [
+    "std::optional<json> waitForEvent(const std::string &event_name, std::chrono::seconds timeout = std::chrono::seconds(2));",
+    "std::optional<json> waitForEvent(const std::string &event_name, std::function<bool(const json &)> filter, std::chrono::seconds timeout = std::chrono::seconds(2));"
+  ],
+  "C++ viz->waitForViewer": [
+    "bool waitForViewer(std::chrono::seconds timeout = std::chrono::seconds(10));"
+  ],
+  "Python fv.Orthographic": [
+    "fv.Orthographic(*, ortho_height) -> dict"
+  ],
+  "Python fv.Pinhole": [
+    "fv.Pinhole(*, fx, fy, cx, cy, image_size, distortion=None) -> dict"
+  ],
+  "Python fv.connect": [
+    "fv.connect(url: Optional[str]=None, view_id: Optional[str]=None, timeout: float=10.0, auto_events: bool=True) -> Viz"
+  ],
+  "Python fv.destroy_scene": [
+    "fv.destroy_scene(scene_id: str, url: Optional[str]=None, timeout: float=10.0) -> None"
+  ],
+  "Python fv.destroy_view": [
+    "fv.destroy_view(view_id: str, url: Optional[str]=None, timeout: float=10.0) -> None"
+  ],
+  "Python fv.ensure_host_running": [
+    "fv.ensure_host_running(ws_url: str=DEFAULT_WS_URL, timeout: float=10.0) -> str"
+  ],
+  "Python fv.install_host": [
+    "fv.install_host(path=None) -> Path"
+  ],
+  "Python fv.is_host_running": [
+    "fv.is_host_running(ws_url: str=DEFAULT_WS_URL, timeout: float=0.2) -> bool"
+  ],
+  "Python fv.list_hosts": [
+    "fv.list_hosts() -> List[Dict[str, Any]]"
+  ],
+  "Python fv.list_scenes": [
+    "fv.list_scenes(url: Optional[str]=None, timeout: float=10.0) -> List[Dict[str, Any]]"
+  ],
+  "Python fv.list_views": [
+    "fv.list_views(url: Optional[str]=None, timeout: float=10.0) -> List[Dict[str, Any]]"
+  ],
+  "Python fv.open": [
+    "fv.open(url: Optional[str]=None, share_scene: Optional[str]=None, title: str='FrameViz', width: int=800, height: int=600, window_decorations: bool=True, x: Optional[int]=None, y: Optional[int]=None, window_mode: Optional[int]=None, timeout: float=10.0, performance_mode: str='balanced', auto_events: bool=True, reuse_browser: bool=True, *, camera_view=None, camera_controls=None, view_config=None) -> Viz"
+  ],
+  "Python fv.start_host": [
+    "fv.start_host(ws_url: str=DEFAULT_WS_URL, timeout: float=10.0, ws_port: Optional[int]=None, headless: bool=False, prefer_browser: bool=False, runtime_path: Optional[Path]=None) -> str"
+  ],
+  "Python fv.stop_host": [
+    "fv.stop_host() -> None"
+  ],
+  "Python viz.add_arrow": [
+    "viz.add_arrow(start: Vec3=(0, 0, 0), end: Vec3=(0, 0, 1), radius: float=0.05, color: Color='white', **node_options: Any) -> str"
+  ],
+  "Python viz.add_axes": [
+    "viz.add_axes(length: float=1.0, radius: float=0.02, pos: Optional[Vec3]=None, quat: Optional[Quat]=None, **node_options: Any) -> str"
+  ],
+  "Python viz.add_box": [
+    "viz.add_box(size: Vec3=(1, 1, 1), pos: Optional[Vec3]=None, quat: Optional[Quat]=None, color: Color='white', **node_options: Any) -> str"
+  ],
+  "Python viz.add_cone": [
+    "viz.add_cone(radius: float=0.5, height: float=1.0, pos: Optional[Vec3]=None, quat: Optional[Quat]=None, color: Color='white', **node_options: Any) -> str"
+  ],
+  "Python viz.add_cylinder": [
+    "viz.add_cylinder(radius: float=0.5, height: float=1.0, pos: Optional[Vec3]=None, quat: Optional[Quat]=None, color: Color='white', **node_options: Any) -> str"
+  ],
+  "Python viz.add_instances": [
+    "viz.add_instances(type: str, positions: np.ndarray, quats: Optional[np.ndarray]=None, scales: Optional[np.ndarray]=None, colors: Optional[np.ndarray]=None, color: Optional[Color]=None, alpha: Optional[float]=None, size: Optional[Vec3]=None, params: Optional[Dict[str, Any]]=None, **node_options: Any) -> str"
+  ],
+  "Python viz.add_lines": [
+    "viz.add_lines(positions: np.ndarray, indices: Optional[np.ndarray]=None, width: float=1.0, color: Color='white', **node_options: Any) -> str"
+  ],
+  "Python viz.add_mesh": [
+    "viz.add_mesh(vertices: np.ndarray, faces: Union[np.ndarray, Dict[str, np.ndarray]], normals: Optional[np.ndarray]=None, colors: Optional[np.ndarray]=None, color: Optional[Color]=None, faces_format: str='tri', alpha: Optional[float]=None, wireframe: bool=False, smooth_shading: bool=True, **node_options: Any) -> str"
+  ],
+  "Python viz.add_node": [
+    "viz.add_node(*, parent=None, name=None, tags=None, position=None, quaternion=None, pose=None) -> str"
+  ],
+  "Python viz.add_plane": [
+    "viz.add_plane(width: float=1.0, height: float=1.0, pos: Optional[Vec3]=None, quat: Optional[Quat]=None, color: Color='gray', **node_options: Any) -> str"
+  ],
+  "Python viz.add_points": [
+    "viz.add_points(positions: np.ndarray, colors: Optional[np.ndarray]=None, size: float=1.0, color: Optional[Color]=None, **node_options: Any) -> str"
+  ],
+  "Python viz.add_sphere": [
+    "viz.add_sphere(radius: float=0.5, pos: Optional[Vec3]=None, quat: Optional[Quat]=None, color: Color='white', **node_options: Any) -> str"
+  ],
+  "Python viz.add_text_2d": [
+    "viz.add_text_2d(text: str, x: int=10, y: int=10, font_size: int=14, color: Color='white') -> str"
+  ],
+  "Python viz.add_text_3d": [
+    "viz.add_text_3d(text: str, pos: Optional[Vec3]=None, font_size: int=14, color: Color='white', background_color: Optional[str]=None, **node_options: Any) -> str"
+  ],
+  "Python viz.add_widget": [
+    "viz.add_widget(kind: str, label: str, value: Any=None, *, parent: Optional[str]=None, minimum: Optional[float]=None, maximum: Optional[float]=None, step: Optional[float]=None, choices: Optional[Sequence[str]]=None, update_mode: str='commit') -> str"
+  ],
+  "Python viz.attach_gizmo": [
+    "viz.attach_gizmo(handle: str, size: Optional[float]=None, mask: Optional[int]=None, scale_mode: Optional[str]=None) -> None"
+  ],
+  "Python viz.attach_scene": [
+    "viz.attach_scene(scene_id: str) -> None"
+  ],
+  "Python viz.clear": [
+    "viz.clear() -> None"
+  ],
+  "Python viz.clear_pick_highlight": [
+    "viz.clear_pick_highlight() -> None"
+  ],
+  "Python viz.clone_object": [
+    "viz.clone_object(handle: str) -> str"
+  ],
+  "Python viz.close": [
+    "viz.close() -> None"
+  ],
+  "Python viz.describe_scene": [
+    "viz.describe_scene() -> str"
+  ],
+  "Python viz.detach_gizmo": [
+    "viz.detach_gizmo() -> None"
+  ],
+  "Python viz.enable_keyboard_shortcuts": [
+    "viz.enable_keyboard_shortcuts(enabled: bool=True) -> None"
+  ],
+  "Python viz.export_html": [
+    "viz.export_html(path, *, animation=None) -> None"
+  ],
+  "Python viz.get_alpha": [
+    "viz.get_alpha(handle: str) -> float"
+  ],
+  "Python viz.get_camera_controls": [
+    "viz.get_camera_controls() -> Dict[str, Any]"
+  ],
+  "Python viz.get_camera_pose": [
+    "viz.get_camera_pose() -> Dict[str, Any]"
+  ],
+  "Python viz.get_camera_view": [
+    "viz.get_camera_view(*, frame='world') -> Dict[str, Any]"
+  ],
+  "Python viz.get_color": [
+    "viz.get_color(handle: str) -> Optional[List[float]]"
+  ],
+  "Python viz.get_display_state": [
+    "viz.get_display_state(*, include_bounds: bool=False) -> Dict[str, Any]"
+  ],
+  "Python viz.get_lan_view_link": [
+    "viz.get_lan_view_link() -> str"
+  ],
+  "Python viz.get_pick_config": [
+    "viz.get_pick_config() -> Dict[str, Any]"
+  ],
+  "Python viz.get_picked_info": [
+    "viz.get_picked_info() -> Dict[str, Any]"
+  ],
+  "Python viz.get_transform": [
+    "viz.get_transform(handle: str, space: str='local', *, matrix: bool=False) -> Dict[str, Any]"
+  ],
+  "Python viz.get_view_config": [
+    "viz.get_view_config() -> Dict[str, Any]"
+  ],
+  "Python viz.get_viewer_url": [
+    "viz.get_viewer_url() -> str"
+  ],
+  "Python viz.get_visible": [
+    "viz.get_visible(handle: str) -> bool"
+  ],
+  "Python viz.get_widget": [
+    "viz.get_widget(widget_id: str) -> Dict[str, Any]"
+  ],
+  "Python viz.get_widget_value": [
+    "viz.get_widget_value(widget_id: str) -> Any"
+  ],
+  "Python viz.is_object_alive": [
+    "viz.is_object_alive(handle: str) -> bool"
+  ],
+  "Python viz.is_viewer_ready": [
+    "viz.is_viewer_ready() -> bool"
+  ],
+  "Python viz.keep_running": [
+    "viz.keep_running() -> None"
+  ],
+  "Python viz.list_objects": [
+    "viz.list_objects(include_internal: bool=False) -> List[Dict[str, Any]]"
+  ],
+  "Python viz.list_widgets": [
+    "viz.list_widgets() -> List[Dict[str, Any]]"
+  ],
+  "Python viz.load_mesh": [
+    "viz.load_mesh(url: str, pos: Optional[Vec3]=None, quat: Optional[Quat]=None, scale: Optional[Vec3]=None, color: Optional[Color]=None, **node_options: Any) -> str"
+  ],
+  "Python viz.off_widget_change": [
+    "viz.off_widget_change(widget_id: str) -> None"
+  ],
+  "Python viz.on": [
+    "viz.on(event_type: str, handler: EventHandler) -> None"
+  ],
+  "Python viz.on_log": [
+    "viz.on_log(handler: EventHandler) -> None"
+  ],
+  "Python viz.on_pick": [
+    "viz.on_pick(handler: EventHandler) -> None"
+  ],
+  "Python viz.on_transform": [
+    "viz.on_transform(handler: EventHandler) -> None"
+  ],
+  "Python viz.on_viewer_status": [
+    "viz.on_viewer_status(handler: EventHandler) -> Callable[[], None]"
+  ],
+  "Python viz.on_widget_change": [
+    "viz.on_widget_change(widget_id: str, handler: EventHandler, *, append: bool=False) -> None"
+  ],
+  "Python viz.poll_events": [
+    "viz.poll_events() -> None"
+  ],
+  "Python viz.read_logs": [
+    "viz.read_logs(after_seq: int=0, limit: int=100) -> Tuple[int, List[Dict[str, Any]]]"
+  ],
+  "Python viz.remove": [
+    "viz.remove(handle: str) -> None"
+  ],
+  "Python viz.remove_objects": [
+    "viz.remove_objects(handles: List[str]) -> None"
+  ],
+  "Python viz.remove_widget": [
+    "viz.remove_widget(widget_id: str) -> None"
+  ],
+  "Python viz.reset_camera": [
+    "viz.reset_camera(mode: str='fit_scene', fit_handle: Optional[str]=None) -> None"
+  ],
+  "Python viz.scene_id": [
+    "viz.scene_id -> str"
+  ],
+  "Python viz.screenshot": [
+    "viz.screenshot(path=None, *, camera_view=None, width=None, height=None) -> bytes"
+  ],
+  "Python viz.set_alpha": [
+    "viz.set_alpha(handle: str, alpha: float) -> None"
+  ],
+  "Python viz.set_camera_controls": [
+    "viz.set_camera_controls(zoom_to_cursor: Optional[bool]=None, orbit_enabled: Optional[bool]=None, pan_enabled: Optional[bool]=None, zoom_enabled: Optional[bool]=None, rotate_sensitivity: Optional[float]=None, pan_sensitivity: Optional[float]=None, zoom_sensitivity: Optional[float]=None, damping: Optional[bool]=None, mouse_preset: Optional[str]=None, mouse_buttons: Optional[Dict[str, str]]=None) -> None"
+  ],
+  "Python viz.set_camera_view": [
+    "viz.set_camera_view(*, eye=None, target=None, up=None, fov=None, position=None, quaternion=None, reference_frame=UNSET, projection=None, clipping=None) -> None"
+  ],
+  "Python viz.set_color": [
+    "viz.set_color(handle: str, color: Color) -> None"
+  ],
+  "Python viz.set_geometry_scale": [
+    "viz.set_geometry_scale(handle: str, scale: Vec3) -> None"
+  ],
+  "Python viz.set_gizmo_mode": [
+    "viz.set_gizmo_mode(mask: Optional[int]=None, size: Optional[float]=None, scale_mode: Optional[str]=None) -> None"
+  ],
+  "Python viz.set_log_config": [
+    "viz.set_log_config(min_level: str='info', sinks: Optional[List[Dict[str, Any]]]=None) -> None"
+  ],
+  "Python viz.set_object_metadata": [
+    "viz.set_object_metadata(handle: str, *, name=None, tags=None) -> None"
+  ],
+  "Python viz.set_object_transforms": [
+    "viz.set_object_transforms(items: List[Dict[str, Any]]) -> None"
+  ],
+  "Python viz.set_parent": [
+    "viz.set_parent(handle: str, parent: Optional[str], *, local_transform=None) -> None"
+  ],
+  "Python viz.set_performance_mode": [
+    "viz.set_performance_mode(mode: str='quality') -> None"
+  ],
+  "Python viz.set_pick_config": [
+    "viz.set_pick_config(enabled: Optional[bool]=None, mode: Optional[str]=None, button: Optional[int]=None, ctrl_modifier: Optional[bool]=None, highlight_color: Optional[Color]=None, marker_size: Optional[float]=None, point_threshold: Optional[float]=None, line_threshold: Optional[float]=None) -> None"
+  ],
+  "Python viz.set_render_mode": [
+    "viz.set_render_mode(mode: str='solid') -> None"
+  ],
+  "Python viz.set_transform": [
+    "viz.set_transform(handle: str, pos: Optional[Vec3]=None, quat: Optional[Quat]=None, scale: Optional[Vec3]=None, *, position: Optional[Vec3]=None, quaternion: Optional[Quat]=None, pose=None, geometry_scale: Optional[Vec3]=None) -> None"
+  ],
+  "Python viz.set_view": [
+    "viz.set_view(view: str='home', fit_all: bool=True) -> None"
+  ],
+  "Python viz.set_view_config": [
+    "viz.set_view_config(show_grid: Optional[bool]=None, show_ground: Optional[bool]=None, show_axes: Optional[bool]=None, grid_color: Optional[Color]=None, grid_sub_color: Optional[Color]=None, axes_length: Optional[float]=None, axes_radius: Optional[float]=None, axes_size: Optional[float]=None, background: Optional[Color]=None, *, show_widgets: Optional[bool]=None) -> None"
+  ],
+  "Python viz.set_visible": [
+    "viz.set_visible(handle: str, visible: bool) -> None"
+  ],
+  "Python viz.set_widget_value": [
+    "viz.set_widget_value(widget_id: str, value: Any, *, emit: bool=False) -> None"
+  ],
+  "Python viz.spin": [
+    "viz.spin() -> None"
+  ],
+  "Python viz.update_instances": [
+    "viz.update_instances(handle: str, positions: Optional[np.ndarray]=None, quats: Optional[np.ndarray]=None, scales: Optional[np.ndarray]=None, colors: Optional[np.ndarray]=None, color: Optional[Color]=None, alpha: Optional[float]=None) -> None"
+  ],
+  "Python viz.update_text_2d": [
+    "viz.update_text_2d(handle: str, text: Optional[str]=None, x: Optional[float]=None, y: Optional[float]=None, font_size: Optional[int]=None, color: Optional[Color]=None) -> None"
+  ],
+  "Python viz.update_text_3d": [
+    "viz.update_text_3d(handle: str, text: Optional[str]=None, pos: Optional[Vec3]=None, font_size: Optional[int]=None, color: Optional[Color]=None) -> None"
+  ],
+  "Python viz.view_id": [
+    "viz.view_id -> str"
+  ],
+  "Python viz.wait_for_viewer": [
+    "viz.wait_for_viewer(timeout: float=10.0) -> bool"
+  ]
+}

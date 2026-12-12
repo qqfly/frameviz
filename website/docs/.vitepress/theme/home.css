@@ -1,0 +1,139 @@
+:where(.product) *{box-sizing:border-box}
+:where(.product){--ink:#101f37;--blue:#1456cd;--muted:#51647b;--line:#dde5ed;--navy:#101e32;--mono:"SFMono-Regular",Menlo,Consolas,monospace;color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;scroll-padding-top:15px}
+:where(.product),:where(.product) h1,:where(.product) h2,:where(.product) h3,:where(.product) figure,:where(.product) p{margin:0}
+:where(.product) a,:where(.product) button{color:var(--blue);text-decoration:none;cursor:pointer}
+:where(.product) a:hover{text-decoration:underline;text-underline-offset:4px}
+:where(.product) button{border:0;padding:0;background:none;font:inherit}
+:where(.product) img{display:block;max-width:100%}
+:where(.product) a:focus-visible,:where(.product) button:focus-visible,:where(.product) input:focus-visible{outline:3px solid #ed8b0d;outline-offset:3px}
+:where(.product) .wrap{max-width:1240px;width:90%;margin:auto}
+:where(.product) header{border-bottom:1px solid var(--line)}
+:where(.product) .nav,:where(.product) .brand,:where(.product) nav,:where(.product) .actions,:where(.product) .caption,:where(.product) .subhead,:where(.product) .cap,:where(.product) .bar,:where(.product) .bar strong,:where(.product) .control,:where(.product) .links,:where(.product) figcaption,:where(.product) footer,:where(.product) .dialoghead,:where(.product) .button{display:flex;align-items:center}
+:where(.product) .nav{height:69px}
+:where(.product) .brand{font-size:23px;color:var(--ink);font-weight:720;letter-spacing:-.8px;gap:9px}
+:where(.product) .brand img{width:40px}
+:where(.product) .brand:hover,:where(.product) .button:hover,:where(.product) .objects a:hover{text-decoration:none}
+:where(.product) .version{color:var(--muted);font:12px var(--mono);padding:3px 6px;border:1px solid var(--line);border-radius:5px;margin-left:12px}
+:where(.product) nav{margin-left:auto;gap:34px;font-size:14px;font-weight:550}
+:where(.product) nav a{color:var(--ink)}
+:where(.product) nav a:hover{color:var(--blue)}
+:where(.product) .git{border-left:1px solid var(--line);padding-left:30px}
+:where(.product) .hero,:where(.product) .feature{display:grid;grid-template-columns:38% 58.5%;justify-content:space-between;align-items:center}
+:where(.product) .hero{padding:42px 0 32px}
+:where(.product) .eyebrow{font-size:14px;color:var(--blue);font-weight:600;display:flex;align-items:center;gap:10px}
+:where(.product) .eyebrow:before{content:"";display:inline-block;width:26px;height:2px;background:var(--blue)}
+:where(.product) h1{font-size:clamp(34px,3.65vw,52px);line-height:1.19;letter-spacing:-.035em;margin:18px 0 19px;font-weight:740}
+:where(.product) em{font-style:normal;color:var(--blue)}
+:where(.product) .intro p,:where(.product) .copy p{color:#354960;max-width:26em;line-height:1.84}
+:where(.product) .intro p:not(.note){font-size:17px}
+:where(.product) .actions{gap:12px;margin-top:25px}
+:where(.product) .button,:where(.product) .advance{justify-content:center;gap:14px;font-size:15px;line-height:1.5;font-weight:590;padding:11px 19px;color:var(--ink);border:1px solid #bfcddd;border-radius:7px;white-space:nowrap}
+:where(.product) .button:hover{background:#f3f7fc;border-color:#96a9c0}
+:where(.product) .primary,:where(.product) .advance{background:var(--blue);color:white;border-color:var(--blue)}
+:where(.product) .primary:hover,:where(.product) .advance:hover{background:#1046af;border-color:#1046af}
+:where(.product) p.note{color:var(--muted);font-size:14px;line-height:1.7;margin-top:16px;max-width:30em}
+:where(.product) .demo{min-width:0}
+:where(.product) .workbench{border:1px solid #ccd8e6;box-shadow:0 12px 36px #1c477013,0 2px 5px #1b385a09;border-radius:13px;overflow:hidden;background:#fff}
+:where(.product) .bar,:where(.product) .caption,:where(.product) .subhead,:where(.product) .control,:where(.product) .dialoghead{justify-content:space-between}
+:where(.product) .bar,:where(.product) .control{padding:0 18px;gap:12px}
+:where(.product) .bar{height:46px;justify-content:flex-start;font-size:14px;border-bottom:1px solid var(--line)}
+:where(.product) .bar strong{gap:8px}
+:where(.product) .bar svg{fill:none;stroke:var(--blue);stroke-width:1.65;width:20px}
+:where(.product) .bar button{margin-left:auto;color:var(--muted);font-size:13px}
+:where(.product) .bar button span{font-size:17px;vertical-align:-1px}
+:where(.product) .faint{font-size:12px;color:var(--muted);border-left:1px solid var(--line);padding-left:12px}
+:where(.product) .stage{display:grid;grid-template-columns:62% 38%;background:#f9fbfd}
+:where(.product) #cloud{position:relative;align-self:center;isolation:isolate;user-select:none}
+:where(.product) #cloud img{width:100%;height:auto}
+:where(.product) #shifted,:where(.product) #path,:where(.product) #dots{position:absolute;inset:0;width:100%;height:100%}
+:where(.product) #shifted,:where(.product) #path{opacity:0;transition:opacity .28s}
+:where(.product) #path{color:#1d62df;pointer-events:none}
+:where(.product) .moved #shifted,:where(.product) .moved #path{opacity:1}
+:where(.product) #dots button{position:absolute;width:clamp(30px,9%,44px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%;touch-action:manipulation;display:grid;place-items:center;transition:left .36s,top .36s}
+:where(.product) #dots button:before{content:"";display:block;width:35%;aspect-ratio:1;background:#296cdd;box-shadow:0 2px 4px #133f8a2e,0 0 0 2px white;border-radius:3px}
+:where(.product) #dots button[aria-pressed=true]:before,:where(.product) #dots button:hover:before{background:#fa661a;box-shadow:0 0 0 3px white,0 0 0 5px #ed651f,0 0 0 11px #ff9f6338;border-radius:50%}
+:where(.product) #tag{position:absolute;display:grid;place-items:center;pointer-events:none;transform:translate(-50%,-50%);width:24px;height:24px;border-radius:50%;color:white;background:#ce480d;font:700 14px var(--mono);box-shadow:0 0 0 2px #fff,0 0 0 4px #f3722b,0 0 0 9px #ff831e2e;transition:left .36s,top .36s}
+:where(.product) .terminal{background:var(--navy);color:#f6f9ff;padding:3px 18px;display:flex;flex-direction:column;justify-content:space-evenly}
+:where(.product) .terminal section{display:flex;flex-direction:column;justify-content:center;flex:1;padding:10px 0}
+:where(.product) .terminal section+section{border-top:1px solid #354357}
+:where(.product) .cap{gap:10px;color:#bac6d8;font-size:12px;margin-bottom:5px}
+:where(.product) .cap b{font:600 13px var(--mono);color:#7ac9ff}
+:where(.product) #pylog b{color:#ffcc73}
+:where(.product) code,:where(.product) pre{font-family:var(--mono)}
+:where(.product) .terminal code{font-size:clamp(11px,.96vw,14px);line-height:1.65;white-space:pre}
+:where(.product) .terminal i{color:#ffb46f;font-style:normal;font-weight:bold}
+:where(.product) .shiftcmd,:where(.product) .pending{color:#97aac3}
+:where(.product) .moving .shiftcmd{color:white}
+:where(.product) .control{min-height:63px;border-top:1px solid var(--line);font-size:14px;color:#354960}
+:where(.product) .advance{font-size:14px;padding:8px 14px}
+:where(.product) .caption{font-size:13px;color:var(--muted);padding:12px 2px 0;gap:8px}
+:where(.product) .caption a,:where(.product) .subhead a,:where(.product) .links a,:where(.product) .minor{font-weight:550;white-space:nowrap}
+:where(.product) .catalog{padding:26px 0 53px;border-top:1px solid var(--line)}
+:where(.product) h2{font-size:32px;line-height:1.35;letter-spacing:-.025em}
+:where(.product) .subhead{font-size:15px}
+:where(.product) .subhead h2{font-size:26px}
+:where(.product) .objects{margin-top:22px;display:grid;grid-template-columns:repeat(8,1fr)}
+:where(.product) .objects a{display:flex;flex-direction:column;align-items:center;color:var(--ink);text-align:center;padding:4px 0 9px;position:relative}
+:where(.product) .objects a+a:before{content:"";position:absolute;left:0;top:12%;height:76%;border-left:1px solid var(--line)}
+:where(.product) .objects a:hover{color:var(--blue)}
+:where(.product) .objects img{width:80%;max-width:126px;aspect-ratio:396/288;transition:transform .2s;object-fit:contain;margin-bottom:12px}
+:where(.product) .objects a:hover img{transform:translateY(-5px)}
+:where(.product) .objects b{font-size:15px}
+:where(.product) .objects small{font-size:12px;color:var(--muted);line-height:1.6;margin-top:4px}
+:where(.product) .band{background:#f5f8fc;border-block:1px solid #e6ecf3}
+:where(.product) .feature{padding:65px 0}
+:where(.product) .copy p{margin:15px 0}
+:where(.product) .links{gap:20px;flex-wrap:wrap;margin-top:22px;font-size:15px}
+:where(.product) figure{min-width:0}
+:where(.product) .offline{border:1px solid #cfdae7;border-radius:10px;overflow:hidden;background:white}
+:where(.product) figcaption{font-size:14px;color:var(--muted);gap:18px;justify-content:space-between;padding:14px 0}
+:where(.product) output{font:14px var(--mono);min-width:5ch}
+:where(.product) #playerBox{background:#f8fafc;position:relative}
+:where(.product) iframe{display:block;width:100%;border:none;aspect-ratio:1.55;min-height:255px}
+:where(.product) .offline figcaption{border-top:1px solid var(--line);padding:12px 16px;font-size:13px}
+:where(.product) .offline #status{flex:1}
+:where(.product) .minor{display:inline-block;margin-top:16px;font-size:14px}
+:where(.product) footer{padding:30px 0;gap:25px;color:var(--muted);font-size:14px}
+:where(.product) footer span{margin-right:auto}
+:where(.product) dialog{max-width:min(92vw,710px);max-height:88dvh;padding:0;border:0;border-radius:14px;box-shadow:0 12px 90px #1222363b;color:var(--ink)}
+
+:where(.product) dialog::backdrop{background:#061c3890}
+:where(.product) .dialoghead{background:white;position:sticky;z-index:1;top:0;padding:14px 26px;border-bottom:1px solid var(--line);font-size:20px}
+:where(.product) #close{font-size:26px;color:var(--muted);padding:0 5px}
+:where(.product) .paper{padding:15px 26px 30px;line-height:1.8;font-size:15px}
+:where(.product) .paper p{margin:10px 0}:where(.product) .sys{color:var(--muted);font-size:14px}
+:where(.product) .paper h3{margin-top:1.3em}
+:where(.product) pre{font-size:13px;padding:15px 16px;background:#11223a;color:white;line-height:1.7;overflow:auto;border-radius:7px}
+:where(.product) .paper code{font-size:.9em;overflow-wrap:anywhere}
+@media(max-width:1180px){
+:where(.product) .wrap{width:92%}:where(.product) .hero,:where(.product) .feature{grid-template-columns:36% 61.5%}:where(.product) .intro p:not(.note){font-size:16px}:where(.product) .terminal{padding:2px 12px}:where(.product) .button{gap:9px;padding:10px 14px;font-size:14px}:where(.product) .actions{gap:8px}:where(.product) .control{font-size:13px}:where(.product) .objects small{font-size:11px}:where(.product) .objects b{font-size:14px}:where(.product) .stage{grid-template-columns:auto 211px}
+}
+@media(max-width:1000px){
+:where(.product) .hero{display:flex;flex-direction:column;gap:33px;max-width:740px;align-items:stretch;padding-top:35px}:where(.product) .intro{position:relative}:where(.product) .intro p,:where(.product) .intro p.note{max-width:100%}:where(.product) .intro p.note{font-size:13px;margin-top:10px}:where(.product) .actions{position:absolute;right:0;top:48px;flex-direction:column;margin:0;align-items:stretch}:where(.product) .objects{grid-template-columns:repeat(4,1fr);gap:20px 0}:where(.product) .objects a:nth-child(5):before{display:none}:where(.product) .objects small{font-size:12px}:where(.product) .stage{grid-template-columns:62% 38%}:where(.product) .terminal{padding:3px 16px}:where(.product) .terminal code{font-size:13px}:where(.product) .feature{grid-template-columns:1fr;gap:28px;max-width:740px}:where(.product) .copy p{max-width:100%}:where(.product) .copy br{display:none}:where(.product) .links{margin:13px 0 0}:where(.product) .copy h2{font-size:27px}:where(.product) .copy .minor{margin-top:10px}:where(.product) .catalog{max-width:740px}
+}
+@media(max-width:720px){
+:where(.product) .wrap{width:90%}:where(.product) .nav{height:60px}:where(.product) .brand{font-size:20px;gap:6px}:where(.product) .brand img{width:34px}:where(.product) .version,:where(.product) nav .git{display:none}:where(.product) nav{gap:16px;font-size:13px}:where(.product) .actions{position:static;flex-direction:row;margin-top:18px;gap:10px}:where(.product) .actions .button{flex:auto;gap:6px;padding:10px 8px}:where(.product) .hero{gap:24px;padding:28px 0 30px}:where(.product) h1{margin:12px 0 14px;font-size:clamp(28px,8.6vw,45px);line-height:1.18}:where(.product) .intro p:not(.note){font-size:15px;line-height:1.7}:where(.product) .eyebrow{font-size:13px}:where(.product) .stage{grid-template-columns:1fr}:where(.product) .bar{height:40px;padding:0 12px}:where(.product) .terminal{display:grid;grid-template-columns:1fr 1fr;padding:8px 9px;gap:0}:where(.product) .terminal section{padding:3px}:where(.product) .terminal section+section{border:0}:where(.product) .terminal #hit{border-left:1px solid #41536b;padding-left:10px}:where(.product) .terminal #pylog{display:none}:where(.product) .terminal code{font-size:clamp(10px,2.88vw,14px)}:where(.product) .cap{gap:6px;font-size:11px}:where(.product) .cap b{font-size:12px}:where(.product) .caption{font-size:11px}:where(.product) .control{padding:10px 12px;gap:8px;min-height:54px;font-size:12px}:where(.product) .advance{font-size:12px;padding:8px 10px}:where(.product) .catalog{padding:25px 0 32px}:where(.product) .subhead h2{font-size:23px}:where(.product) .feature{padding:42px 0}:where(.product) .copy h2{font-size:24px}:where(.product) .copy p{font-size:15px}:where(.product) .objects img{width:86%;margin-bottom:8px}:where(.product) .objects b{font-size:13px}:where(.product) .objects small{font-size:11px;max-width:8em}:where(.product) .objects{gap:12px 0}:where(.product) .paper,:where(.product) .dialoghead{padding-left:17px;padding-right:17px}:where(.product) .dialoghead{font-size:17px}:where(.product) .offline figcaption{gap:10px;padding:10px;font-size:12px}:where(.product) .links{gap:13px}:where(.product) footer{gap:12px;flex-wrap:wrap;font-size:13px}:where(.product) footer span{flex-basis:100%}
+}
+@media(max-width:500px){:where(.product) .objects{grid-template-columns:repeat(2,1fr)}:where(.product) .objects a:nth-child(odd):before{display:none}:where(.product) .objects img{width:70%}:where(.product) .objects b{font-size:15px}:where(.product) .objects small{font-size:12px;max-width:100%}}
+@media(max-width:380px){:where(.product) nav a:nth-child(3){display:none}:where(.product) .caption{font-size:10px}:where(.product) .button span{display:none}:where(.product) #tag{font-size:11px}:where(.product) #row0,:where(.product) #row1{font-size:9px}:where(.product) .control{padding:9px 8px}:where(.product) .advance{padding:7px 8px}:where(.product) .intro p.note{font-size:12px}}
+@media(prefers-reduced-motion:reduce){:where(.product) *{transition:none!important}}
+
+@media(min-width:1001px) and (max-height:800px){
+:where(.product) .hero{padding:32px 0 23px}:where(.product) .catalog{padding-top:22px}:where(.product) .objects{margin-top:14px}:where(.product) .objects img{max-width:112px;margin-bottom:7px}:where(.product) .nav{height:64px}
+}
+@media(max-width:720px){:where(.product) #tag{width:19px;height:19px;font-size:12px;box-shadow:0 0 0 2px #fff,0 0 0 3px #f3722b,0 0 0 6px #ff831e2e}}
+:where(.product) .intro p{text-wrap:pretty}:where(.product) .terminal{min-width:0}
+:where(.product) .terminal code{white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:420px){:where(.product) .terminal code{font-size:11px}}
+@media(max-width:360px){:where(.product) .terminal code{font-size:10px}}
+
+:where(.product) .bylang{display:flex;gap:22px}
+@media(max-width:810px){:where(.product) .nav .duo{display:none}}
+@media(max-width:635px){:where(.product) .bylang{gap:12px;font-size:13px}:where(.product) .bylang a:first-child{display:none}}
+@media(max-width:380px){:where(.product) .nav .api{display:none}}
+
+@media(max-width:560px){:where(.product) .bar strong{gap:5px;font-size:13px}:where(.product) .bar{gap:6px}:where(.product) .bar .faint{font-size:11px;padding-left:6px}}
+@media(max-width:420px){:where(.product) .bar strong svg{display:none}:where(.product) .bar .faint{padding:0;border:0}}
+@media(max-width:366px){:where(.product) .bar strong{font-size:12px}:where(.product) .bar button span{display:none}:where(.product) .bar .faint{font-size:10px}:where(.product) .bar{padding:0 7px;gap:3px}:where(.product) .bar button{padding:0}}
+
+:where(.product) #row1{min-height:3.2em}

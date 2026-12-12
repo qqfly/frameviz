@@ -1,8 +1,12 @@
 # FrameViz
 
-[English](README.md) · [示例目录](examples/README.md) · [API 约定](docs/API_Definition.md) · [更新日志](CHANGELOG.md)
+[English](README.md) · [官网](https://frameviz.qqfly.net/zh/) · [教程](https://frameviz.qqfly.net/zh/docs/) · [API 参考](https://frameviz.qqfly.net/zh/api/) · [示例源码](examples/README.md) · [更新日志](CHANGELOG.md)
 
-用 **Python 或 C++** 绘制并交互操作三维数据，显示在桌面窗口、浏览器或你的 **Vue** 应用里。FrameViz 提供对象句柄、NumPy/数组输入、实例化、相机控制、拾取事件和 Gizmo。Rust Host 在本地维护场景，Three.js Viewer 负责渲染。
+用 **Python 或 C++** 画出三维数据，直接在图上调试。点一下点云里的异常点，就能查到它在 NumPy 数组里的行号。拖动轨迹终点，程序会重新计算整条曲线。C++ 程序运行时，还可以用 Python 连上它正在显示的场景，调整图中的对象。
+
+不用安装，打开浏览器就能试试[点选点云](https://frameviz.qqfly.net/zh/docs/picking/#live)和[在两个视图里拖动轨迹终点](https://frameviz.qqfly.net/zh/docs/target_trajectory/#live)。
+
+三维图可以显示在桌面窗口、浏览器或自己的 **Vue** 应用里。本地的 Rust Host 管理场景，Three.js Viewer 负责渲染。接口细节见 [API 约定](docs/API_Definition.md)。
 
 **FrameViz 0.5.2 正式版** · [PyPI Python SDK](https://pypi.org/project/frameviz/0.5.2/) · [桌面运行时、C++ SDK 和示例下载](https://github.com/qqfly/frameviz/releases/tag/v0.5.2)
 

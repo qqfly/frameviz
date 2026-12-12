@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.16)
+project(FrameVizApiExamples LANGUAGES CXX)
+find_package(frameviz CONFIG REQUIRED)
+foreach(name box widgets points camera)
+  add_executable(${name} ${name}.cpp)
+  target_compile_features(${name} PRIVATE cxx_std_17)
+  target_link_libraries(${name} PRIVATE frameviz::cpp)
+endforeach()

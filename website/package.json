@@ -1,0 +1,24 @@
+{
+  "name": "frameviz-docs",
+  "private": true,
+  "version": "0.5.2",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "prepare-site": "python3 tools/prepare.py",
+    "dev": "npm run prepare-site && vitepress dev docs",
+    "build": "npm run prepare-site && vitepress build docs && python3 tools/finish.py",
+    "check": "python3 tools/check.py",
+    "preview": "python3 -m http.server 4173 --bind 127.0.0.1 --directory dist",
+    "build:release": "npm run api:diff && SITE_PUBLIC=1 npm run build && npm run check",
+    "api:diff": "python3 tools/api_diff.py",
+    "test:browser": "python3 tools/browser.py --all"
+  },
+  "dependencies": {
+    "vitepress": "1.6.4",
+    "vue": "3.5.47"
+  },
+  "license": "MIT"
+}

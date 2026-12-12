@@ -1,0 +1,133 @@
+url ws_url|Host 的 WebSocket 地址。|WebSocket address of the host.
+share_scene shareScene|已有场景的 ID。省略时创建新场景。|Existing scene ID. Omit to create a scene.
+title|窗口标题。|Window title.
+width height|宽或高，单位为像素。|Width or height in pixels.
+window_decorations windowDecorations|是否显示原生窗口边框和标题栏。|Show native window decorations.
+x y|屏幕位置，单位为像素。|Screen position in pixels.
+window_mode windowMode|0 不打开窗口，1 打开浏览器，2 先尝试桌面窗口。Python 省略时会检查 App 版本。|0 skips opening a window, 1 opens a browser, 2 tries the desktop first. The Python default checks the app version.
+timeout timeout_sec|最长等待时间，单位为秒。|Maximum wait in seconds.
+performance_mode set_performance_mode.mode|performance 优先速度，quality 优先画质，balanced 介于两者之间。|Choose performance for speed, quality for detail or balanced for a compromise.
+auto_events autoEvents|关闭自动分发后，由程序主动轮询事件。|Disable automatic dispatch to poll for events yourself.
+reuse_browser|允许当前进程复用浏览器页面。对原生窗口无效。|Reuse a browser page managed by this process. Native windows are unaffected.
+camera_view cameraView|本次使用的相机位姿和投影设置。|Camera pose and projection for this operation.
+camera_controls|初始相机交互选项。|Initial camera input options.
+view_config|初始网格、坐标轴和背景设置。|Initial grid, axes and background settings.
+initial|用 InitialViewOptions 设置相机、鼠标操作和视图。|Set camera, input and display options with InitialViewOptions.
+view_id|目标视图 ID。可用 fv.list_views() 查询。|Target view ID. Inspect fv.list_views() in Python.
+scene_id|目标场景 ID。可用 fv.list_scenes() 查询。|Target scene ID. Inspect fv.list_scenes() in Python.
+size|操作手柄的尺寸。|Manipulator size.
+add_box.size add_instances.size|沿 X、Y、Z 的三条边长。|Box side lengths along X, Y and Z.
+add_points.size|点在屏幕上的大小，单位为像素。|Point size in pixels.
+pos position|相对参考坐标系的三维位置，顺序为 x、y、z。|Position in the reference frame, in xyz order.
+quat quaternion|旋转四元数，分量顺序为 x、y、z、w。|Orientation quaternion in xyzw order.
+color rgba|统一颜色。数值形式的 RGB 或 RGBA 分量在 0 到 1 之间。|Uniform color. Numeric RGB or RGBA channels range from 0 to 1.
+node_options node|父节点、名称、标签和局部位姿等节点属性。C++ 用 SceneNodeOptions。|Node properties such as parent, name, tags and local pose. C++ uses SceneNodeOptions.
+radius|半径，单位与场景坐标一致。|Radius in scene units.
+add_cylinder.height add_cone.height|几何体高度，单位与场景坐标一致。|Height in scene units.
+add_plane.width add_plane.height|平面的宽或高，单位与场景坐标一致。|Plane width or height in scene units.
+add_lines.width|线条粗细。|Line width.
+start end|箭头的起点或终点，各由三个坐标组成。|Tail or tip of the arrow as an xyz triple.
+length|每根轴的长度。|Length of each axis.
+text|要显示的文字。|Label text.
+font_size|文字的字号。|Label font size.
+background_color|文字背板颜色。|Label background color.
+handle|创建对象时返回的句柄。|Handle returned when the object was created.
+positions|N 个位置。Python 用 N×3 的 float32 数组，C++ 顺序填入 3N 个浮点数。|N positions. Supply an N×3 float32 array in Python or 3N packed floats in C++.
+colors|每个点或实例一个 RGB 三元组，数值范围为 0 到 1。与统一颜色二选一。|One RGB triple per point or instance, with channels in [0, 1]. Omit the uniform color.
+indices|每对索引定义一条线段。省略时依次连接。|One pair per segment. Omit to join consecutive vertices.
+vertices|V 个顶点。Python 用 V×3 数组，C++ 按 xyz 展开。|V vertices as a V×3 array in Python or packed xyz triples in C++.
+faces|三角形每面三个索引。多边形在 Python 传 counts 和 indices，在 C++ 每面先写顶点数。|Three indices per triangle. For polygons pass counts and indices in Python and prefix each face with its vertex count in C++.
+normals|每个顶点一条法线，形状为 V×3。|One normal per vertex, with shape V×3.
+add_mesh.colors|逐顶点颜色用 V×3，逐面颜色用 F×3，分量在 0 到 1 之间。|Use V×3 colors per vertex or F×3 per face, with channels in [0, 1].
+face_colors|每个面对应一种颜色。|One color per face.
+faces_format format|指定三角形或多边形索引的编码方式。|Choose triangle or polygon index encoding.
+alpha|整体不透明度。0 全透明，1 不透明。|Global opacity from 0 (transparent) to 1 (opaque).
+wireframe|是否绘制网格边线。|Draw mesh edges.
+smooth_shading|关闭后按面着色，可看清三角面之间的边界。|Disable smooth shading to see flat faces.
+load_mesh.url|Viewer 可以访问的 DAE 或 STL 文件地址。|A DAE or STL URL the viewer can reach.
+scale geometry_scale|沿三个轴缩放自身几何体，不改变子节点偏移。|Scale local geometry along three axes without scaling child offsets.
+type|整批实例共用的几何体类型。|Shape shared by every instance in the batch.
+quats|每个实例一个 xyzw 四元数，Python 数组形状为 N×4。|One xyzw quaternion per instance, shape N×4 in Python.
+scales|逐实例的三轴缩放，Python 数组形状为 N×3。|Three scale factors per instance, shape N×3 in Python.
+params|几何体的尺寸等公共参数。|Shared shape parameters such as dimensions.
+add_instances.color update_instances.color uniform_color|统一 RGB 颜色。透明度对整批实例生效。|Shared RGB color. Opacity applies to the entire batch.
+parent|父节点句柄。|Parent node handle.
+add_widget.parent|所在控件组的 ID。|Parent control group ID.
+name|用于识别对象的名字。|Name used to identify the object.
+tags|供程序筛选对象的标签。|Metadata tags for filtering objects.
+pose|位置与旋转组成的刚体位姿。|Rigid pose containing a position and an orientation.
+local_transform localTransform|相对新父节点的位姿。省略时保持原世界位姿。|Pose relative to the new parent. Omit to keep the world pose.
+items|每项包含一个对象句柄和它的新局部位姿。|Each entry pairs a handle with its new local pose.
+space|选择局部坐标系或世界坐标系。|Select local or world coordinates.
+matrix|是否在结果中包含变换矩阵。|Include a transformation matrix in the result.
+visible|设为 false 隐藏对象。|Set false to hide the object.
+handles|要删除的一组对象句柄。|Object handles to remove.
+include_internal|在结果中显示内部对象。|Include internal objects in the result.
+eye|相机所在位置。|Camera location.
+target|相机看向的目标点。|Point the camera looks at.
+up|指定相机上方的参考方向。|Reference up direction.
+fov|垂直视场角，单位为度。|Vertical field of view in degrees.
+reference_frame|挂载相机的节点句柄。传 None 可解除挂载。|Node that the camera follows. Pass None to detach.
+projection|传入针孔内参或正交投影设置。|Pinhole intrinsics or an orthographic projection.
+clipping|近、远裁剪距离或自动设置。|Near and far clipping distances or automatic clipping.
+frame|选择世界坐标系或相机的参考坐标系。|Read in the world or camera reference frame.
+fx fy|水平或垂直焦距，单位为像素。|Horizontal or vertical focal length in pixels.
+cx cy|主点的水平或垂直坐标，单位为像素。|Horizontal or vertical principal point coordinate in pixels.
+image_size|标定图像尺寸，先宽后高。|Calibration image size, width then height.
+distortion|可选的五个畸变系数。|Five optional distortion coefficients.
+ortho_height|正交相机沿画面高度覆盖的世界长度。|Vertical span of the orthographic view in world units.
+zoom_to_cursor|以光标所在位置为缩放中心。|Zoom around the cursor.
+orbit_enabled pan_enabled zoom_enabled|分别允许旋转、平移或缩放。|Enable orbit, pan or zoom independently.
+rotate_sensitivity pan_sensitivity zoom_sensitivity|调整对应操作的灵敏度。|Sensitivity for the corresponding camera action.
+damping|相机交互的阻尼。|Camera input damping.
+mouse_preset|鼠标预设，可选 cad 或 trackpad。|Mouse preset, either cad or trackpad.
+mouse_buttons|将鼠标按键映射到旋转、平移等操作。|Map mouse buttons to actions such as orbit and pan.
+show_grid show_ground|显示网格。show_ground 是旧名称。|Display the grid. The legacy alias is show_ground.
+show_axes|是否显示视图坐标轴。|Show the view axes.
+grid_color grid_sub_color|网格主线或次线的颜色。|Color of the major or minor grid lines.
+axes_length axes_size|坐标轴长度。axes_size 是旧名称。|Axis length. The legacy alias is axes_size.
+axes_radius|坐标轴的半径。|Axis radius.
+background|视图背景色。|View background color.
+show_widgets|是否显示场景控件。|Display scene controls.
+reset_camera.mode|对整个场景取景用 fit_scene，对单个对象用 fit_object。|Choose fit_scene for all objects or fit_object for one.
+fit_handle|要对准的对象句柄。|Handle to frame.
+view view_preset|预设方向，例如 home、front 或 top。|Preset orientation such as home, front or top.
+fit_all|切换朝向后是否同时调整取景范围。|Fit the scene after changing the orientation.
+set_render_mode.mode|solid 显示表面，wireframe 看线框，points 看顶点。|Choose solid for surfaces, wireframe for edges or points for vertices.
+enabled|打开或关闭这项功能。|Enable or disable this feature.
+include_bounds includeBounds|是否返回包围盒。|Include bounding boxes in the response.
+path|输出文件路径。|Destination file path.
+install_host.path|本地构建的路径或匹配版本的离线包。|Local build path or matching offline archive.
+animation|时间轴和对象关键帧。省略时只保存场景。|Timeline and object keyframes. Omit to save a still scene.
+set_pick_config.mode|object 高亮对象，point 标记命中位置。|Choose object to highlight an object or point to mark a hit.
+button|鼠标左、中、右键依次为 0、1、2。|Left, middle and right mouse buttons are 0, 1 and 2.
+ctrl_modifier|是否要求按住 Ctrl。|Require the Ctrl key.
+highlight_color|选中对象时使用的高亮色。|Object selection highlight color.
+marker_size|拾取标记大小，按世界单位指定。|Pick marker size in world units.
+point_threshold line_threshold|拾取点或线时的容差，按世界单位指定。|Point or line pick tolerance in world units.
+mask|位 0 到 2 分别允许沿 X、Y、Z 平移，位 3 到 5 控制绕三轴旋转。|Bits 0–2 enable X, Y and Z translation. Bits 3–5 enable rotation about those axes.
+scale_mode|screen 按屏幕尺度，world 按世界尺度。|Choose screen or world sizing.
+kind|控件类型，例如 number 或 button。|Control type, such as number or button.
+label|界面上的控件名称。|Control label shown to the user.
+value|控件的值，类型由 kind 决定。|Control value with a type determined by kind.
+minimum maximum|数值范围的下限或上限。|Lower or upper limit of a numeric control.
+step|每次调整数值的步长。|Numeric increment.
+choices|可供选择的选项。|Selectable options.
+update_mode|commit 在提交时触发，continuous 在值变化时触发。|Use commit on submission or continuous on each change.
+widget_id widget|创建控件时返回的 ID。|ID returned when the control was created.
+emit|写入值时是否也触发事件。|Send an event on a programmatic write.
+handler|接收事件数据的回调函数。|Callback that receives the event payload.
+append|追加回调。默认替换原有回调。|Append a handler. The default replaces existing callbacks.
+event_type event_name on.name|要订阅或等待的事件名称。|Name of the event to subscribe to or wait for.
+min_level|最低日志级别。|Minimum log level.
+sinks|日志输出目标及其配置。|Log destinations and their settings.
+after_seq|上次读取时返回的日志游标。|Cursor from the previous read.
+limit|单次最多返回的记录数。|Maximum entries per read.
+ws_port|Host 使用的 WebSocket 端口。|WebSocket port for the host.
+headless|以无界面方式启动 Host。|Start the host without a graphical interface.
+prefer_browser|优先使用浏览器。|Prefer the browser.
+runtime_path|本机运行环境的路径。|Path to the local runtime.
+filter|返回真时接收这个事件，否则继续等待。|Return true to accept the event, false to keep waiting.
+set_camera_view.options|通过 CameraViewOptions 指定相机位姿、投影或裁剪。|Set pose, projection or clipping with CameraViewOptions.
+add_widget.options|以 JSON 传入范围、步长、更新时机等设置。|JSON settings such as bounds, step and update mode.
+config|用 JSON 传入要修改的配置项。|Supply settings to change as a JSON object.
