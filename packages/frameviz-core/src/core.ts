@@ -424,6 +424,8 @@ export class FrameVizCore {
             const positions = this.getBufferTypedArray(part.positions) as Float32Array;
             const colors = part.colors ? this.getBufferTypedArray(part.colors) as Uint8Array : undefined;
             const points = this.geometryFactory!.createPoints(positions, colors, size, colors ? undefined : color);
+            // Vertex colors supply RGB only. Opacity belongs to the whole cloud.
+            if (colors && color[3] !== undefined) this.applyAlpha(points, color[3]);
             points.userData.pointOffset = offset;
             points.userData.hasVertexColors = Boolean(colors);
             offset += points.geometry.attributes.position.count;
@@ -1275,6 +1277,7 @@ export class FrameVizCore {
         }
         div.style.whiteSpace = "pre";
         div.style.pointerEvents = "none";
+        if (args.visible === false) div.style.display = "none";
         overlay.appendChild(div);
         this.overlays2d.set(handle, div);
         return;

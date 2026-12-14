@@ -48,6 +48,15 @@ release number is still undecided. Rebuild C++ consumers against matching header
 * Input handlers follow their View by default. Opt in to sibling inputs with
   Python `scope="scene"` or C++ `EventScope::Scene`. Widget values follow the Scene.
   Two pages displaying the same View share its inputs.
+  Both C++ `Viz::waitForEvent` overloads follow these rules. Pass the scope
+  after the timeout, for example `viz->waitForEvent("picked", std::chrono::seconds(2), EventScope::Scene)`.
+  The filter and result omit the private binding. Keep wait predicates short
+  and free of SDK calls since the client evaluates them on its event queue.
+* A 2D overlay belongs to its View, even when another View shares the Scene.
+  Use the owning `view_id` for raw overlay operations and supply `scene_id`
+  for raw 3D text updates and removal. A camera can fit objects in its
+  current Scene. Wrong scopes return `ERR_INVALID_SCOPE` and using a 3D
+  text operation on another 3D object type returns `ERR_INVALID_TYPE`.
 * For an independent camera, use `open(share_scene=...)`. Connecting to the same
   View observes the existing window. Only its creator can rebind it while
   connected, unless it calls `allow_external_attach(True)` or

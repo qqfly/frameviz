@@ -134,3 +134,32 @@ def test_separate_trial_packets(tmp_path):
         assert state['view_id'] == view and '42' in str(state['overlays'])
         assert 'token' not in run.stdout
     assert not record.exists()
+    assert json.loads((out/'moderator/integrity.json').read_text())['status'] == 'unchanged'
+
+
+def test_trial_detects_changed_scene(tmp_path):
+    import inspect_trial
+    import json
+    import frameviz as fv
+    from contextlib import closing
+    out = tmp_path / 'round'
+    with inspect_trial.trial(out, 77) as (_, view):
+        with closing(fv.connect(view_id=view)) as observer:
+            observer.add_box(name='unexpected')
+    assert json.loads((out/'moderator/integrity.json').read_text())['status'] == 'changed'
+    assert not (out/'B/integrity.json').exists()
+
+
+def test_trial_records_lost_observation(tmp_path, monkeypatch):
+    import inspect_trial
+    import json
+    from frameviz.exceptions import ConnectionError
+    from frameviz.viz import Viz
+
+    def disconnected(self):
+        raise ConnectionError('lost test connection')
+
+    out = tmp_path / 'round'
+    with inspect_trial.trial(out, 77):
+        monkeypatch.setattr(Viz, 'get_display_state', disconnected)
+    assert json.loads((out/'moderator/integrity.json').read_text())['status'] == 'unavailable'

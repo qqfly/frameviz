@@ -10,6 +10,7 @@ import tempfile
 from unittest.mock import patch
 
 import frameviz as fv
+from frameviz.exceptions import FrameVizError
 from test_standalone_viewer import ROOT, standalone_runtime
 
 DEMO = runpy.run_path(str(ROOT / 'examples/python/07_debugging/retain_failure.py'))
@@ -79,7 +80,18 @@ def trial(out, seed):
             history = DEMO['replay'](live, recorder, seed)
             png = recorder.view.screenshot(width=1100, height=680)
             write_packet(out, history, png, seed)
-            yield record, recorder.view.view_id
+            before = recorder.view.get_display_state()
+            try:
+                yield record, recorder.view.view_id
+            finally:
+                try:
+                    after = recorder.view.get_display_state()
+                    status = 'unchanged' if before == after else 'changed'
+                except (FrameVizError, RuntimeError, OSError):
+                    status = 'unavailable'
+                audit = out / 'moderator' / 'integrity.json'
+                audit.write_text(json.dumps({'status': status}) + '\n')
+                print('Retained display state at exit', status, flush=True)
 
 
 def main():

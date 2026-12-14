@@ -414,6 +414,10 @@ impl Host {
         }
     }
 
+    pub(crate) fn is_overlay(&self, handle: &str) -> bool {
+        self.overlays.contains_key(handle)
+    }
+
     pub(crate) fn has_view(&self, view_id: &str) -> bool {
         self.views.contains_key(view_id)
     }
@@ -555,10 +559,21 @@ impl Host {
                 if let Some(scope) = args.get("scene_id").and_then(Value::as_str) {
                     if scope != obj.scene_id { return Err(HostError::new("ERR_INVALID_SCOPE", "Object belongs to another scene")); }
                 }
+                if matches!(name, "update_text_3d" | "remove_text_3d") {
+                    if args.get("scene_id").is_none() {
+                        return Err(HostError::new("ERR_INVALID_SCOPE", "3D text requires its Scene"));
+                    }
+                    if obj.object_type != "text3d" {
+                        return Err(HostError::new("ERR_INVALID_TYPE", "Expected 3D text"));
+                    }
+                }
             }
             if let Some(obj) = self.overlays.get(handle) {
-                if let Some(scope) = args.get("view_id").and_then(Value::as_str) {
-                    if scope != obj.view_id { return Err(HostError::new("ERR_INVALID_SCOPE", "Overlay belongs to another view")); }
+                // remove_object with only a Scene is a 3D lookup. SDKs retry
+                // ERR_NOT_FOUND with a View when removing an overlay.
+                if !(name == "remove_object" && args.get("view_id").is_none())
+                    && args["view_id"].as_str() != Some(obj.view_id.as_str()) {
+                    return Err(HostError::new("ERR_INVALID_SCOPE", "Overlay requires its owning View"));
                 }
             }
         }
@@ -1624,7 +1639,9 @@ impl Host {
             }
             "reset_camera" => {
                 let view_id = self.require_string(args, "view_id")?;
-                if self.views.get(&view_id).is_some_and(|view| view.camera_mount.is_some()) {
+                let view = self.views.get(&view_id)
+                    .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "View not found"))?;
+                if view.camera_mount.is_some() {
                     return Err(HostError::new("ERR_INVALID_ARGS", "Set mounted camera pose with explicit reference_frame"));
                 }
                 let mode = self.get_optional_string(args, "mode").unwrap_or_else(|| "fit_scene".to_string());
@@ -1632,11 +1649,10 @@ impl Host {
                     let fit_handle = self
                         .get_optional_string(args, "fit_handle")
                         .ok_or_else(|| HostError::new("ERR_INVALID_ARGS", "fit_handle is required when mode=fit_object"))?;
-                    if !self.objects.contains_key(&fit_handle) {
-                        return Err(HostError::new(
-                            "ERR_NOT_FOUND",
-                            format!("Object not found: {}", fit_handle),
-                        ));
+                    let object = self.objects.get(&fit_handle)
+                        .ok_or_else(|| HostError::new("ERR_NOT_FOUND", format!("Object not found: {}", fit_handle)))?;
+                    if view.scene_id.as_deref() != Some(object.scene_id.as_str()) {
+                        return Err(HostError::new("ERR_INVALID_SCOPE", "Camera target belongs to another scene"));
                     }
                 }
                 self.add_log(

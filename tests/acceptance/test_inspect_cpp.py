@@ -30,10 +30,11 @@ def test_cpp_rejects_foreign_handles(lab):
     obj = b.add_box()
     instances = b.add_instances("sphere", [[0, 0, 0]], params={"radius": .1})
     text = b.add_text_3d("before")
+    overlay = b.add_text_2d('private')
     before = b.get_display_state()
     count = lab.cmd("get_resource_counts", {})["buffers"]
-    with probe("scope", a.view_id, obj, instances, text) as (_, rejected):
-        assert rejected == "7"
+    with probe("scope", a.view_id, obj, instances, text, overlay) as (_, rejected):
+        assert rejected == "11"
         assert lab.cmd("get_resource_counts", {})["buffers"] == count
     assert b.get_display_state() == before
 
@@ -101,6 +102,7 @@ def test_cpp_dynamic(lab):
         assert record["rotation"] == pytest.approx([0, 0, 0, 1])
         assert all(word in record['summary'] for word in ('Sample', 'Gain', 'Monitor'))
         assert "bounds=" not in record['summary']
+        assert record['summary'].splitlines()[0] == a.describe_scene().splitlines()[0]
         cloud = record['object']
         assert len(cloud['data']['chunks']) == 2 and cloud['data_seq'] == 2
         assert cloud['world_bounds']['max'][2] == 7
@@ -128,3 +130,31 @@ def test_cpp_picked_info(lab):
         assert record['handle'] == cloud and record['geometry_stale'] is False
     thread.join(timeout=3)
     assert not thread.is_alive()
+
+
+@pytest.mark.parametrize('mode', ['wait', 'filter', 'stale-wait'])
+def test_cpp_wait_event(lab, mode):
+    a, b = lab(), lab()
+    sibling = lab(share=a.scene_id)
+    with probe(mode, a.view_id):
+        for v in (b, sibling, a):
+            ws, snapshot = lab.page(v.view_id)
+            send(ws, snapshot, 'key_down', {'key': 'end' if v is a else 'foreign'})
+            assert lab.admin.wait_for_event('key_down', filter_fn=lambda d: d['view_id'] == v.view_id)
+        if mode == 'stale-wait':
+            original = a.scene_id
+            a.attach_scene(b.scene_id)
+            a.attach_scene(original)
+
+
+def test_cpp_scene_wait_and_widgets(lab):
+    a, b = lab(), lab()
+    sibling = lab(share=a.scene_id)
+    with probe('scene-wait', a.view_id, sibling.view_id):
+        for v in (b, sibling):
+            widget = v.add_widget('number', 'Gain', 1)
+            ws, snapshot = lab.page(v.view_id)
+            send(ws, snapshot, 'key_down', {'key': 'sibling'})
+            assert lab.admin.wait_for_event('key_down', filter_fn=lambda d: d['view_id'] == v.view_id)
+            assert send(ws, snapshot, 'set_widget_value', {'widget_id': widget, 'value': 2},
+                        command=True)['ok']

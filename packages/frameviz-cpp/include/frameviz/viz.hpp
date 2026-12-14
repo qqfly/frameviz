@@ -476,12 +476,16 @@ public:
 
   void pollEvents();
 
+  // Input events default to this View. Widget events always follow the Scene.
+  // Filters run on the event queue. Keep them short and free of SDK calls.
   std::optional<json> waitForEvent(const std::string &event_name,
-                               std::chrono::seconds timeout = std::chrono::seconds(2));
+                                   std::chrono::seconds timeout = std::chrono::seconds(2),
+                                   EventScope scope = EventScope::View);
 
   std::optional<json> waitForEvent(const std::string &event_name,
-                               std::function<bool(const json &)> filter,
-                               std::chrono::seconds timeout = std::chrono::seconds(2));
+                                   std::function<bool(const json &)> filter,
+                                   std::chrono::seconds timeout = std::chrono::seconds(2),
+                                   EventScope scope = EventScope::View);
 
 private:
   Viz(std::unique_ptr<FrameVizClient> client, const std::string &scene_id,

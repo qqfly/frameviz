@@ -1495,7 +1495,6 @@ json Viz::getPickedInfo() {
         return data.value("view_id", "") == m_viewId && data.value("request_id", "") == request;
       }, std::chrono::seconds(2));
   if (!event) throw std::runtime_error("Viewer did not answer the correlated query");
-  event->erase("_target");
   event->erase("request_id");
   return *event;
 }
@@ -1537,7 +1536,6 @@ json Viz::getPickConfig() {
   if (patch.contains("view_id")) {
     patch.erase("view_id");
   }
-  patch.erase("_target");
   json config = kPickConfigDefaults;
   config.merge_patch(patch);
   return config;
@@ -1647,7 +1645,8 @@ json Viz::listObjects(bool includeInternal) {
 std::string Viz::describeScene(bool includeBounds) {
   const auto state = getDisplayState(includeBounds);
   std::ostringstream out;
-  out << "Scene " << state.at("scene_id") << " View " << state.at("view_id")
+  out << "Scene " << state.at("scene_id").get<std::string>()
+      << " \xc2\xb7 View " << state.at("view_id").get<std::string>()
       << "\nCamera View " << state.at("camera_view");
   std::unordered_map<Handle, size_t> depths;
   for (const auto &row : state.at("objects")) {
@@ -1711,15 +1710,28 @@ RigidPose Viz::relativePose(const Handle &handle, const Handle &reference, const
   return {{float(p[0]), float(p[1]), float(p[2])}, {float(r[0]), float(r[1]), float(r[2]), float(r[3])}};
 }
 
+namespace {
+bool isBoundEvent(const std::string &name) {
+  return name == "key_down" || name == "picked" || name == "transformed" ||
+         name == "object_ready" || name == "object_failed" || name == "widget_changed" ||
+         name == "camera_pose_response" || name == "pick_info_response" || name == "pick_config_response";
+}
+
+bool matchesSource(const json &event, const json &receiver, EventScope scope) {
+  return event.value("scene_id", "") == receiver.at("scene_id") &&
+         (scope == EventScope::Scene ||
+          (event.value("view_id", "") == receiver.at("view_id") &&
+           event.value("binding_epoch", "") == receiver.at("epoch")));
+}
+} // namespace
+
 EventHandler Viz::scoped(EventHandler handler, EventScope scope) {
   std::weak_ptr<FrameVizClient> weak = m_client;
   return [weak, binding=m_binding, scope, handler=std::move(handler)](const json &event) {
     auto client = weak.lock();
     if (!client || !event.contains("_target")) return;
     const auto &target = event.at("_target");
-    if (event.value("scene_id", "") != target.at("scene_id")) return;
-    if (scope == EventScope::View && (event.value("view_id", "") != target.at("view_id") ||
-        event.value("binding_epoch", "") != target.at("epoch"))) return;
+    if (!matchesSource(event, target, scope)) return;
     try {
       client->sendCommand("check_binding", {{"view_id", target.at("view_id")}, {"_target", target}});
     } catch (const std::runtime_error &e) {
@@ -1734,9 +1746,7 @@ EventHandler Viz::scoped(EventHandler handler, EventScope scope) {
 }
 
 void Viz::onEvent(const std::string &name, EventHandler handler, EventScope scope) {
-  if (name == "key_down" || name == "picked" || name == "transformed" ||
-      name == "object_ready" || name == "object_failed" || name == "widget_changed" ||
-      name == "camera_pose_response" || name == "pick_info_response" || name == "pick_config_response")
+  if (isBoundEvent(name))
     handler = scoped(std::move(handler), name == "widget_changed" ? EventScope::Scene : scope);
   m_client->onEvent(name, std::move(handler));
 }
@@ -1751,15 +1761,41 @@ void Viz::onTransform(EventHandler handler, EventScope scope) {
 
 void Viz::pollEvents() { m_client->pollEvents(); }
 
-std::optional<json> Viz::waitForEvent(const std::string &event_name,
-                                    std::chrono::seconds timeout) {
-  return m_client->waitForEvent(event_name, timeout);
+std::optional<json> Viz::waitForEvent(const std::string &name,
+                                      std::chrono::seconds timeout, EventScope scope) {
+  return waitForEvent(name, {}, timeout, scope);
 }
 
-std::optional<json> Viz::waitForEvent(const std::string &event_name,
-                                    std::function<bool(const json &)> filter,
-                                    std::chrono::seconds timeout) {
-  return m_client->waitForEvent(event_name, std::move(filter), timeout);
+std::optional<json> Viz::waitForEvent(const std::string &name,
+                                      std::function<bool(const json &)> filter,
+                                      std::chrono::seconds timeout, EventScope scope) {
+  const auto receiver = target();
+  const bool bound = isBoundEvent(name);
+  if (name == "widget_changed") scope = EventScope::Scene;
+  // The client runs predicates under its event mutex. Validate queued events
+  // and in-flight waits outside the mutex, including after an external rebind.
+  auto check = [&] {
+    m_client->sendCommand("check_binding", {{"view_id", m_viewId}, {"_target", receiver}});
+  };
+  if (bound) check();
+  auto result = m_client->waitForEvent(name,
+      [receiver, bound, scope, filter=std::move(filter)](const json &event) {
+        if (bound) {
+          if (!event.contains("_target") || event.at("_target") != receiver ||
+              !matchesSource(event, receiver, scope)) return false;
+        } else if (event.contains("view_id") && event.at("view_id") != receiver.at("view_id")) {
+          return false;
+        }
+        if (!filter) return true;
+        json data = event;
+        data.erase("_target");
+        return filter(data);
+      }, timeout);
+  if (result) {
+    if (bound) check();
+    result->erase("_target");
+  }
+  return result;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

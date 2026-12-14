@@ -9,6 +9,36 @@ using namespace frameviz;
 int main(int argc, char **argv) try {
   const std::string url = std::getenv("FRAMEVIZ_HOST"), mode = argv[1];
   std::string line;
+  if (mode == "wait" || mode == "filter" || mode == "stale-wait") {
+    auto viz = Viz::connect(url, argv[2]);
+    std::cout << "ready" << std::endl;
+    if (mode == "stale-wait") std::getline(std::cin, line);
+    bool leaked = false;
+    auto own = [&](const json &data) {
+      leaked |= data.contains("_target") || data.at("view_id") != viz->viewId();
+      return data.at("key") == "end";
+    };
+    try {
+      auto event = mode == "filter" ? viz->waitForEvent("key_down", own)
+                                    : viz->waitForEvent("key_down");
+      if (mode == "stale-wait") return event ? 21 : 0;
+      if (!event || !own(*event) || leaked) return 22;
+    } catch (const std::runtime_error &e) {
+      if (mode != "stale-wait" || std::string(e.what()).find("ERR_VIEW_REBOUND") == std::string::npos) throw;
+    }
+    return 0;
+  }
+  if (mode == "scene-wait") {
+    auto viz = Viz::connect(url, argv[2]);
+    std::cout << "ready" << std::endl;
+    const auto timeout = std::chrono::seconds(3);
+    auto key = viz->waitForEvent("key_down", timeout, EventScope::Scene);
+    if (!key || key->contains("_target") || key->at("view_id") != argv[3]) return 23;
+    auto widget = viz->waitForEvent("widget_changed", timeout);
+    if (!widget || widget->contains("_target") || widget->at("scene_id") != viz->sceneId() ||
+        widget->at("value") != 2) return 24;
+    return 0;
+  }
   if (mode == "pick") {
     auto viz = Viz::connect(url, argv[2]);
     std::promise<json> delivered;
@@ -61,6 +91,10 @@ int main(int argc, char **argv) try {
     check([&]{ viz->updateInstances(argv[4], {1,2,3}); });
     check([&]{ viz->getVisible(argv[3]); });
     check([&]{ viz->updateText3D(argv[5], "wrong"); });
+    check([&]{ viz->isObjectAlive(argv[6]); });
+    check([&]{ viz->setVisible(argv[6], false); });
+    check([&]{ viz->setColor(argv[6], Color{1,0,0}); });
+    check([&]{ viz->resetCamera("fit_object", argv[3]); });
     std::cout << rejected << std::endl;
     std::getline(std::cin, line);
     viz->close();

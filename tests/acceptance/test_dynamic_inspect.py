@@ -230,3 +230,52 @@ def test_invalid_replacement_fields(lab):
     with pytest.raises(RuntimeError, match='ERR_INVALID_ARGS'):
         lab.cmd("update_points", dict(scene_id=v.scene_id, handle=h, positions=positions, parent="missing"))
     assert v.get_display_state() == before
+
+
+@pytest.mark.parametrize('count', [2, 500001])
+def test_vertex_color_alpha_live_and_reload(browser_runtime, count):
+    from contextlib import closing
+    _, pages, errors = browser_runtime
+    with closing(fv.open(window_mode=1)) as v:
+        page = pages[-1]
+        h = v.add_points([[0, 0, 0]], colors=[[1, 0, 0]])
+        wait_drawable(page, h)
+        v.set_alpha(h, .35)
+        pts = np.zeros((count, 3), dtype=np.float32)
+        colors = np.zeros_like(pts)
+        colors[:, 2] = 1
+        assert v.update_points(h, pts, colors=colors) == 2
+        assert v.get_alpha(h) == pytest.approx(.35)
+        v.get_picked_info()
+        for reload in (False, True):
+            if reload:
+                page.reload()
+                wait_drawable(page, h)
+            parts = page.evaluate("""h => {
+                const root = window.__FRAMEVIZ_CORE__.objects.get(h)
+                return (root.isGroup ? root.children : [root]).map(p => [
+                    p.material.opacity, p.material.transparent, p.material.vertexColors,
+                    p.geometry.attributes.color.getZ(0)
+                ])
+            }""", h)
+            assert len(parts) == (1 if count == 2 else 2)
+            for opacity, transparent, vertex, blue in parts:
+                assert opacity == pytest.approx(.35)
+                assert transparent and vertex and blue == 1
+        assert not errors
+
+
+def test_hidden_overlay_reload(browser_runtime):
+    from contextlib import closing
+    _, pages, errors = browser_runtime
+    with closing(fv.open(window_mode=1)) as v:
+        page = pages[-1]
+        h = v.add_text_2d('hidden-on-refresh')
+        label = page.get_by_text('hidden-on-refresh', exact=True)
+        label.wait_for(state='visible', timeout=3000)
+        v.set_visible(h, False)
+        label.wait_for(state='hidden', timeout=3000)
+        page.reload()
+        label.wait_for(state='attached', timeout=3000)
+        assert not label.is_visible()
+        assert not errors

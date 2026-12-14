@@ -196,6 +196,18 @@ impl ServerState {
             {
                 return Err(stale());
             }
+            // A generic handle can refer to either a Scene object or a View
+            // overlay. Resolve it before considering the producer exception.
+            // remove_object explicitly chooses one namespace and can retry
+            // a missing Scene object as a View overlay.
+            let handle = args["handle"].as_str();
+            let scoped_handle = name != "remove_object" && handle.is_some();
+            if scoped_handle && handle.is_some_and(|h| self.host.is_overlay(h)) {
+                args.as_object_mut()
+                    .unwrap()
+                    .entry("view_id")
+                    .or_insert_with(|| json!(view));
+            }
             let producer = !callback
                 && lease.creator == Some(id)
                 && self.clients[&id].scene_refs.contains(scene)
@@ -220,17 +232,9 @@ impl ServerState {
                     "Destination Scene does not exist",
                 ));
             }
-            if matches!(
-                name,
-                "get_color"
-                    | "get_alpha"
-                    | "get_visible"
-                    | "is_object_alive"
-                    | "update_instances"
-                    | "update_points"
-                    | "update_text_3d"
-                    | "clone_object"
-            ) {
+            // Bound commands inherit the Scene even when a custom client
+            // omits it. The Host validates every batch item before any write.
+            if scoped_handle || args["items"].is_array() {
                 args["scene_id"] = json!(scene);
             }
         }

@@ -591,3 +591,96 @@ def test_response_handler_binding(lab, name):
     assert [e['request_id'] for e in inbox] == ['current']
     assert a._client.wait_for_event(name, timeout=.2, filter_fn=lambda d: d['request_id'] == 'current')
     assert not a._client.wait_for_event(name, timeout=.1, filter_fn=lambda d: d['request_id'] == 'current')
+
+
+@pytest.mark.parametrize('shared', [False, True])
+@pytest.mark.parametrize('method', ['set_visible', 'set_color', 'is_object_alive',
+                                    'update_text_2d', 'remove_text_2d'])
+def test_overlay_scope(lab, shared, method):
+    a = lab()
+    b = lab(share=a.scene_id if shared else None)
+    h = b.add_text_2d('owner')
+    before = b.get_display_state()
+    with pytest.raises(RuntimeError, match='ERR_INVALID_SCOPE'):
+        if method.endswith('_2d'):
+            a._send_command(method, {'handle': h, 'text': 'wrong'})
+        else:
+            args = {'set_visible': [False], 'set_color': ['red'], 'is_object_alive': []}
+            getattr(a, method)(h, *args[method])
+    assert b.get_display_state() == before
+
+
+def test_overlay_same_view_and_rebound(lab):
+    a, b = lab(), lab()
+    observer = lab(view=a.view_id)
+    h = a.add_text_2d('live')
+    assert observer.is_object_alive(h)
+    observer.set_visible(h, False)
+    assert a.get_display_state()['overlays'][0]['data']['visible'] is False
+    observer.remove(h)
+    assert not a.is_object_alive(h)
+    a.allow_external_attach()
+    observer.attach_scene(b.scene_id)
+    new = observer.add_text_2d('new')
+    with pytest.raises(RuntimeError, match='ERR_VIEW_REBOUND'):
+        a.set_visible(new, False)
+
+
+@pytest.mark.parametrize('name', ['update_text_2d', 'remove_text_2d', 'set_visible',
+                                  'is_object_alive', 'update_text_3d', 'remove_text_3d'])
+def test_unbound_text_needs_explicit_scope(lab, name):
+    v = lab()
+    h = v.add_text_3d('test') if name.endswith('3d') else v.add_text_2d('test')
+    before = v.get_display_state()
+    with pytest.raises(RuntimeError, match='ERR_INVALID_SCOPE'):
+        lab.cmd(name, {'handle': h, 'visible': False, 'text': 'wrong'})
+    assert v.get_display_state() == before
+
+
+@pytest.mark.parametrize('name', ['update_text_3d', 'remove_text_3d'])
+def test_text_requires_text_object_and_scene(lab, name):
+    a, b = lab(), lab()
+    foreign = b.add_text_3d('other')
+    root = a.add_node()
+    a.add_box(parent=root)
+    original = a.get_display_state(), b.get_display_state()
+    for h, err in [(foreign, 'ERR_INVALID_SCOPE'), (root, 'ERR_INVALID_TYPE')]:
+        with pytest.raises(RuntimeError, match=err):
+            a._send_command(name, {'handle': h, 'text': 'wrong'})
+        assert (a.get_display_state(), b.get_display_state()) == original
+    b.update_text_3d(foreign, 'updated')
+    b._send_command('remove_text_3d', {'handle': foreign})
+    assert not b.is_object_alive(foreign)
+
+
+def test_camera_fit_scene_scope(lab):
+    a, b = lab(), lab()
+    box = b.add_box()
+    with pytest.raises(RuntimeError, match='ERR_INVALID_SCOPE'):
+        a.reset_camera(mode='fit_object', fit_handle=box)
+    lab(share=b.scene_id).reset_camera(mode='fit_object', fit_handle=box)
+
+
+@pytest.mark.parametrize('name,fields', [
+    ('set_alpha', {'alpha': .25}),
+    ('set_object_metadata', {'name': 'wrong'}),
+    ('get_transform', {}),
+    ('set_geometry_scale', {'geometry_scale': [2, 3, 4]}),
+    ('set_parent', {'parent': None}),
+    ('set_transform', {'pose': {'pos': [1, 0, 0]}}),
+    ('set_object_transforms', {'pose': {'pos': [1, 0, 0]}}),
+    ('set_object_alphas', {'alpha': .25}),
+    ('set_object_colors', {'rgba': [1, 0, 0, 1]}),
+    ('set_object_visibilities', {'visible': False}),
+])
+def test_bound_handle_without_explicit_scene(lab, name, fields):
+    a, b = lab(), lab()
+    local, foreign = a.add_box(), b.add_box()
+    before = a.get_display_state(), b.get_display_state()
+    args = dict(handle=foreign, **fields)
+    if name in ('set_object_transforms', 'set_object_alphas', 'set_object_colors',
+                'set_object_visibilities'):
+        args = {'items': [dict(handle=local, **fields), args]}
+    with pytest.raises(RuntimeError, match='ERR_INVALID_SCOPE'):
+        a._send_command(name, args)
+    assert (a.get_display_state(), b.get_display_state()) == before

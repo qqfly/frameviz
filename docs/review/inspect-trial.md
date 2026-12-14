@@ -13,6 +13,8 @@ HOME="$trial_home" PYTHONPATH="$PWD/packages/frameviz-py" python3 tests/acceptan
 
 设置临时 HOME 前可把 PLAYWRIGHT_BROWSERS_PATH 指向已有的 Chromium 缓存。脚本使用新端口、自建 Host 和临时发现文件。每轮默认随机种子，主持人独有的 moderator/key.json 记录种子与标准答案。保留终端，直至查询组结束。按 Enter 结束，脚本会关闭两个 Scene 和本轮 Host。用 `--seed N` 和新的目录可重放，`--prepare-only` 只生成材料并退出，实时查询需要启动新一轮。
 
+结束时脚本将保留现场的显示状态与开场快照比较，在主持人终端和 `moderator/integrity.json` 记录结果。出现 `changed` 或 `unavailable` 时暂停计分，分别核查状态变化或查询失败。记录 `unchanged` 仅表示两次快照相同。该检查无法发现已还原的写入，也无法判断谁修改了现场。不要把核查记录放进题包。
+
 ## 分组和防泄题
 
 1. 对同一个种子各启一个全新上下文，能力、时间、工具和模型版本保持一致。两组只获得各自目录副本。工作区不能包含代码仓库、历史对话、答案、另一组文件或主持人日志。禁止让同一上下文依次解两组。
