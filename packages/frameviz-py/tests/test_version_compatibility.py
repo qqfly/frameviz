@@ -20,22 +20,22 @@ def authenticate(version):
     finally:client._ws = None
 
 
-@pytest.mark.parametrize('version',['0.5.0','0.5.1','0.5.99'])
+@pytest.mark.parametrize('version',['0.6.0','0.6.1','0.6.99'])
 def test_patch_host_authenticates(version):
     authenticate(version)
 
 
-@pytest.mark.parametrize('version,upgrade',[('0.4.99','runtime'),('0.6.0','SDK'),('1.0.0','SDK')])
+@pytest.mark.parametrize('version,upgrade',[('0.4.99','runtime'),('0.5.2','runtime'),('0.7.0','SDK'),('1.0.0','SDK')])
 def test_incompatible_auth_identifies_upgrade_direction(version, upgrade):
     with pytest.raises(ProtocolError,match='[Uu]pgrade.*'+upgrade):authenticate(version)
 
 
-@pytest.mark.parametrize('version',[None,'','0.5','00.5.1','0.05.1','0.5.01','0.5.1-beta','0.5.1+build','0.5.9999999999','0.5.x'])
+@pytest.mark.parametrize('version',[None,'','0.5','00.6.1','0.05.1','0.6.01','0.6.1-beta','0.6.1+build','0.6.9999999999','0.6.x'])
 def test_malformed_auth_rejected(version):
     with pytest.raises(ProtocolError,match='[Mm]issing|[Mm]alformed'):authenticate(version)
 
 
 def test_same_series_discovery_reused(tmp_path, monkeypatch):
     path=tmp_path/'host.json'
-    path.write_text(json.dumps({'pid':os.getpid(),'port':21599,'version':'0.5.7'}))
+    path.write_text(json.dumps({'pid':os.getpid(),'port':21599,'version':'0.6.7'}))
     assert _read_discovery_port(path)==21599

@@ -14,9 +14,13 @@ def main():
     if explicit:
         exe=pathlib.Path(explicit).resolve()
         if not exe.is_file():raise RuntimeError('Explicit native executable missing')
-        app=next((parent for parent in exe.parents if parent.suffix=='.app'),None)
-        if app is None:raise RuntimeError('Use an executable inside an explicit .app bundle')
-        identity=plistlib.loads((app/'Contents/Info.plist').read_bytes())['CFBundleIdentifier']
+        if os.name == 'nt':
+            if exe.name.lower() != 'frameviz.exe':raise RuntimeError('Expected frameviz.exe')
+            identity='Windows x64 / WebView2'
+        else:
+            app=next((parent for parent in exe.parents if parent.suffix=='.app'),None)
+            if app is None:raise RuntimeError('Use an executable inside an explicit .app bundle')
+            identity=plistlib.loads((app/'Contents/Info.plist').read_bytes())['CFBundleIdentifier']
     else:
         app=OUT/'native/FrameViz Standalone Validation.app';exe=app/'Contents/MacOS/frameviz';exe.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(ROOT/'packages/frameviz-host-tauri/src-tauri/target/debug/frameviz',exe)
@@ -24,7 +28,7 @@ def main():
         (app/'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier':identity,'CFBundleName':'FrameViz Standalone Validation','CFBundleExecutable':'frameviz','CFBundlePackageType':'APPL','CFBundleVersion':'0.5.0'}))
     with tempfile.TemporaryDirectory(prefix='frameviz-native-') as temp:
         tmp=pathlib.Path(temp);port=free_port();cp=free_port()
-        env=dict(os.environ,HOME=str(tmp),CFFIXED_USER_HOME=str(tmp),FRAMEVIZ_HOME=str(tmp/'state'),PATH='/usr/bin:/bin:/usr/sbin:/sbin',FRAMEVIZ_DISCOVERY_PATH=str(tmp/'host.json'),FRAMEVIZ_LOG_DIR=str(tmp/'logs'),FRAMEVIZ_TAURI_CONTROL_PORT=str(cp),FRAMEVIZ_HTTP_SERVER='0')
+        env=dict(os.environ,HOME=str(tmp),CFFIXED_USER_HOME=str(tmp),FRAMEVIZ_HOME=str(tmp/'state'),PATH=os.environ['PATH'] if os.name=='nt' else '/usr/bin:/bin:/usr/sbin:/sbin',FRAMEVIZ_DISCOVERY_PATH=str(tmp/'host.json'),FRAMEVIZ_LOG_DIR=str(tmp/'logs'),FRAMEVIZ_TAURI_CONTROL_PORT=str(cp),FRAMEVIZ_HTTP_SERVER='0')
         with open(OUT/'native-runtime.log','w') as log:
             process=subprocess.Popen([str(exe),'--ws-port',str(port),'--headless'],env=env,cwd=tmp,stdout=log,stderr=log)
             client=None
@@ -58,6 +62,65 @@ def main():
                     time.sleep(.04)
                 else:
                     raise AssertionError(mounted)
+                admin = FrameVizClient(url, token=token)
+                admin.connect()
+                try:
+                    def check_closed(state):
+                        request = {'action': 'close_view', 'view_id': state['view_id'],
+                                   'token': token, 'view_key': state['binding']['view_key']}
+                        assert control(cp, request)['ok']
+                    def gone(state):
+                        for _ in range(100):
+                            views = admin.send_command('list_views', {})['views']
+                            scenes = admin.send_command('list_scenes', {})['scenes']
+                            if (not any(v['view_id'] == state['view_id'] for v in views)
+                                    and not any(s['scene_id'] == state['scene_id'] for s in scenes)):
+                                return
+                            time.sleep(.05)
+                        raise AssertionError("Native child window orphan was not reclaimed")
+                    # An observer keeps the View alive after both creator and child leave.
+                    observer = FrameVizClient(url, token=token)
+                    observer.connect()
+                    try:
+                        watch = Viz(observer, state['scene_id'], state['view_id'], owns_view=False)
+                        client.close()
+                        check_closed(state)
+                        for _ in range(100):
+                            if not watch.is_viewer_ready():
+                                break
+                            time.sleep(.05)
+                        assert not watch.is_viewer_ready()
+                        assert watch.get_display_state()['objects']
+                    finally:
+                        observer.close()
+                    gone(state)
+                    client = FrameVizClient(url, token=token)
+                    client.connect()
+                    state = client.send_command('create_view', {'title':'close first'})
+                    assert control(cp, {'action':'open_view','view_id':state['view_id'], 'token':token})['ok']
+                    viz = Viz(client, state['scene_id'], state['view_id'], owns_view=False)
+                    assert viz.wait_for_viewer(timeout=15)
+                    check_closed(state)
+                    for _ in range(100):
+                        if not viz.is_viewer_ready():
+                            break
+                        time.sleep(.05)
+                    assert not viz.is_viewer_ready()
+                    assert viz.add_box()
+                    shared = admin.send_command('create_view', {'scene_id':state['scene_id']})
+                    client.close()
+                    for _ in range(100):
+                        views = admin.send_command('list_views', {})['views']
+                        if not any(v['view_id'] == state['view_id'] for v in views):
+                            break
+                        time.sleep(.05)
+                    assert not any(v['view_id'] == state['view_id'] for v in views)
+                    assert admin.send_command('get_display_state', {'view_id':shared['view_id']})['objects']
+                    retired = admin.send_command('destroy_view', {'view_id':shared['view_id']})
+                    assert retired['view_key'] == shared['binding']['view_key']
+                    gone(state)
+                finally:
+                    admin.close()
                 print('PASS isolated native window authenticates, constructs core, accepts scene commands and answers live camera query; unauthenticated control rejected',flush=True)
                 (OUT/'native-result.json').write_text(json.dumps({'passed':True,'identity':identity,'camera':pose,'mounted_camera':mounted,'window':'FrameViz isolated native acceptance','manual_interaction':'not tested'},indent=2))
                 # Optional short inspection window for native screenshots.

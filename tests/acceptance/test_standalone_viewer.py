@@ -17,6 +17,8 @@ from frameviz.viz import Viz
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = ROOT / 'packages/frameviz-server/target/debug/frameviz-server'
+if os.name == 'nt':
+    BINARY = Path(os.environ.get('FRAMEVIZ_TEST_STANDALONE', BINARY.with_suffix('.exe')))
 
 
 def free_port():
@@ -55,7 +57,11 @@ def standalone_runtime(tmp_path):
             yield info, process, log_path, discovery
         finally:
             if process.poll() is None:
-                process.send_signal(signal.SIGINT)
+                if os.name == 'nt':
+                    # Teardown only. A separate console test exercises CTRL_C_EVENT.
+                    process.terminate()
+                else:
+                    process.send_signal(signal.SIGINT)
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:
@@ -73,7 +79,7 @@ def test_embedded_viewer_and_authenticated_url_without_source_or_display(standal
     info, _, log, discovery = standalone
     assert info['host'] == '127.0.0.1'
     assert info['http_port'] != info['port']
-    assert info['version'] == '0.5.0'
+    assert info['version'] == '0.6.0'
     assert not (discovery.stat().st_mode & 0o077)
     with urlopen(info['viewer_url'], timeout=3) as response:
         html = response.read().decode()

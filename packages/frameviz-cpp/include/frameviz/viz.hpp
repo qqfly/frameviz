@@ -12,6 +12,7 @@
 #ifndef FRAMEVIZ_CPP_VIZ_HPP
 #define FRAMEVIZ_CPP_VIZ_HPP
 
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -33,6 +34,7 @@ struct SceneNodeOptions {
   std::optional<Vec3> geometryScale;
 };
 
+enum class EventScope { View, Scene };
 enum class CameraFrame { World, Reference };
 struct WorldCameraFrame {};
 struct AutomaticClipping {};
@@ -214,6 +216,11 @@ public:
                    const std::vector<Color> &colors, float size = 1.0f,
                   const SceneNodeOptions &node = {});
 
+  // Replace a whole cloud, including an empty cloud. Returns the new batch.
+  std::uint64_t updatePoints(const Handle &handle, const std::vector<float> &positions,
+      const std::vector<Color> &colors = {}, std::optional<float> size = std::nullopt,
+      std::optional<Color> uniformColor = std::nullopt);
+
   Handle addLines(const std::vector<float> &positions,
                   const std::vector<uint32_t> &indices = {}, float width = 1.0f,
                   Color color = {1.0f, 1.0f, 1.0f},
@@ -271,7 +278,7 @@ public:
                   const SceneNodeOptions &node = {});
 
   // Empty vectors leave data unchanged. Use setVisible to hide an empty map.
-  void updateInstances(Handle handle, const std::vector<float> &positions = {},
+  std::uint64_t updateInstances(Handle handle, const std::vector<float> &positions = {},
                        const std::vector<float> &quats = {},
                        const std::vector<float> &scales = {},
                        const std::vector<Color> &colors = {},
@@ -385,15 +392,17 @@ public:
   // Picking
   // ─────────────────────────────────────────────────────────────────────────
 
+  // Update only the supplied settings for this view. A picked event on an
+  // instanced mesh includes the zero-based instance_index on supporting viewers.
   void setPickConfig(const json &config);
 
   /**
    * @brief Get current pick configuration for this view.
    *
-   * Returns default values if the viewer is not ready or no response is available.
-   * Throws std::runtime_error on connection/protocol errors.
+   * Throws if the viewer is not ready or does not answer in time.
    */
   json getPickConfig();
+  json getPickedInfo();
 
   // ─────────────────────────────────────────────────────────────────────────
   // Text
@@ -438,6 +447,12 @@ public:
 
   json getCameraView(CameraFrame frame = CameraFrame::World);
   json getDisplayState(bool includeBounds = false);
+  json listObjects(bool includeInternal = false);
+  std::string describeScene(bool includeBounds = false);
+  json filterObjects(const json &tags = json::object(),
+      const std::optional<Handle> &root = std::nullopt, const json &state = nullptr);
+  RigidPose relativePose(const Handle &handle, const Handle &reference,
+                         const json &state = nullptr);
 
   /** Capture a PNG with the optional Python/Chromium renderer.
    *  An empty path returns bytes only. A temporary camera does not move this View.
@@ -450,21 +465,32 @@ public:
   /** Export a self-contained HTML lesson with optional pose keyframes. */
   void exportHtml(const std::string &path, const json &animation = nullptr);
 
-  void onEvent(const std::string &name, EventHandler handler);
+  void attachScene(const std::string &scene);
+  void allowExternalAttach(bool allow = true);
+  bool isViewerReady();
+  bool getVisible(Handle handle);
+  void updateText3D(Handle handle, const std::string &text);
+  void onEvent(const std::string &name, EventHandler handler, EventScope scope = EventScope::View);
+  void onPick(EventHandler handler, EventScope scope = EventScope::View);
+  void onTransform(EventHandler handler, EventScope scope = EventScope::View);
 
   void pollEvents();
 
+  // Input events default to this View. Widget events always follow the Scene.
+  // Filters run on the event queue. Keep them short and free of SDK calls.
   std::optional<json> waitForEvent(const std::string &event_name,
-                               std::chrono::seconds timeout = std::chrono::seconds(2));
+                                   std::chrono::seconds timeout = std::chrono::seconds(2),
+                                   EventScope scope = EventScope::View);
 
   std::optional<json> waitForEvent(const std::string &event_name,
-                               std::function<bool(const json &)> filter,
-                               std::chrono::seconds timeout = std::chrono::seconds(2));
+                                   std::function<bool(const json &)> filter,
+                                   std::chrono::seconds timeout = std::chrono::seconds(2),
+                                   EventScope scope = EventScope::View);
 
 private:
   Viz(std::unique_ptr<FrameVizClient> client, const std::string &scene_id,
       const std::string &view_id, bool opened_via_tauri, bool owns_view,
-      bool owns_scene);
+      bool owns_scene, json target = {});
 
   BufferRef uploadBuffer(const void *data, size_t size_bytes,
                          const std::string &dtype,
@@ -473,13 +499,18 @@ private:
 
   Handle addPrimitive(const std::string &ptype, const json &params, Vec3 pos,
                       Quat quat, Color color, const SceneNodeOptions &node);
-  Handle addPointCloud(const std::vector<float> &positions,
-                       const std::vector<Color> &colors, float size,
-                       std::optional<Color> uniformColor, const SceneNodeOptions &node);
+  json pointCloud(const std::vector<float> &positions,
+                       const std::vector<Color> &colors, std::optional<float> size,
+                       std::optional<Color> uniformColor, const SceneNodeOptions &node,
+                       const std::optional<Handle> &handle);
 
 private:
-  std::unique_ptr<FrameVizClient> m_client;
-  std::string m_sceneId;
+  struct Binding;
+  std::shared_ptr<FrameVizClient> m_client;
+  std::shared_ptr<Binding> m_binding;
+  json target() const;
+  json send(const std::string &name, json args);
+  EventHandler scoped(EventHandler handler, EventScope scope);
   std::string m_viewId;
   int m_bufferCounter;
   bool m_openedViaTauri;

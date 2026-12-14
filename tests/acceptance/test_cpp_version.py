@@ -8,7 +8,7 @@ import pytest
 from websockets.sync.server import serve
 
 
-@pytest.mark.parametrize('version,expected',[('0.5.1',None),('0.5.99',None),('0.4.8','runtime'),('0.6.0','SDK'),('0.5.01','malformed')])
+@pytest.mark.parametrize('version,expected',[('0.6.1',None),('0.6.99',None),('0.4.8','runtime'),('0.7.0','SDK'),('0.6.01','malformed')])
 def test_cpp_auth_patch_compatibility(version,expected,tmp_path):
     binary=os.environ.get('FRAMEVIZ_CPP_VERSION_CONNECT')
     if not binary:pytest.skip('Installed SDK version_connect executable required')
@@ -37,7 +37,7 @@ def test_two_cpp_processes_connect_to_existing_host(tmp_path):
 
     def handler(ws):
         assert json.loads(ws.recv(timeout=5)) == {"type": "auth", "token": "synthetic-token"}
-        ws.send(json.dumps({"type": "auth_resp", "ok": True, "protocol_version": "0.5.0"}))
+        ws.send(json.dumps({"type": "auth_resp", "ok": True, "protocol_version": "0.6.0"}))
         authenticated.put(True)
         ws.wait_closed(timeout=10)
 

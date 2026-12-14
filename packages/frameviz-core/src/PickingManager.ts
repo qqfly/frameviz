@@ -21,6 +21,9 @@ export interface PickInfo {
   point_world: number[] | null;
   normal_world: number[] | null;
   point_index: number | null;
+  instance_index: number | null;
+  data_seq: number | null;
+  modifiers?: Record<string, boolean>;
 }
 
 type Drawable = THREE.Mesh | THREE.Points | THREE.Line;
@@ -36,7 +39,7 @@ export interface PickingManagerOptions {
   onEvent?: (name: string, data: Record<string, unknown>) => void;
 }
 
-const DEFAULT_PICK_CONFIG: Required<PickConfig> = {
+export const DEFAULT_PICK_CONFIG: Required<PickConfig> = {
   enabled: false,
   mode: "object",
   button: 2,
@@ -74,6 +77,7 @@ export class PickingManager {
     point_world: null,
     normal_world: null,
     point_index: null,
+    instance_index: null, data_seq: null,
   };
 
   private readonly onMouseDown: (event: MouseEvent) => void;
@@ -128,6 +132,13 @@ export class PickingManager {
     // Appearance commands must update the base material that deselection restores.
     this.clearHighlight();
     return () => this.highlightObject(handle);
+  }
+
+  forgetPick(handle?: string): void {
+    if (handle !== undefined && this.lastPickInfo.handle !== handle) return;
+    this.clearHighlight();
+    this.lastPickInfo = { hit_type: "none", handle: null, point_world: null,
+      normal_world: null, point_index: null, instance_index: null, data_seq: null };
   }
 
   clearHighlight(): void {
@@ -194,6 +205,7 @@ export class PickingManager {
         point_world: null,
         normal_world: null,
         point_index: null,
+        instance_index: null, data_seq: null,
       };
       this.emitEvent("picked", { view_id: this.viewId, hit_type: "none", modifiers });
       return;
@@ -227,19 +239,29 @@ export class PickingManager {
     } else if (isLine && hit.index !== undefined) {
       pointIndex = hit.index;
     } else if (hit.face) {
+      // face.normal is local to the geometry, including for instanced meshes.
+      let world = hit.object.matrixWorld;
+      if (hit.object instanceof THREE.InstancedMesh && hit.instanceId !== undefined) {
+        const instance = new THREE.Matrix4();
+        hit.object.getMatrixAt(hit.instanceId, instance);
+        world = instance.premultiply(world);
+      }
       normalWorld = hit.face.normal
         .clone()
-        .applyMatrix3(new THREE.Matrix3().getNormalMatrix(hit.object.matrixWorld))
+        .applyMatrix3(new THREE.Matrix3().getNormalMatrix(world))
         .normalize()
         .toArray();
     }
 
     this.lastPickInfo = {
+      modifiers,
       hit_type: hitType,
       handle,
       point_world: pointWorld,
       normal_world: normalWorld,
       point_index: pointIndex,
+      instance_index: hit.instanceId ?? null,
+      data_seq: obj.userData.dataSeq ?? 1,
     };
 
     if (this.config.mode === "point") {
@@ -255,6 +277,8 @@ export class PickingManager {
       point_world: pointWorld,
       normal_world: normalWorld,
       point_index: pointIndex,
+      instance_index: hit.instanceId ?? null,
+      data_seq: obj.userData.dataSeq ?? 1,
       modifiers,
     });
   }

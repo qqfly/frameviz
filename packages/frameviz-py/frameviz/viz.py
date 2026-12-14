@@ -215,9 +215,14 @@ class Viz:
         opened_via_tauri: bool = False,
         owns_view: bool = True,
         owns_scene: bool = False,
+        binding=None,
     ):
         self._client = client
-        self._scene_id = scene_id
+        if binding is None and getattr(client, "_auth_ok", False) is True:
+            binding = client.send_command("observe_view", {"view_id": view_id, "scene_id": scene_id})
+        self._binding = binding or {"scene_id": scene_id}
+        self._frames = threading.local()
+        self._binding_lock = threading.Lock()
         self._view_id = view_id
         self._buffer_counter = 0
         self._opened_via_tauri = opened_via_tauri
@@ -231,6 +236,13 @@ class Viz:
         self._warned_pick_config_fallback = False
         self._warned_pick_info_fallback = False
 
+    def _target(self):
+        return getattr(self._frames, "current", self._binding)
+
+    @property
+    def _scene_id(self):
+        return self._target()["scene_id"]
+
     @property
     def scene_id(self) -> str:
         return self._scene_id
@@ -241,11 +253,16 @@ class Viz:
 
     def wait_for_viewer(self, timeout: float = 10.0) -> bool:
         """Wait until this view has a connected Viewer."""
-        return _wait_for_viewer(self._client, self._view_id, timeout=timeout)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.is_viewer_ready():
+                return True
+            time.sleep(.05)
+        return False
 
     def is_viewer_ready(self) -> bool:
         """Return whether this View has an available Viewer right now."""
-        return self._client.send_command("get_viewer_status", {"view_id": self._view_id})["ready"]
+        return self._send_command("get_viewer_status", {"view_id": self._view_id})["ready"]
 
     def get_viewer_url(self) -> str:
         """Return the authenticated loopback browser URL for embedding this View.
@@ -253,6 +270,8 @@ class Viz:
         The URL contains a Host credential in its fragment. Only hand it to a
         trusted local UI. For read-only LAN sharing use get_lan_view_link().
         """
+        if "epoch" in self._binding:
+            self._send_command("check_binding", {"view_id": self._view_id})
         base, port = self._client._local_viewer_endpoint()
         token = self._client._auth_token
         if not token:
@@ -289,13 +308,23 @@ class Viz:
             opened_via_tauri=False,
             owns_view=False,
             owns_scene=False,
+            binding=client.send_command("observe_view", {"view_id": view_id, "scene_id": scene_id}),
         )
 
     def _send_command(
         self, name: str, args: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
         """Send a raw command to the Host. For internal/custom commands."""
-        return self._client.send_command(name, args or {})
+        args = dict(args or {})
+        target = self._target()
+        if name in {"get_color", "get_alpha", "get_visible", "is_object_alive",
+                    "clone_object", "update_instances", "update_text_3d", "update_points"}:
+            args.setdefault("scene_id", target["scene_id"])
+        if "epoch" in target and name not in {"create_buffer", "free_buffer", "load_buffer_shm"}:
+            args["_target"] = target
+            if hasattr(self._frames, "current"):
+                args["_callback"] = True
+        return self._client.send_command(name, args)
 
     # ─────────────────────────────────────────────────────────────────────────
     # Primitives
@@ -460,7 +489,7 @@ class Viz:
         # Normalize color - _normalize_color already handles RGBA correctly
         color_val = _normalize_color(color)
 
-        result = self._client.send_command(
+        result = self._send_command(
             "add_primitive",
             {
                 "scene_id": self._scene_id,
@@ -495,8 +524,23 @@ class Viz:
         size: point size in pixels
         Large point clouds retain a single ID. Scene keywords include parent, name, tags and pose.
         """
+        return self._point_cloud(None, positions, colors, size, color, node_options)
+
+    def update_points(self, handle: str, positions, colors=None, size=None, color=None) -> int:
+        """Replace the entire cloud and return its geometry sequence.
+
+        Empty positions clear the geometry. Omitted size and uniform color are
+        retained. Per-point colors belong to one batch and must be resupplied.
+        """
+        return self._point_cloud(handle, positions, colors, size, color, {})
+
+    def _point_cloud(self, handle, positions, colors, size, color, node_options):
+        if size is not None and (not np.isfinite(size) or size <= 0):
+            raise ValueError("size must be finite and positive")
         positions = np.ascontiguousarray(positions, dtype=np.float32)
-        if positions.ndim != 2 or positions.shape[1] != 3:
+        if positions.shape == (0,):
+            positions = positions.reshape(0, 3)
+        if positions.ndim != 2 or positions.shape[1] != 3 or not np.isfinite(positions).all():
             raise ValueError("positions must have shape (N, 3)")
         n_points = positions.shape[0]
         if colors is not None and color is not None:
@@ -516,7 +560,7 @@ class Viz:
                     if colors_f.size:
                         min_val = float(np.min(colors_f))
                         max_val = float(np.max(colors_f))
-                        if min_val < 0.0 or max_val > 1.0:
+                        if not np.isfinite(colors_f).all() or min_val < 0.0 or max_val > 1.0:
                             raise ValueError("colors must be in [0, 1]")
                     colors_u8 = np.rint(np.clip(colors_f, 0.0, 1.0) * 255.0).astype(np.uint8)
                 else:
@@ -529,7 +573,11 @@ class Viz:
         if colors_u8 is not None and colors_u8.shape[0] != n_points:
             raise ValueError("colors must match point count")
 
-        args = {"scene_id": self._scene_id, "size": size, **node_arguments(node_options)}
+        args = {"scene_id": self._scene_id, **node_arguments(node_options)}
+        if size is not None:
+            args["size"] = float(size)
+        if handle is not None:
+            args["handle"] = handle
         if uniform_color is not None:
             args["color"] = uniform_color
 
@@ -549,7 +597,9 @@ class Viz:
                 ]
             else:
                 args.update(upload_part(0, n_points))
-            return self._client.send_command("add_points", args)["handle"]
+            if handle is not None:
+                return self._send_command("update_points", args)["data_seq"]
+            return self._send_command("add_points", args)["handle"]
 
     def _register_chunk_group(self, group_handle: str, chunk_handles: List[str]) -> None:
         self._chunk_groups[group_handle] = chunk_handles
@@ -650,7 +700,7 @@ class Viz:
                 args["indices"] = upload(indices, "u32", [m, 2])
 
             args.update(scene_node)
-            result = self._client.send_command("add_lines", args)
+            result = self._send_command("add_lines", args)
             return result.get("handle", "")
 
     def add_mesh(
@@ -792,7 +842,7 @@ class Viz:
                 args["smooth_shading"] = smooth_shading
 
             args.update(scene_node)
-            result = self._client.send_command("add_mesh", args)
+            result = self._send_command("add_mesh", args)
             return result.get("handle", "")
 
     def load_mesh(
@@ -829,7 +879,7 @@ class Viz:
             normalized = _normalize_color(color)
             args["color"] = normalized[:3]
 
-        result = self._client.send_command("load_mesh", args)
+        result = self._send_command("load_mesh", args)
         return result.get("handle", "")
 
     def add_instances(
@@ -906,7 +956,7 @@ class Viz:
             if alpha is not None:
                 args["alpha"] = float(alpha)
             args.update(scene_node)
-            result = self._client.send_command("add_instances", args)
+            result = self._send_command("add_instances", args)
             return result.get("handle", "")
 
     def update_instances(
@@ -918,9 +968,9 @@ class Viz:
         colors: Optional[np.ndarray] = None,
         color: Optional[Color] = None,
         alpha: Optional[float] = None,
-    ) -> None:
+    ) -> int:
         """
-        Update an existing instanced object's transforms and/or colors.
+        Update instances and return the spatial batch number. Appearance keeps the batch.
 
         This is a full-replacement update - all provided arrays replace the
         existing data entirely. Arrays not provided are left unchanged.
@@ -942,62 +992,33 @@ class Viz:
         args: Dict[str, Any] = {"handle": handle}
         if colors is not None and color is not None:
             raise ValueError("color and colors are mutually exclusive for update_instances")
-
-        if positions is not None:
-            positions = np.ascontiguousarray(positions, dtype=np.float32)
-            n = positions.shape[0]
-            args["positions"] = self._upload_buffer(positions, "f32", [n, 3])
-
-            if quats is not None:
-                quats = np.ascontiguousarray(quats, dtype=np.float32)
-                args["quats"] = self._upload_buffer(quats, "f32", [n, 4])
-            if scales is not None:
-                scales = np.ascontiguousarray(scales, dtype=np.float32)
-                args["scales"] = self._upload_buffer(scales, "f32", [n, 3])
-            if colors is not None:
-                colors = np.asarray(colors, dtype=np.float32)
-                if colors.ndim != 2 or colors.shape[1] != 3:
-                    raise ValueError("colors must be a (N, 3) array")
-                if colors.shape[0] != n:
-                    raise ValueError("colors must match instance count")
-                if colors.size:
-                    min_val = float(colors.min())
-                    max_val = float(colors.max())
-                    if min_val < 0.0 or max_val > 1.0:
-                        raise ValueError("colors must be in [0, 1]")
-                colors_u8 = np.rint(np.clip(colors, 0.0, 1.0) * 255.0).astype(np.uint8)
-                args["colors"] = self._upload_buffer(colors_u8, "u8", [n, 3])
-        else:
-            # Even without positions, we can update colors/quats/scales
-            # But we need to know the instance count - for now just pass through
-            if quats is not None:
-                quats = np.ascontiguousarray(quats, dtype=np.float32)
-                n = quats.shape[0]
-                args["quats"] = self._upload_buffer(quats, "f32", [n, 4])
-            if scales is not None:
-                scales = np.ascontiguousarray(scales, dtype=np.float32)
-                n = scales.shape[0]
-                args["scales"] = self._upload_buffer(scales, "f32", [n, 3])
-            if colors is not None:
-                colors = np.asarray(colors, dtype=np.float32)
-                if colors.ndim != 2 or colors.shape[1] != 3:
-                    raise ValueError("colors must be a (N, 3) array")
-                n = colors.shape[0]
-                if colors.size:
-                    min_val = float(colors.min())
-                    max_val = float(colors.max())
-                    if min_val < 0.0 or max_val > 1.0:
-                        raise ValueError("colors must be in [0, 1]")
-                colors_u8 = np.rint(np.clip(colors, 0.0, 1.0) * 255.0).astype(np.uint8)
-                args["colors"] = self._upload_buffer(colors_u8, "u8", [n, 3])
-
+        arrays = {}
+        count = None
+        for key, source, width in (("positions", positions, 3), ("quats", quats, 4),
+                                   ("scales", scales, 3), ("colors", colors, 3)):
+            if source is None:
+                continue
+            array = np.ascontiguousarray(source, dtype=np.float32)
+            if array.ndim != 2 or array.shape[1] != width or not np.isfinite(array).all():
+                raise ValueError(f"{key} must be a finite (N, {width}) array")
+            if count is not None and len(array) != count:
+                raise ValueError(f"{key} must match instance count")
+            count = len(array)
+            if key == "colors":
+                if (array < 0).any() or (array > 1).any():
+                    raise ValueError("colors must be in [0, 1]")
+                array = np.rint(array * 255).astype(np.uint8)
+            arrays[key] = array
         if color is not None:
-            normalized = _normalize_color(color)
-            args["color"] = normalized[:3]
+            args["color"] = _normalize_color(color)[:3]
         if alpha is not None:
+            if not 0 <= float(alpha) <= 1:
+                raise ValueError("alpha must be in [0, 1]")
             args["alpha"] = float(alpha)
-
-        self._client.send_command("update_instances", args)
+        with self._geometry_uploads() as upload:
+            for key, array in arrays.items():
+                args[key] = upload(array, "u8" if key == "colors" else "f32", list(array.shape))
+            return self._send_command("update_instances", args)["data_seq"]
 
     def _upload_buffer(
         self, data: np.ndarray, dtype: str, shape: List[int]
@@ -1037,7 +1058,7 @@ class Viz:
             shm.buf[:size_bytes] = raw_bytes
 
             # Send command to Host to read from shared memory
-            result = self._client.send_command(
+            result = self._send_command(
                 "load_buffer_shm",
                 {
                     "name": shm.name,
@@ -1059,11 +1080,17 @@ class Viz:
         Upload buffer via WebSocket chunks (fallback for remote/small data).
         """
         # 1. Create the buffer
-        result = self._client.send_command(
-            "create_buffer",
-            {"size_bytes": size_bytes, "dtype": dtype, "shape": shape},
-        )
-        buffer_id = result["buffer_id"]
+        # A lost allocation reply leaves us without a buffer ID.
+        upload_id = uuid.uuid4().hex
+        try:
+            result = self._client.send_command("create_buffer", {
+                "size_bytes": size_bytes, "dtype": dtype, "shape": shape, "upload_id": upload_id,
+            })
+            buffer_id = result["buffer_id"]
+        except BaseException:
+            with suppress(Exception):
+                self._client.send_command("abandon_upload", {"upload_id": upload_id})
+            raise
 
         # 2. Upload in chunks (16MB per chunk to stay under WebSocket limits)
         CHUNK_SIZE = 16 * 1024 * 1024  # 16MB
@@ -1111,7 +1138,7 @@ class Viz:
 
     def _free_buffer(self, buffer_id: str) -> None:
         """Free a buffer on the Host side."""
-        self._client.send_command("free_buffer", {"buffer_id": buffer_id})
+        self._send_command("free_buffer", {"buffer_id": buffer_id})
 
     # ─────────────────────────────────────────────────────────────────────────
     # Object manipulation
@@ -1133,15 +1160,15 @@ class Viz:
             ("parent", parent), ("minimum", minimum), ("maximum", maximum),
             ("step", step), ("choices", list(choices) if choices is not None else None),
         ) if val is not None})
-        return self._client.send_command("add_widget", args)["widget"]["id"]
+        return self._send_command("add_widget", args)["widget"]["id"]
 
     def list_widgets(self) -> List[Dict[str, Any]]:
         """Return scene controls in creation order, including their current values."""
-        return self._client.send_command("list_widgets", {"scene_id": self._scene_id})["widgets"]
+        return self._send_command("list_widgets", {"scene_id": self._scene_id})["widgets"]
 
     def get_widget(self, widget_id: str) -> Dict[str, Any]:
         """Return a control's definition and current value."""
-        return self._client.send_command("get_widget", {
+        return self._send_command("get_widget", {
             "scene_id": self._scene_id, "widget_id": widget_id,
         })["widget"]
 
@@ -1150,13 +1177,13 @@ class Viz:
 
     def set_widget_value(self, widget_id: str, value: Any, *, emit: bool = False) -> None:
         """Synchronize all views. Use emit=True to dispatch a program event."""
-        self._client.send_command("set_widget_value", {
+        self._send_command("set_widget_value", {
             "scene_id": self._scene_id, "widget_id": widget_id, "value": value, "emit": emit,
         })
 
     def remove_widget(self, widget_id: str) -> None:
         """Remove a control and any controls within its group."""
-        result = self._client.send_command("remove_widget", {
+        result = self._send_command("remove_widget", {
             "scene_id": self._scene_id, "widget_id": widget_id,
         })
         for removed in result["removed"]:
@@ -1164,7 +1191,7 @@ class Viz:
 
     def on_widget_change(self, widget_id: str, handler: EventHandler, *, append: bool = False) -> None:
         """Register a handler for this client. Repeated calls replace it by default."""
-        self._client._on_widget_change(self._scene_id, widget_id, handler, append=append)
+        self._client._on_widget_change(self._scene_id, widget_id, self._scoped(handler, "scene"), append=append)
 
     def off_widget_change(self, widget_id: str) -> None:
         """Remove this client's handlers for the control."""
@@ -1178,23 +1205,23 @@ class Viz:
             "parent": parent, "name": name, "tags": tags,
             "position": position, "quaternion": quaternion, "pose": pose,
         })
-        return self._client.send_command("add_node", {"scene_id": self._scene_id, **args})["handle"]
+        return self._send_command("add_node", {"scene_id": self._scene_id, **args})["handle"]
 
     def set_parent(self, handle: str, parent: Optional[str], *, local_transform=None) -> None:
         """Reparent a node. The default preserves its current world pose."""
         args = {"handle": handle, "parent": parent, "scene_id": self._scene_id}
         if local_transform is not None:
             args["local_transform"] = rigid_pose(local_transform)
-        self._client.send_command("set_parent", args)
+        self._send_command("set_parent", args)
 
     def set_object_metadata(self, handle: str, *, name=None, tags=None) -> None:
         """Update the display name and tags supplied by the application."""
         args = node_arguments({"name": name, "tags": tags})
-        self._client.send_command("set_object_metadata", {"handle": handle, "scene_id": self._scene_id, **args})
+        self._send_command("set_object_metadata", {"handle": handle, "scene_id": self._scene_id, **args})
 
     def set_geometry_scale(self, handle: str, scale: Vec3) -> None:
         """Resize this object's own geometry in its node coordinates."""
-        self._client.send_command("set_geometry_scale", {
+        self._send_command("set_geometry_scale", {
             "handle": handle, "scene_id": self._scene_id, "geometry_scale": components(scale, 3, "scale"),
         })
 
@@ -1218,9 +1245,9 @@ class Viz:
         if handle in self._chunk_groups:
             items = [{"handle": chunk, **fields} for chunk in self._chunk_groups[handle]]
             if items:
-                self._client.send_command("set_object_transforms", {"items": items, "scene_id": self._scene_id})
+                self._send_command("set_object_transforms", {"items": items, "scene_id": self._scene_id})
             return
-        self._client.send_command("set_transform", {"handle": handle, "scene_id": self._scene_id, **fields})
+        self._send_command("set_transform", {"handle": handle, "scene_id": self._scene_id, **fields})
 
     def set_object_transforms(self, items: List[Dict[str, Any]]) -> None:
         """Apply a batch of local rigid poses together. Each item contains a handle and pose."""
@@ -1240,7 +1267,7 @@ class Viz:
             }, scale=scale, default_pose=True)
             payload.extend({"handle": target, **fields} for target in self._chunk_groups.get(handle, [handle]))
         if payload:
-            self._client.send_command("set_object_transforms", {"items": payload, "scene_id": self._scene_id})
+            self._send_command("set_object_transforms", {"items": payload, "scene_id": self._scene_id})
 
     def set_color(self, handle: str, color: Color) -> None:
         """Set the color of an object (supports RGBA for transparency).
@@ -1276,12 +1303,12 @@ class Viz:
             for chunk_handle in self._chunk_groups.get(handle, []):
                 items.append({"handle": chunk_handle, "rgba": rgba})
             if items:
-                self._client.send_command(
+                self._send_command(
                     "set_object_colors",
                     {"items": items, "scene_id": self._scene_id},
                 )
             return
-        self._client.send_command(
+        self._send_command(
             "set_color",
             {"handle": handle, "rgba": rgba, "scene_id": self._scene_id},
         )
@@ -1315,12 +1342,12 @@ class Viz:
             for chunk_handle in self._chunk_groups.get(handle, []):
                 items.append({"handle": chunk_handle, "alpha": float(alpha)})
             if items:
-                self._client.send_command(
+                self._send_command(
                     "set_object_alphas",
                     {"items": items, "scene_id": self._scene_id},
                 )
             return
-        self._client.send_command(
+        self._send_command(
             "set_alpha",
             {"handle": handle, "alpha": float(alpha), "scene_id": self._scene_id},
         )
@@ -1332,12 +1359,12 @@ class Viz:
             for chunk_handle in self._chunk_groups.get(handle, []):
                 items.append({"handle": chunk_handle, "visible": visible})
             if items:
-                self._client.send_command(
+                self._send_command(
                     "set_object_visibilities",
                     {"items": items, "scene_id": self._scene_id},
                 )
             return
-        self._client.send_command(
+        self._send_command(
             "set_visible",
             {"handle": handle, "visible": visible, "scene_id": self._scene_id},
         )
@@ -1351,7 +1378,7 @@ class Viz:
         if handle in self._chunk_groups:
             for chunk_handle in self._chunk_groups[handle]:
                 try:
-                    self._client.send_command(
+                    self._send_command(
                         "remove_object",
                         {"handle": chunk_handle, "scene_id": self._scene_id},
                     )
@@ -1367,15 +1394,17 @@ class Viz:
 
         # Try to remove from scene objects first.
         try:
-            self._client.send_command(
+            self._send_command(
                 "remove_object",
                 {"handle": handle, "scene_id": self._scene_id},
             )
             return
-        except Exception:
+        except Exception as exc:
+            if "ERR_VIEW_REBOUND" in str(exc) or "ERR_INVALID_SCOPE" in str(exc):
+                raise
             # If that fails, it might be a view overlay - try view scope.
             try:
-                self._client.send_command(
+                self._send_command(
                     "remove_object",
                     {"handle": handle, "view_id": self._view_id},
                 )
@@ -1401,7 +1430,7 @@ class Viz:
                 expanded.append(handle)
         if not expanded:
             return
-        self._client.send_command(
+        self._send_command(
             "remove_objects",
             {"handles": expanded, "scene_id": self._scene_id},
         )
@@ -1413,7 +1442,7 @@ class Viz:
             group_handle = f"chunk_group_{self._chunk_counter}"
             new_handles: List[str] = []
             for chunk_handle in self._chunk_groups.get(handle, []):
-                result = self._client.send_command(
+                result = self._send_command(
                     "clone_object",
                     {"handle": chunk_handle, "group_id": group_handle},
                 )
@@ -1424,20 +1453,20 @@ class Viz:
                 return ""
             self._register_chunk_group(group_handle, new_handles)
             return group_handle
-        result = self._client.send_command("clone_object", {"handle": handle})
+        result = self._send_command("clone_object", {"handle": handle})
         return result.get("handle", "")
 
     def is_object_alive(self, handle: str) -> bool:
         """Check if a handle exists in the scene."""
         if handle in self._chunk_groups:
             for chunk_handle in self._chunk_groups.get(handle, []):
-                result = self._client.send_command(
+                result = self._send_command(
                     "is_object_alive", {"handle": chunk_handle}
                 )
                 if not bool(result.get("alive", False)):
                     return False
             return True
-        result = self._client.send_command("is_object_alive", {"handle": handle})
+        result = self._send_command("is_object_alive", {"handle": handle})
         return bool(result.get("alive", False))
 
     # ─────────────────────────────────────────────────────────────────────────
@@ -1455,7 +1484,7 @@ class Viz:
         target = self._resolve_group_target(handle)
         if not target:
             raise RuntimeError(f"Object not found: {handle}")
-        result = self._client.send_command(
+        result = self._send_command(
             "get_transform",
             {"handle": target, "scene_id": self._scene_id, "space": space, "matrix": matrix},
         )
@@ -1498,7 +1527,7 @@ class Viz:
         target = self._resolve_group_target(handle)
         if not target:
             raise RuntimeError(f"Object not found: {handle}")
-        result = self._client.send_command("get_color", {"handle": target})
+        result = self._send_command("get_color", {"handle": target})
         if result.get("has_vertex_colors", False):
             return None
         rgba = result.get("rgba")
@@ -1523,7 +1552,7 @@ class Viz:
         target = self._resolve_group_target(handle)
         if not target:
             raise RuntimeError(f"Object not found: {handle}")
-        result = self._client.send_command("get_alpha", {"handle": target})
+        result = self._send_command("get_alpha", {"handle": target})
         return result.get("alpha", 1.0)
 
     def get_visible(self, handle: str) -> bool:
@@ -1535,7 +1564,7 @@ class Viz:
         target = self._resolve_group_target(handle)
         if not target:
             raise RuntimeError(f"Object not found: {handle}")
-        result = self._client.send_command("get_visible", {"handle": target})
+        result = self._send_command("get_visible", {"handle": target})
         return result.get("visible", True)
 
     def list_objects(self, include_internal: bool = False) -> List[Dict[str, Any]]:
@@ -1549,7 +1578,7 @@ class Viz:
         Returns:
             List of object info dicts with 'handle', 'type', etc.
         """
-        result = self._client.send_command(
+        result = self._send_command(
             "list_objects",
             {"scene_id": self._scene_id, "include_internal": include_internal},
         )
@@ -1588,7 +1617,7 @@ class Viz:
 
     def get_lan_view_link(self) -> str:
         """Get the current View's read-only link from an explicitly LAN-enabled Host."""
-        return self._client.send_command("get_lan_view_link", {"view_id": self._view_id})["url"]
+        return self._send_command("get_lan_view_link", {"view_id": self._view_id})["url"]
 
     def get_camera_view(self, *, frame="world") -> Dict[str, Any]:
         """Get the camera in world or reference coordinates, with or without a window."""
@@ -1598,7 +1627,7 @@ class Viz:
         if frame != "world":
             require_camera_v2(self._client)
             args["frame"] = frame
-        return self._client.send_command("get_camera_view", args)
+        return self._send_command("get_camera_view", args)
 
     def set_camera_view(
         self, *, eye=None, target=None, up=None, fov=None, position=None, quaternion=None,
@@ -1611,19 +1640,19 @@ class Viz:
         )
         if uses_camera_v2(camera_view):
             require_camera_v2(self._client)
-        self._client.send_command("set_camera_view", {
+        self._send_command("set_camera_view", {
             "view_id": self._view_id, "camera_view": camera_view,
         })
 
     def get_display_state(self, *, include_bounds: bool = False) -> Dict[str, Any]:
         """Query the view and scene. Request conservative world-space geometry bounds."""
-        return self._client.send_command("get_display_state", {
+        return self._send_command("get_display_state", {
             "view_id": self._view_id, "include_bounds": include_bounds,
         })
 
-    def describe_scene(self) -> str:
+    def describe_scene(self, *, include_bounds: bool = False) -> str:
         """Format display state and available geometry bounds as readable text."""
-        state = self.get_display_state(include_bounds=True)
+        state = self.get_display_state(include_bounds=include_bounds)
         lines = [f"Scene {state['scene_id']} · View {state['view_id']}",
                  "Camera View " + json.dumps(state["camera_view"], ensure_ascii=False)]
         depths: Dict[str, int] = {}
@@ -1633,17 +1662,50 @@ class Viz:
             depths[obj["handle"]] = depth
             name = json.dumps(obj["name"], ensure_ascii=False)
             tags = json.dumps(obj["tags"], ensure_ascii=False)
-            bounds = obj["bounds_status"]
-            if obj["world_bounds"] is not None:
-                bounds = json.dumps(obj["world_bounds"])
+            bounds = ""
+            if include_bounds:
+                bounds = " bounds=" + (json.dumps(obj["world_bounds"]) if obj["world_bounds"] is not None
+                                       else obj["bounds_status"])
             lines.append(
                 f"{'  ' * depth}{obj['handle']} {obj['type']} {name} "
                 f"visible={obj['visible']} effective_visible={obj['effective_visible']} "
                 f"tags={tags} local={json.dumps(obj['local_transform'])} "
                 f"world={json.dumps(obj['world_transform'])} color={json.dumps(obj['color'])} "
-                f"geometry_scale={json.dumps(obj['geometry_scale'])} bounds={bounds}"
+                f"geometry_scale={json.dumps(obj['geometry_scale'])} data_seq={obj['data_seq']}{bounds}"
             )
+        for key in ("widgets", "overlays"):
+            lines.append(key + " " + json.dumps(state[key], ensure_ascii=False))
         return "\n".join(lines)
+
+    def filter_objects(self, *, tags=None, root=None, state=None) -> List[Dict[str, Any]]:
+        """Match all supplied tag pairs within a subtree (including its root)."""
+        rows = (self.get_display_state() if state is None else state)["objects"]
+        subtree = set()
+        matches = []
+        for row in rows:  # Display state orders parents before children.
+            if root is not None and row["handle"] != root and row["parent"] not in subtree:
+                continue
+            subtree.add(row["handle"])
+            if all(k in row["tags"] and row["tags"][k] == v for k, v in (tags or {}).items()):
+                matches.append(row)
+        if root is not None and root not in subtree:
+            raise ValueError("Root missing from display state")
+        return matches
+
+    def relative_pose(self, handle: str, reference: str, *, state=None) -> Dict[str, Any]:
+        """Express handle in reference coordinates from one display state (xyzw)."""
+        rows = (self.get_display_state() if state is None else state)["objects"]
+        poses = {row["handle"]: row["world_transform"] for row in rows}
+        if handle not in poses or reference not in poses:
+            raise ValueError("Both handles must belong to the same display state")
+        obj, ref = poses[handle], poses[reference]
+        delta = np.subtract(obj["position"], ref["position"])
+        inverse = np.multiply(ref["quaternion"], [-1, -1, -1, 1])
+        u, w = inverse[:3], inverse[3]
+        v, t = np.split(np.asarray(obj["quaternion"]), [3])
+        position = delta + 2 * np.cross(u, np.cross(u, delta) + w * delta)
+        rotation = np.r_[w * v + t * u + np.cross(u, v), w * t - np.dot(u, v)]
+        return {"position": position.tolist(), "quaternion": rotation.tolist()}
 
     def screenshot(self, path=None, *, camera_view=None, width=None, height=None) -> bytes:
         """Render PNG bytes in the background and optionally save them to path."""
@@ -1660,7 +1722,7 @@ class Viz:
 
         Raises an error if no initialized viewer is available or the correlated response times out.
         """
-        result = self._client.send_command(
+        result = self._send_command(
             "get_camera_pose",
             {"view_id": self._view_id},
         )
@@ -1743,11 +1805,11 @@ class Viz:
             args["mouse_preset"] = mouse_preset
         if mouse_buttons is not None:
             args["mouse_buttons"] = mouse_buttons
-        self._client.send_command("set_camera_controls", args)
+        self._send_command("set_camera_controls", args)
 
     def get_camera_controls(self) -> Dict[str, Any]:
         """Get current camera control configuration and defaults."""
-        result = self._client.send_command(
+        result = self._send_command(
             "get_camera_controls",
             {"view_id": self._view_id},
         )
@@ -1803,7 +1865,7 @@ class Viz:
             config["show_widgets"] = show_widgets
         if not config:
             return
-        self._client.send_command(
+        self._send_command(
             "set_view_config",
             {"view_id": self._view_id, "config": config},
         )
@@ -1817,7 +1879,7 @@ class Viz:
             Dict with keys matching set_view_config (show_grid, show_ground, show_axes,
             grid_color, grid_sub_color, axes_length, axes_radius, background).
         """
-        result = self._client.send_command(
+        result = self._send_command(
             "get_view_config",
             {"view_id": self._view_id},
         )
@@ -1834,7 +1896,7 @@ class Viz:
         args: Dict[str, Any] = {"view_id": self._view_id, "mode": mode}
         if fit_handle:
             args["fit_handle"] = fit_handle
-        self._client.send_command("reset_camera", args)
+        self._send_command("reset_camera", args)
 
     def set_view(self, view: str = "home", fit_all: bool = True) -> None:
         """
@@ -1851,7 +1913,7 @@ class Viz:
                 - 'bottom': Bottom view (from -Z)
             fit_all: If True, auto-adjust distance to show all objects.
         """
-        self._client.send_command(
+        self._send_command(
             "set_view",
             {
                 "view_id": self._view_id,
@@ -1870,7 +1932,7 @@ class Viz:
                 - 'wireframe': Wireframe display
                 - 'points': Vertex point cloud display
         """
-        self._client.send_command(
+        self._send_command(
             "set_render_mode",
             {
                 "view_id": self._view_id,
@@ -1898,7 +1960,7 @@ class Viz:
             # Switch to performance mode for heavy scenes
             viz.set_performance_mode('performance')
         """
-        self._client.send_command(
+        self._send_command(
             "set_performance_mode",
             {
                 "view_id": self._view_id,
@@ -1916,7 +1978,7 @@ class Viz:
         Args:
             enabled: True to enable (default), False to disable.
         """
-        self._client.send_command(
+        self._send_command(
             "set_keyboard_shortcuts",
             {
                 "view_id": self._view_id,
@@ -1965,7 +2027,7 @@ class Viz:
         }
         if background_color is not None:
             args["background_color"] = background_color
-        result = self._client.send_command("add_text_3d", args)
+        result = self._send_command("add_text_3d", args)
         return result.get("handle", "")
 
     def update_text_3d(
@@ -1986,7 +2048,7 @@ class Viz:
             args["font_size"] = font_size
         if color is not None:
             args["color"] = _normalize_color(color)
-        self._client.send_command("update_text_3d", args)
+        self._send_command("update_text_3d", args)
 
     # ─────────────────────────────────────────────────────────────────────────
     # 2D Overlay Text (screen-space)
@@ -2000,7 +2062,7 @@ class Viz:
         color: Color = "white",
     ) -> str:
         """Add a 2D text overlay to the view."""
-        result = self._client.send_command(
+        result = self._send_command(
             "add_text_2d",
             {
                 "view_id": self._view_id,
@@ -2034,7 +2096,7 @@ class Viz:
             args["font_size"] = font_size
         if color is not None:
             args["color"] = _normalize_color(color)
-        self._client.send_command("update_text_2d", args)
+        self._send_command("update_text_2d", args)
 
     # ─────────────────────────────────────────────────────────────────────────
     # Gizmo
@@ -2069,7 +2131,7 @@ class Viz:
             args["mask"] = mask
         if scale_mode is not None:
             args["scale_mode"] = scale_mode
-        self._client.send_command("attach_gizmo", args)
+        self._send_command("attach_gizmo", args)
 
     def set_gizmo_mode(
         self,
@@ -2091,11 +2153,11 @@ class Viz:
             args["size"] = size
         if scale_mode is not None:
             args["scale_mode"] = scale_mode
-        self._client.send_command("set_gizmo_mode", args)
+        self._send_command("set_gizmo_mode", args)
 
     def detach_gizmo(self) -> None:
         """Detach the current gizmo from the view."""
-        self._client.send_command("detach_gizmo", {"view_id": self._view_id})
+        self._send_command("detach_gizmo", {"view_id": self._view_id})
 
     # ─────────────────────────────────────────────────────────────────────────
     # Picking
@@ -2143,7 +2205,7 @@ class Viz:
             args["point_threshold"] = point_threshold
         if line_threshold is not None:
             args["line_threshold"] = line_threshold
-        self._client.send_command("set_pick_config", args)
+        self._send_command("set_pick_config", args)
 
     def get_pick_config(self) -> Dict[str, Any]:
         """Get current pick configuration.
@@ -2152,7 +2214,7 @@ class Viz:
         Raises an error if no authenticated viewer is available or the response times out.
         """
         # Send command to viewer
-        result = self._client.send_command("get_pick_config", {"view_id": self._view_id})
+        result = self._send_command("get_pick_config", {"view_id": self._view_id})
         # Wait for pick_config_response event
         event = self._client.wait_for_event("pick_config_response", timeout=2.0, filter_fn=lambda data: data.get("view_id") == self._view_id and data.get("request_id") == result.get("request_id"))
         if not event and not self._warned_pick_config_fallback:
@@ -2174,7 +2236,7 @@ class Viz:
 
     def clear_pick_highlight(self) -> None:
         """Clear the current pick highlight effect."""
-        self._client.send_command("clear_pick_highlight", {"view_id": self._view_id})
+        self._send_command("clear_pick_highlight", {"view_id": self._view_id})
 
     def get_picked_info(self) -> Dict[str, Any]:
         """Get information about the last picked point/object.
@@ -2187,10 +2249,12 @@ class Viz:
                 - handle: Handle of the picked object (or None)
                 - point_world: [x, y, z] world position of pick point (or None)
                 - normal_world: [nx, ny, nz] surface normal (or None)
-                - point_index: Index for point cloud picks (or None)
+                - point_index / instance_index: Index in the rendered batch
+                - data_seq / geometry_stale: Batch at hit and comparison at delivery
+                - name / tags / ancestors: Current Host metadata
         """
         # Send command to viewer
-        result = self._client.send_command("get_picked_info", {"view_id": self._view_id})
+        result = self._send_command("get_picked_info", {"view_id": self._view_id})
         # Wait for pick_info_response event
         event = self._client.wait_for_event("pick_info_response", timeout=2.0, filter_fn=lambda data: data.get("view_id") == self._view_id and data.get("request_id") == result.get("request_id"))
         if not event and not self._warned_pick_info_fallback:
@@ -2198,20 +2262,11 @@ class Viz:
             self._warned_pick_info_fallback = True
         if event is None:
             raise TimeoutError("Viewer did not answer the correlated query")
-        if event:
-            mapped = self._map_event_data(event)
-            return {
-                "handle": mapped.get("handle"),
-                "point_world": mapped.get("point_world"),
-                "normal_world": mapped.get("normal_world"),
-                "point_index": mapped.get("point_index"),
-            }
-        return {
-            "handle": None,
-            "point_world": None,
-            "normal_world": None,
-            "point_index": None,
-        }
+        mapped = self._map_event_data(event)
+        return {key: mapped.get(key) for key in (
+            "handle", "point_world", "normal_world", "point_index", "instance_index",
+            "data_seq", "geometry_stale", "name", "tags", "ancestors", "view_id",
+            "scene_id", "binding_epoch", "hit_type", "modifiers")}
 
     # ─────────────────────────────────────────────────────────────────────────
     # Logging
@@ -2225,7 +2280,7 @@ class Viz:
         """Configure log sinks and minimum level on the Host."""
         if sinks is None:
             sinks = [{"type": "event", "enabled": True}]
-        self._client.send_command(
+        self._send_command(
             "set_log_config",
             {"min_level": min_level, "sinks": sinks},
         )
@@ -2238,7 +2293,7 @@ class Viz:
 
         Returns (next_after_seq, entries).
         """
-        result = self._client.send_command(
+        result = self._send_command(
             "read_logs",
             {"after_seq": after_seq, "limit": limit},
         )
@@ -2250,7 +2305,7 @@ class Viz:
 
     def clear(self) -> None:
         """Clear all objects from the scene and 2D overlays in this view."""
-        self._client.send_command(
+        self._send_command(
             "clear_scene",
             {"scene_id": self._scene_id, "view_id": self._view_id},
         )
@@ -2269,40 +2324,64 @@ class Viz:
             This changes which scene's objects are displayed in this view.
             The view keeps its own camera state.
         """
-        # Notify server to update view -> scene binding
-        self._client.send_command(
-            "attach_scene",
-            {
-                "view_id": self._view_id,
-                "scene_id": scene_id,
-            },
-        )
-        self._scene_id = scene_id
+        previous = self._target()
+        result = self._send_command("attach_scene", {"view_id": self._view_id, "scene_id": scene_id})
+        current = result["binding"] if "epoch" in previous else {"scene_id": scene_id}
+        with self._binding_lock:
+            if self._binding == previous:
+                self._binding = current
+        if hasattr(self._frames, "current"):
+            self._frames.current = current
 
-    # ─────────────────────────────────────────────────────────────────────────
-    # Events
-    # ─────────────────────────────────────────────────────────────────────────
+    def allow_external_attach(self, allow: bool = True) -> None:
+        """Allow or revoke other clients' permission to rebind this View."""
+        self._send_command("allow_external_attach", {"view_id": self._view_id, "allow": allow})
 
-    def on(self, event_type: str, handler: EventHandler) -> None:
-        """Register an event handler for any event type.
+    def _scoped(self, handler, scope):
+        if scope not in ("view", "scene"):
+            raise ValueError("scope must be 'view' or 'scene'")
 
-        Args:
-            event_type: Event type like 'picked', 'key_down', 'transformed', etc.
-            handler: Callback function that receives the event dict.
-        """
-        if event_type in ("picked", "pick", "pick_info_response", "transformed"):
-            def wrapped(data: Dict[str, Any]) -> None:
-                if isinstance(data, dict):
-                    handler(self._map_event_data(data))
+        def wrapped(data):
+            target = data.get("_target", self._binding)
+            if "epoch" in self._binding:
+                if "_target" not in data or data.get("scene_id") != target["scene_id"]:
+                    return
+                if scope == "view" and (data.get("view_id") != self._view_id
+                                        or data.get("binding_epoch") != target["epoch"]):
+                    return
+                # This also catches events queued before an external rebind.
+                try:
+                    self._client.send_command("check_binding", {
+                        "view_id": self._view_id, "_target": target})
+                except RuntimeError as exc:
+                    if "ERR_VIEW_REBOUND" in str(exc):
+                        return
+                    raise
+            previous = getattr(self._frames, "current", None)
+            self._frames.current = target
+            try:
+                event = dict(data)
+                event.pop("_target", None)
+                handler(self._map_event_data(event))
+            finally:
+                if previous is None:
+                    del self._frames.current
                 else:
-                    handler(data)
-            self._client.on_event(event_type, wrapped)
+                    self._frames.current = previous
+        return wrapped
+
+    def on(self, event_type: str, handler: EventHandler, *, scope: str = "view") -> None:
+        """Inputs default to this View. Use scope="scene" to follow sibling Views."""
+        if event_type in ("camera_pose_response", "pick_info_response", "pick_config_response"):
+            self._client._on_live_event(event_type, self._scoped(handler, scope))
             return
+        if event_type in ("picked", "pick", "transformed", "key_down",
+                          "object_ready", "object_failed", "widget_changed"):
+            handler = self._scoped(handler, "scene" if event_type == "widget_changed" else scope)
         self._client.on_event(event_type, handler)
 
-    def on_pick(self, handler: EventHandler) -> None:
-        """Register a handler for pick events."""
-        self.on("picked", handler)
+    def on_pick(self, handler: EventHandler, *, scope: str = "view") -> None:
+        self.on("picked", handler, scope=scope)
 
     def on_viewer_status(self, handler: EventHandler) -> Callable[[], None]:
         """Subscribe to availability changes for this View. Return an unsubscribe function.
@@ -2313,7 +2392,7 @@ class Viz:
         """
         if not callable(handler):
             raise TypeError("Viewer status handler must be callable")
-        status = self._client.send_command("get_viewer_status", {"view_id": self._view_id})
+        status = self._send_command("get_viewer_status", {"view_id": self._view_id})
         if status.get("notifications") is not True:
             raise RuntimeError(
                 "This FrameViz runtime does not support Viewer status notifications. "
@@ -2326,9 +2405,9 @@ class Viz:
 
         return self._client._on_live_event("viewer_status", scoped)
 
-    def on_transform(self, handler: EventHandler) -> None:
+    def on_transform(self, handler: EventHandler, *, scope: str = "view") -> None:
         """Register a handler for gizmo transform events."""
-        self.on("transformed", handler)
+        self.on("transformed", handler, scope=scope)
 
     def on_log(self, handler: EventHandler) -> None:
         """Register a handler for log events."""
@@ -2365,10 +2444,11 @@ class Viz:
         disconnects the client.
         """
         if self._owns_view:
+            result = None
             destroy_sent = False
             try:
-                self._client.send_command("destroy_view", {"view_id": self._view_id})
-                destroy_sent = True
+                result = self._send_command("destroy_view", {"view_id": self._view_id})
+                destroy_sent = result.get("viewer_online", True)
             except Exception:
                 pass
             # Wait for viewer-side cleanup to complete before proceeding (#44).
@@ -2383,23 +2463,9 @@ class Viz:
                     )
                 except Exception:
                     pass
-            if self._opened_via_tauri:
-                _try_close_tauri_window(self._view_id)
+            if self._opened_via_tauri and result is not None:
+                _try_close_tauri_window(self._view_id, self._binding.get("view_key"))
 
-            # Check if this is the last view using this scene.
-            try:
-                result = self._client.send_command("list_views", {})
-                views = result.get("views", [])
-                has_other_views = any(v.get("scene_id") == self._scene_id for v in views)
-            except Exception:
-                has_other_views = True
-
-            if not has_other_views:
-                try:
-                    self._client.send_command("destroy_scene", {"scene_id": self._scene_id})
-                except Exception:
-                    pass
-                self._owns_scene = False
         self._chunk_groups.clear()
         self._chunk_parent.clear()
         self._chunk_offsets.clear()
@@ -2545,6 +2611,7 @@ def open(
             **initial,
         }
         # Create view bound to the scene
+        create_view_args["sdk"] = True
         view_result = client.send_command("create_view", create_view_args)
         actual_view_id = view_result.get("view_id", "v_1")
         ws_port = _get_ws_port_from_url(resolved_url)
@@ -2600,7 +2667,7 @@ def open(
                     if _wait_for_viewer(client, actual_view_id, timeout=timeout):
                         opened_via_tauri = True
                     else:
-                        _try_close_tauri_window(actual_view_id)
+                        _try_close_tauri_window(actual_view_id, view_result["binding"]["view_key"])
                         _open_browser_view(client,viewer_url,actual_view_id,ws_port,performance_mode,timeout,reuse_browser)
                 else:
                     _open_browser_view(client,viewer_url,actual_view_id,ws_port,performance_mode,timeout,reuse_browser)
@@ -2612,13 +2679,11 @@ def open(
             opened_via_tauri=opened_via_tauri,
             owns_view=True,
             owns_scene=owns_scene,
+            binding=view_result["binding"],
         )
     except BaseException:
         if actual_view_id:
-            try:client.send_command("destroy_view",{"view_id":actual_view_id})
-            except Exception:pass
-        if owns_scene and scene_id:
-            try:client.send_command("destroy_scene",{"scene_id":scene_id})
+            try:client.send_command("destroy_view",{"view_id":actual_view_id, "_target":view_result["binding"]})
             except Exception:pass
         client.close()
         raise
@@ -3098,10 +3163,11 @@ def _try_open_tauri_window_with_retry(
     return False
 
 
-def _try_close_tauri_window(view_id: str) -> bool:
+def _try_close_tauri_window(view_id: str, view_key: Optional[str] = None) -> bool:
     port = _get_tauri_control_port()
     payload = {
         "action": "close_view",
+        "view_key": view_key,
         "view_id": view_id,
     }
 
@@ -3364,7 +3430,7 @@ def destroy_view(
     client = FrameVizClient(url=resolved_url, timeout=timeout)
     client.connect()
     try:
-        client.send_command("destroy_view", {"view_id": view_id})
+        retired = client.send_command("destroy_view", {"view_id": view_id})
         try:
             client.wait_for_event(
                 "view_destroyed",
@@ -3374,6 +3440,6 @@ def destroy_view(
         except Exception:
             pass
         # Best-effort: also close Tauri window if this view is hosted there.
-        _try_close_tauri_window(view_id)
+        _try_close_tauri_window(view_id, retired["view_key"])
     finally:
         client.close()

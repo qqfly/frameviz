@@ -1,4 +1,5 @@
 #include <regex>
+#include <mutex>
 #if defined(_WIN32) || defined(_WIN64)
 #include <windows.h>
 #include <shellapi.h>
@@ -393,16 +394,8 @@ std::unique_ptr<Viz> Viz::open(const std::string &url, const std::string &title,
   if (camera) view_args["camera_view"] = *camera;
   if (initial.camera_controls) view_args["camera_controls"] = *initial.camera_controls;
   if (initial.view_config) view_args["view_config"] = *initial.view_config;
-  json view_result;
-  try {
-    view_result = client->sendCommand("create_view", view_args);
-  } catch (...) {
-    if (owns_scene) {
-      try { client->sendCommand("destroy_scene", {{"scene_id", scene_id}}); }
-      catch (...) { }
-    }
-    throw;
-  }
+  view_args["sdk"] = true;
+  json view_result = client->sendCommand("create_view", view_args);
   std::string view_id = view_result.value("view_id", "");
   if (view_id.empty()) {
     throw std::runtime_error("Failed to create view");
@@ -470,7 +463,7 @@ std::unique_ptr<Viz> Viz::open(const std::string &url, const std::string &title,
 
   auto viz = std::unique_ptr<Viz>(
       new Viz(std::move(client), scene_id, view_id, opened_via_tauri, true,
-              true));
+              owns_scene, view_result.at("binding")));
   if (opened_viewer && !viz->waitForViewer(std::chrono::seconds(10))) {
     std::cerr << "[FrameViz] Viewer not ready within timeout. "
               << "Continuing without viewer readiness." << std::endl;
@@ -566,27 +559,86 @@ std::unique_ptr<Viz> Viz::connect(const std::string &url,
       "s. Open a view first or specify Viz::connect(url, view_id, timeout).");
 }
 
+// The shared identity survives a move. No network call or user code runs
+// with the binding mutex held. Nested handlers restore the outer target.
+struct Viz::Binding {
+  std::mutex mutex;
+  json current;
+  struct Frame {
+    Binding &owner;
+    json value;
+    Frame *outer;
+    inline static thread_local Frame *top = nullptr;
+    Frame(Binding &owner, json value) : owner(owner), value(std::move(value)), outer(top) { top = this; }
+    ~Frame() { top = outer; }
+  };
+  Frame *active() {
+    for (auto *frame = Frame::top; frame; frame = frame->outer)
+      if (&frame->owner == this) return frame;
+    return nullptr;
+  }
+};
+
 Viz::Viz(std::unique_ptr<FrameVizClient> client, const std::string &scene_id,
          const std::string &view_id, bool opened_via_tauri, bool owns_view,
-         bool owns_scene)
-    : m_client(std::move(client)), m_sceneId(scene_id), m_viewId(view_id),
+         bool owns_scene, json initial)
+    : m_client(std::move(client)), m_binding(std::make_shared<Binding>()), m_viewId(view_id),
       m_bufferCounter(0), m_openedViaTauri(opened_via_tauri),
-      m_ownsView(owns_view),
-      m_ownsScene(owns_scene) {}
+      m_ownsView(owns_view), m_ownsScene(owns_scene) {
+  m_binding->current = owns_view ? std::move(initial) :
+      m_client->sendCommand("observe_view", {{"view_id", view_id}, {"scene_id", scene_id}});
+}
 
 Viz::~Viz() = default;
-
 Viz::Viz(Viz &&) noexcept = default;
 Viz &Viz::operator=(Viz &&) noexcept = default;
 
-std::string Viz::sceneId() const { return m_sceneId; }
+json Viz::target() const {
+  if (auto *frame = m_binding->active()) return frame->value;
+  std::lock_guard<std::mutex> lock(m_binding->mutex);
+  return m_binding->current;
+}
+
+json Viz::send(const std::string &name, json args) {
+  args["_target"] = target();
+  if (m_binding->active()) args["_callback"] = true;
+  return m_client->sendCommand(name, args);
+}
+
+std::string Viz::sceneId() const { return target().at("scene_id").get<std::string>(); }
+
+void Viz::attachScene(const std::string &scene) {
+  auto previous = target();
+  auto current = m_client->sendCommand("attach_scene",
+      {{"scene_id", scene}, {"view_id", m_viewId}, {"_target", previous}}).at("binding");
+  std::lock_guard<std::mutex> lock(m_binding->mutex);
+  if (m_binding->current == previous) m_binding->current = current;
+  if (auto *frame = m_binding->active()) frame->value = current;
+}
+
+void Viz::allowExternalAttach(bool allow) {
+  send("allow_external_attach", {{"view_id", m_viewId}, {"allow", allow}});
+}
+
+bool Viz::isViewerReady() {
+  return send("get_viewer_status", {{"view_id", m_viewId}}).at("ready").get<bool>();
+}
+
+bool Viz::getVisible(Handle handle) {
+  return send("get_visible", {{"scene_id", sceneId()}, {"handle", handle}}).at("visible").get<bool>();
+}
+
+void Viz::updateText3D(Handle handle, const std::string &text) {
+  send("update_text_3d", {{"scene_id", sceneId()}, {"handle", handle}, {"text", text}});
+}
+
 std::string Viz::viewId() const { return m_viewId; }
 bool Viz::waitForViewer(std::chrono::seconds timeout) {
   const auto deadline = std::chrono::steady_clock::now() + timeout;
   do {
     if (!m_client->isConnected()) return false;
     try {
-      if (m_client->sendCommand("get_viewer_status", {{"view_id", m_viewId}}).value("ready", false)) {
+      if (send("get_viewer_status", {{"view_id", m_viewId}}).value("ready", false)) {
         return true;
       }
     } catch (const std::exception &) {
@@ -605,8 +657,8 @@ void Viz::close() {
   if (m_ownsView) {
     bool destroySent = false;
     try {
-      m_client->sendCommand("destroy_view", {{"view_id", m_viewId}});
-      destroySent = true;
+      auto result = send("destroy_view", {{"view_id", m_viewId}});
+      destroySent = result.at("viewer_online").get<bool>();
     } catch (...) {
       // Best-effort teardown; ignore errors.
     }
@@ -625,35 +677,9 @@ void Viz::close() {
       }
     }
     if (m_openedViaTauri) {
-      tryCloseTauriWindow(m_viewId);
+      tryCloseTauriWindow(m_viewId, target().at("view_key").get<std::string>());
     }
 
-    // Check if this is the last view using this scene.
-    bool has_other_views = false;
-    if (!m_sceneId.empty()) {
-      try {
-        json result = m_client->sendCommand("list_views", json::object());
-        if (result.contains("views") && result["views"].is_array()) {
-          for (const auto &view : result["views"]) {
-            if (view.contains("scene_id") && view["scene_id"] == m_sceneId) {
-              has_other_views = true;
-              break;
-            }
-          }
-        }
-      } catch (...) {
-        has_other_views = true;
-      }
-    }
-
-    // Only destroy scene if we're the last view using it
-    if (!has_other_views && !m_sceneId.empty()) {
-      try {
-        m_client->sendCommand("destroy_scene", {{"scene_id", m_sceneId}});
-      } catch (...) {
-      }
-      m_ownsScene = false;
-    }
   }
   m_client->close();
 }
@@ -664,13 +690,13 @@ void Viz::close() {
 
 Handle Viz::addPrimitive(const std::string &ptype, const json &params, Vec3 pos,
                          Quat quat, Color color, const SceneNodeOptions &node) {
-  json args = {{"scene_id", m_sceneId},
+  json args = {{"scene_id", sceneId()},
                {"type", ptype},
                {"pose", {{"pos", toList(pos)}, {"quat", normalizeQuat(quat)}}},
                {"color", colorToJson(color)},
                {"params", params}};
   applyNodeOptions(args, node);
-  json result = m_client->sendCommand("add_primitive", args);
+  json result = send("add_primitive", args);
   return result.value("handle", "");
 }
 
@@ -724,25 +750,37 @@ Handle Viz::addPlane(float width, float height, Vec3 pos, Quat quat,
 
 Handle Viz::addPoints(const std::vector<float> &positions, Color color,
                       float size, const SceneNodeOptions &node) {
-  return addPointCloud(positions, {}, size, color, node);
+  return pointCloud(positions, {}, size, color, node, std::nullopt).at("handle").get<Handle>();
 }
 
 Handle Viz::addPoints(const std::vector<float> &positions,
                       const std::vector<Color> &colors, float size,
                       const SceneNodeOptions &node) {
-  return addPointCloud(positions, colors, size, std::nullopt, node);
+  return pointCloud(positions, colors, size, std::nullopt, node, std::nullopt).at("handle").get<Handle>();
 }
 
-Handle Viz::addPointCloud(const std::vector<float> &positions,
-                          const std::vector<Color> &colors, float size,
-                          std::optional<Color> uniformColor, const SceneNodeOptions &node) {
+std::uint64_t Viz::updatePoints(const Handle &handle, const std::vector<float> &positions,
+    const std::vector<Color> &colors, std::optional<float> size, std::optional<Color> uniformColor) {
+  return pointCloud(positions, colors, size, uniformColor, {}, handle).at("data_seq").get<std::uint64_t>();
+}
+
+json Viz::pointCloud(const std::vector<float> &positions, const std::vector<Color> &colors,
+    std::optional<float> size, std::optional<Color> uniformColor, const SceneNodeOptions &node,
+    const std::optional<Handle> &handle) {
+  if (size && (!std::isfinite(*size) || *size <= 0)) throw std::invalid_argument("Invalid point size");
+  for (float value : positions)
+    if (!std::isfinite(value)) throw std::invalid_argument("Nonfinite position");
+  if (!colors.empty() && uniformColor) throw std::invalid_argument("Conflicting point colors");
+  if (uniformColor) validateColorComponents(*uniformColor, "points.color");
   if (positions.size() % 3 != 0) {
     throw std::invalid_argument("addPoints.positions must contain three values per point");
   }
   const size_t count = positions.size() / 3;
   const auto packed = colors.empty() ? std::vector<uint8_t>{}
                                      : packColorsToU8(colors, "addPoints.colors", count);
-  json args = {{"scene_id", m_sceneId}, {"size", size}};
+  json args = {{"scene_id", sceneId()}};
+  if (size) args["size"] = *size;
+  if (handle) args["handle"] = *handle;
   applyNodeOptions(args, node);
   if (uniformColor) args["color"] = colorToJson(*uniformColor);
 
@@ -764,9 +802,9 @@ Handle Viz::addPointCloud(const std::vector<float> &positions,
   }
   if (chunks.size() == 1) args.update(chunks.front());
   else args["chunks"] = std::move(chunks);
-  auto result = m_client->sendCommand("add_points", args);
+  auto result = send(handle ? "update_points" : "add_points", args);
   uploads.commit();
-  return result.at("handle").get<Handle>();
+  return result;
 }
 
 Handle Viz::addLines(const std::vector<float> &positions,
@@ -777,7 +815,7 @@ Handle Viz::addLines(const std::vector<float> &positions,
   BufferRef pos_buf = uploadBuffer(
       positions.data(), positions.size() * sizeof(float), "f32", {n_verts, 3}, &uploads.ids);
 
-  json args = {{"scene_id", m_sceneId},
+  json args = {{"scene_id", sceneId()},
                {"positions",
                 {{"buffer_id", pos_buf.buffer_id},
                  {"dtype", pos_buf.dtype},
@@ -795,7 +833,7 @@ Handle Viz::addLines(const std::vector<float> &positions,
   }
 
   applyNodeOptions(args, node);
-  json result = m_client->sendCommand("add_lines", args);
+  json result = send("add_lines", args);
   uploads.commit();
   return result.value("handle", "");
 }
@@ -818,7 +856,7 @@ Handle Viz::addMesh(const std::vector<float> &vertices,
   BufferRef vert_buf = uploadBuffer(
       vertices.data(), vertices.size() * sizeof(float), "f32", {v_count, 3}, &uploads.ids);
 
-  json args = {{"scene_id", m_sceneId},
+  json args = {{"scene_id", sceneId()},
                {"vertices",
                 {{"buffer_id", vert_buf.buffer_id},
                  {"dtype", vert_buf.dtype},
@@ -928,14 +966,14 @@ Handle Viz::addMesh(const std::vector<float> &vertices,
   }
 
   applyNodeOptions(args, node);
-  json result = m_client->sendCommand("add_mesh", args);
+  json result = send("add_mesh", args);
   uploads.commit();
   return result.value("handle", "");
 }
 
 Handle Viz::loadMesh(const std::string &url, Vec3 pos, Quat quat, Vec3 scale,
                      std::optional<Color> color, const SceneNodeOptions &node) {
-  json args = {{"scene_id", m_sceneId},
+  json args = {{"scene_id", sceneId()},
                {"url", url},
                {"pose", {{"pos", toList(pos)}, {"quat", normalizeQuat(quat)}}},
                {"scale", toList(scale)}};
@@ -944,7 +982,7 @@ Handle Viz::loadMesh(const std::string &url, Vec3 pos, Quat quat, Vec3 scale,
   }
   if (node.geometryScale) args.erase("scale");
   applyNodeOptions(args, node);
-  json result = m_client->sendCommand("load_mesh", args);
+  json result = send("load_mesh", args);
   return result.value("handle", "");
 }
 
@@ -964,7 +1002,7 @@ Handle Viz::addInstances(InstanceType type, const std::vector<float> &positions,
   BufferRef pos_buf = uploadBuffer(
       positions.data(), positions.size() * sizeof(float), "f32", {n, 3}, &uploads.ids);
 
-  json args = {{"scene_id", m_sceneId},
+  json args = {{"scene_id", sceneId()},
                {"type", instanceTypeToString(type)},
                {"positions",
                 {{"buffer_id", pos_buf.buffer_id},
@@ -1031,18 +1069,18 @@ Handle Viz::addInstances(InstanceType type, const std::vector<float> &positions,
   }
 
   applyNodeOptions(args, node);
-  json result = m_client->sendCommand("add_instances", args);
+  json result = send("add_instances", args);
   uploads.commit();
   return result.value("handle", "");
 }
 
-void Viz::updateInstances(Handle handle, const std::vector<float> &positions,
+std::uint64_t Viz::updateInstances(Handle handle, const std::vector<float> &positions,
                           const std::vector<float> &quats,
                           const std::vector<float> &scales,
                           const std::vector<Color> &colors,
                           std::optional<Color> uniform_color,
                           std::optional<float> alpha) {
-  json args = {{"handle", handle}};
+  json args = {{"handle", handle}, {"scene_id", sceneId()}};
 
   // Calculate instance count from any non-empty array
   int n = 0;
@@ -1056,10 +1094,23 @@ void Viz::updateInstances(Handle handle, const std::vector<float> &positions,
     n = static_cast<int>(colors.size());
   }
 
+  if ((!positions.empty() && positions.size() != size_t(n) * 3) ||
+      (!quats.empty() && quats.size() != size_t(n) * 4) ||
+      (!scales.empty() && scales.size() != size_t(n) * 3) ||
+      (!colors.empty() && (colors.size() != size_t(n) || uniform_color)))
+    throw std::invalid_argument("Inconsistent instance arrays or conflicting colors");
+  for (auto data : {&positions, &quats, &scales})
+    for (float item : *data)
+      if (!std::isfinite(item)) throw std::invalid_argument("Nonfinite instance data");
+  if (uniform_color) validateColorComponents(*uniform_color, "updateInstances.color");
+  if (alpha && !(*alpha >= 0 && *alpha <= 1)) throw std::invalid_argument("Invalid alpha");
+  std::vector<uint8_t> packed;
+  if (!colors.empty()) packed = packColorsToU8(colors, "updateInstances.colors", size_t(n));
+  PendingUploads uploads{*m_client, {}};
   // Upload buffers independently (support partial updates)
   if (!positions.empty()) {
     BufferRef pos_buf = uploadBuffer(
-        positions.data(), positions.size() * sizeof(float), "f32", {n, 3});
+        positions.data(), positions.size() * sizeof(float), "f32", {n, 3}, &uploads.ids);
     args["positions"] = {{"buffer_id", pos_buf.buffer_id},
                          {"dtype", pos_buf.dtype},
                          {"shape", pos_buf.shape}};
@@ -1067,7 +1118,7 @@ void Viz::updateInstances(Handle handle, const std::vector<float> &positions,
 
   if (!quats.empty()) {
     BufferRef q_buf = uploadBuffer(quats.data(), quats.size() * sizeof(float),
-                                   "f32", {n, 4});
+                                   "f32", {n, 4}, &uploads.ids);
     args["quats"] = {{"buffer_id", q_buf.buffer_id},
                      {"dtype", q_buf.dtype},
                      {"shape", q_buf.shape}};
@@ -1075,22 +1126,15 @@ void Viz::updateInstances(Handle handle, const std::vector<float> &positions,
 
   if (!scales.empty()) {
     BufferRef s_buf = uploadBuffer(
-        scales.data(), scales.size() * sizeof(float), "f32", {n, 3});
+        scales.data(), scales.size() * sizeof(float), "f32", {n, 3}, &uploads.ids);
     args["scales"] = {{"buffer_id", s_buf.buffer_id},
                       {"dtype", s_buf.dtype},
                       {"shape", s_buf.shape}};
   }
 
   if (!colors.empty()) {
-    if (n <= 0) {
-      throw std::runtime_error("updateInstances.colors requires a valid instance count");
-    }
-    if (static_cast<int>(colors.size()) != n) {
-      throw std::runtime_error("updateInstances.colors size must match instance count");
-    }
-    auto packed = packColorsToU8(colors, "updateInstances.colors", static_cast<size_t>(n));
     BufferRef c_buf = uploadBuffer(
-        packed.data(), packed.size() * sizeof(uint8_t), "u8", {n, 3});
+        packed.data(), packed.size() * sizeof(uint8_t), "u8", {n, 3}, &uploads.ids);
     args["colors"] = {{"buffer_id", c_buf.buffer_id},
                       {"dtype", c_buf.dtype},
                       {"shape", c_buf.shape}};
@@ -1105,10 +1149,9 @@ void Viz::updateInstances(Handle handle, const std::vector<float> &positions,
     args["alpha"] = alpha.value();
   }
 
-  // Only send command if there's something to update
-  if (n > 0 || uniform_color.has_value() || alpha.has_value()) {
-    m_client->sendCommand("update_instances", args);
-  }
+  auto result = send("update_instances", args);
+  uploads.commit();
+  return result.at("data_seq").get<std::uint64_t>();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1116,41 +1159,41 @@ void Viz::updateInstances(Handle handle, const std::vector<float> &positions,
 // ─────────────────────────────────────────────────────────────────────────────
 
 Handle Viz::addNode(const SceneNodeOptions &node) {
-  json args = {{"scene_id", m_sceneId}};
+  json args = {{"scene_id", sceneId()}};
   applyNodeOptions(args, node);
-  return m_client->sendCommand("add_node", args).at("handle").get<Handle>();
+  return send("add_node", args).at("handle").get<Handle>();
 }
 
 void Viz::setParent(Handle handle, const std::optional<Handle> &parent,
                     const std::optional<RigidPose> &localTransform) {
-  json args = {{"scene_id", m_sceneId}, {"handle", handle},
+  json args = {{"scene_id", sceneId()}, {"handle", handle},
                {"parent", parent ? json(*parent) : json(nullptr)}};
   if (localTransform) args["local_transform"] = rigidPoseArgs(*localTransform);
-  m_client->sendCommand("set_parent", args);
+  send("set_parent", args);
 }
 
 void Viz::setObjectMetadata(Handle handle, const std::optional<std::string> &name,
                             const json &tags) {
-  json args = {{"scene_id", m_sceneId}, {"handle", handle}, {"tags", tags}};
+  json args = {{"scene_id", sceneId()}, {"handle", handle}, {"tags", tags}};
   if (name) args["name"] = *name;
-  m_client->sendCommand("set_object_metadata", args);
+  send("set_object_metadata", args);
 }
 
 void Viz::setGeometryScale(Handle handle, Vec3 scale) {
-  m_client->sendCommand("set_geometry_scale", {{"scene_id", m_sceneId},
+  send("set_geometry_scale", {{"scene_id", sceneId()},
                         {"handle", handle}, {"geometry_scale", scale}});
 }
 
 void Viz::setTransform(Handle handle, const RigidPose &pose) {
-  m_client->sendCommand("set_transform", {{"scene_id", m_sceneId},
+  send("set_transform", {{"scene_id", sceneId()},
                         {"handle", handle}, {"pose", rigidPoseArgs(pose)}});
 }
 
 void Viz::setTransform(Handle handle, Vec3 pos, Quat quat) {
   json pose = {{"pos", toList(pos)}, {"quat", normalizeQuat(quat)}};
-  m_client->sendCommand(
+  send(
       "set_transform",
-      {{"handle", handle}, {"pose", pose}, {"scene_id", m_sceneId}});
+      {{"handle", handle}, {"pose", pose}, {"scene_id", sceneId()}});
 }
 
 void Viz::setObjectTransforms(const std::vector<TransformItem> &items) {
@@ -1167,12 +1210,12 @@ void Viz::setObjectTransforms(const std::vector<TransformItem> &items) {
   }
   if (payload.empty())
     return;
-  m_client->sendCommand("set_object_transforms", {{"scene_id", m_sceneId}, {"items", payload}});
+  send("set_object_transforms", {{"scene_id", sceneId()}, {"items", payload}});
 }
 
 Pose Viz::getTransform(Handle handle, TransformSpace space) {
-  json result = m_client->sendCommand("get_transform", {{"handle", handle},
-                        {"scene_id", m_sceneId}, {"space", transformSpace(space)}});
+  json result = send("get_transform", {{"handle", handle},
+                        {"scene_id", sceneId()}, {"space", transformSpace(space)}});
   Pose pose;
   if (result.contains("pose")) {
     auto p = result["pose"];
@@ -1193,13 +1236,13 @@ Pose Viz::getTransform(Handle handle, TransformSpace space) {
 }
 
 std::array<double, 16> Viz::getTransformMatrix(Handle handle, TransformSpace space) {
-  auto result = m_client->sendCommand("get_transform", {{"handle", handle},
-      {"scene_id", m_sceneId}, {"space", transformSpace(space)}, {"matrix", true}});
+  auto result = send("get_transform", {{"handle", handle},
+      {"scene_id", sceneId()}, {"space", transformSpace(space)}, {"matrix", true}});
   return result.at("matrix").get<std::array<double, 16>>();
 }
 
 std::optional<Color> Viz::getColor(Handle handle) {
-  json result = m_client->sendCommand("get_color", {{"handle", handle}});
+  json result = send("get_color", {{"handle", handle}, {"scene_id", sceneId()}});
   if (result.contains("has_vertex_colors") && result["has_vertex_colors"].get<bool>()) {
     return std::nullopt;
   }
@@ -1215,7 +1258,7 @@ std::optional<Color> Viz::getColor(Handle handle) {
 }
 
 float Viz::getAlpha(Handle handle) {
-  json result = m_client->sendCommand("get_alpha", {{"handle", handle}});
+  json result = send("get_alpha", {{"handle", handle}, {"scene_id", sceneId()}});
   if (result.contains("alpha")) {
     return result["alpha"].get<float>();
   }
@@ -1230,14 +1273,14 @@ void Viz::removeObject(Handle handle) {
   m_overlayHandles.erase(handle);
   // Try scene-scoped removal first (for 3D objects)
   try {
-    m_client->sendCommand("remove_object",
-                          {{"handle", handle}, {"scene_id", m_sceneId}});
+    send("remove_object",
+                          {{"handle", handle}, {"scene_id", sceneId()}});
   } catch (const std::runtime_error &e) {
     // If ERR_NOT_FOUND, try view-scoped removal (for 2D overlays)
     std::string error_msg = e.what();
     if (error_msg.find("ERR_NOT_FOUND") != std::string::npos) {
       try {
-        m_client->sendCommand("remove_object",
+        send("remove_object",
                               {{"handle", handle}, {"view_id", m_viewId}});
       } catch (const std::runtime_error &e2) {
         std::string overlay_err = e2.what();
@@ -1270,13 +1313,13 @@ void Viz::removeObjects(const std::vector<Handle> &handles) {
     }
   }
   if (!expanded_scene.empty()) {
-    m_client->sendCommand("remove_objects",
-                          {{"handles", expanded_scene}, {"scene_id", m_sceneId}});
+    send("remove_objects",
+                          {{"handles", expanded_scene}, {"scene_id", sceneId()}});
   }
   if (!overlay_handles.empty()) {
     for (const auto &handle : overlay_handles) {
       try {
-        m_client->sendCommand("remove_object",
+        send("remove_object",
                               {{"handle", handle}, {"view_id", m_viewId}});
       } catch (const std::runtime_error &) {
       }
@@ -1285,18 +1328,18 @@ void Viz::removeObjects(const std::vector<Handle> &handles) {
 }
 
 void Viz::clear() {
-  m_client->sendCommand("clear_scene",
-                        {{"scene_id", m_sceneId}, {"view_id", m_viewId}});
+  send("clear_scene",
+                        {{"scene_id", sceneId()}, {"view_id", m_viewId}});
   m_overlayHandles.clear();
 }
 
 Handle Viz::cloneObject(Handle handle) {
-  json result = m_client->sendCommand("clone_object", {{"handle", handle}});
+  json result = send("clone_object", {{"handle", handle}, {"scene_id", sceneId()}});
   return result.value("handle", "");
 }
 
 bool Viz::isObjectAlive(Handle handle) {
-  json result = m_client->sendCommand("is_object_alive", {{"handle", handle}});
+  json result = send("is_object_alive", {{"handle", handle}, {"scene_id", sceneId()}});
   return result.value("alive", false);
 }
 
@@ -1306,9 +1349,9 @@ void Viz::setColor(Handle handle, Color rgba) {
   if (color_arr.size() == 3) {
     color_arr.push_back(1.0f);
   }
-  m_client->sendCommand(
+  send(
       "set_color",
-      {{"handle", handle}, {"rgba", color_arr}, {"scene_id", m_sceneId}});
+      {{"handle", handle}, {"rgba", color_arr}, {"scene_id", sceneId()}});
 }
 
 void Viz::setAlpha(Handle handle, float alpha) {
@@ -1316,15 +1359,15 @@ void Viz::setAlpha(Handle handle, float alpha) {
     throw std::runtime_error("alpha must be in [0.0, 1.0]");
   }
 
-  m_client->sendCommand(
+  send(
       "set_alpha",
-      {{"handle", handle}, {"alpha", alpha}, {"scene_id", m_sceneId}});
+      {{"handle", handle}, {"alpha", alpha}, {"scene_id", sceneId()}});
 }
 
 void Viz::setVisible(Handle handle, bool visible) {
-  m_client->sendCommand(
+  send(
       "set_visible",
-      {{"handle", handle}, {"visible", visible}, {"scene_id", m_sceneId}});
+      {{"handle", handle}, {"visible", visible}, {"scene_id", sceneId()}});
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1336,12 +1379,12 @@ void Viz::setCameraView(const CameraViewOptions &options) {
   if (options.pose || options.projection || options.clipping || options.reference_frame.index() != 0) {
     requireCameraV2(*m_client);
   }
-  m_client->sendCommand("set_camera_view", {{"view_id", m_viewId}, {"camera_view", camera}});
+  send("set_camera_view", {{"view_id", m_viewId}, {"camera_view", camera}});
 }
 
 CameraPose Viz::getCameraPose() {
   json host_result =
-      m_client->sendCommand("get_camera_pose", {{"view_id", m_viewId}});
+      send("get_camera_pose", {{"view_id", m_viewId}});
   // Use Viz::waitForEvent so mapped event semantics stay centralized.
   auto event = waitForEvent(
       "camera_pose_response",
@@ -1379,7 +1422,7 @@ void Viz::resetCamera(const std::string &mode, const std::string &fit_handle) {
   if (!fit_handle.empty()) {
     args["fit_handle"] = fit_handle;
   }
-  m_client->sendCommand("reset_camera", args);
+  send("reset_camera", args);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1388,11 +1431,11 @@ void Viz::resetCamera(const std::string &mode, const std::string &fit_handle) {
 
 void Viz::setViewConfig(const json &config) {
   json args = {{"view_id", m_viewId}, {"config", config}};
-  m_client->sendCommand("set_view_config", args);
+  send("set_view_config", args);
 }
 
 json Viz::getViewConfig() {
-  json result = m_client->sendCommand("get_view_config", {{"view_id", m_viewId}});
+  json result = send("get_view_config", {{"view_id", m_viewId}});
   if (result.contains("config") && result["config"].is_object()) {
     return result["config"];
   }
@@ -1401,12 +1444,12 @@ json Viz::getViewConfig() {
 
 void Viz::setView(const std::string &view_preset, bool fit_all) {
   json args = {{"view_id", m_viewId}, {"view", view_preset}, {"fit_all", fit_all}};
-  m_client->sendCommand("set_view", args);
+  send("set_view", args);
 }
 
 void Viz::setRenderMode(const std::string &mode) {
   json args = {{"view_id", m_viewId}, {"mode", mode}};
-  m_client->sendCommand("set_render_mode", args);
+  send("set_render_mode", args);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1420,11 +1463,11 @@ void Viz::setCameraControls(const json &config) {
   for (auto& [key, value] : config.items()) {
     args[key] = value;
   }
-  m_client->sendCommand("set_camera_controls", args);
+  send("set_camera_controls", args);
 }
 
 json Viz::getCameraControls() {
-  json result = m_client->sendCommand("get_camera_controls", {{"view_id", m_viewId}});
+  json result = send("get_camera_controls", {{"view_id", m_viewId}});
   if (result.contains("config") && result["config"].is_object()) {
     result = json(result["config"]);
   }
@@ -1442,7 +1485,18 @@ void Viz::setPickConfig(const json &config) {
   for (auto& [key, value] : config.items()) {
     args[key] = value;
   }
-  m_client->sendCommand("set_pick_config", args);
+  send("set_pick_config", args);
+}
+
+json Viz::getPickedInfo() {
+  const auto reply = send("get_picked_info", {{"view_id", m_viewId}});
+  auto event = waitForEvent("pick_info_response",
+      [this, request = reply.at("request_id")](const json &data) {
+        return data.value("view_id", "") == m_viewId && data.value("request_id", "") == request;
+      }, std::chrono::seconds(2));
+  if (!event) throw std::runtime_error("Viewer did not answer the correlated query");
+  event->erase("request_id");
+  return *event;
 }
 
 json Viz::getPickConfig() {
@@ -1458,7 +1512,7 @@ json Viz::getPickConfig() {
   };
 
   json host_result =
-      m_client->sendCommand("get_pick_config", {{"view_id", m_viewId}});
+      send("get_pick_config", {{"view_id", m_viewId}});
   // Use Viz::waitForEvent so mapped event semantics stay centralized.
   auto event = waitForEvent(
       "pick_config_response",
@@ -1504,7 +1558,7 @@ void Viz::attachGizmo(Handle handle, std::optional<int> mask, float size,
   if (scale_mode.has_value()) {
     args["scale_mode"] = scale_mode.value();
   }
-  m_client->sendCommand("attach_gizmo", args);
+  send("attach_gizmo", args);
 }
 
 void Viz::setGizmoMode(std::optional<int> mask, std::optional<float> size,
@@ -1519,11 +1573,11 @@ void Viz::setGizmoMode(std::optional<int> mask, std::optional<float> size,
   if (scale_mode.has_value()) {
     args["scale_mode"] = scale_mode.value();
   }
-  m_client->sendCommand("set_gizmo_mode", args);
+  send("set_gizmo_mode", args);
 }
 
 void Viz::detachGizmo() {
-  m_client->sendCommand("detach_gizmo", {{"view_id", m_viewId}});
+  send("detach_gizmo", {{"view_id", m_viewId}});
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1534,17 +1588,17 @@ Handle Viz::addWidget(const std::string &kind, const std::string &label,
                        const json &value, const json &options) {
   if (!options.is_object()) throw std::invalid_argument("Widget options must be an object");
   auto args = options;
-  args.update({{"scene_id", m_sceneId}, {"kind", kind}, {"label", label}, {"value", value}});
-  return m_client->sendCommand("add_widget", args).at("widget").at("id").get<Handle>();
+  args.update({{"scene_id", sceneId()}, {"kind", kind}, {"label", label}, {"value", value}});
+  return send("add_widget", args).at("widget").at("id").get<Handle>();
 }
 
 json Viz::listWidgets() {
-  return m_client->sendCommand("list_widgets", {{"scene_id", m_sceneId}}).at("widgets");
+  return send("list_widgets", {{"scene_id", sceneId()}}).at("widgets");
 }
 
 json Viz::getWidget(const Handle &widget) {
-  return m_client->sendCommand("get_widget",
-      {{"scene_id", m_sceneId}, {"widget_id", widget}}).at("widget");
+  return send("get_widget",
+      {{"scene_id", sceneId()}, {"widget_id", widget}}).at("widget");
 }
 
 json Viz::getWidgetValue(const Handle &widget) {
@@ -1552,22 +1606,22 @@ json Viz::getWidgetValue(const Handle &widget) {
 }
 
 void Viz::setWidgetValue(const Handle &widget, const json &value, bool emit) {
-  m_client->sendCommand("set_widget_value",
-      {{"scene_id", m_sceneId}, {"widget_id", widget}, {"value", value}, {"emit", emit}});
+  send("set_widget_value",
+      {{"scene_id", sceneId()}, {"widget_id", widget}, {"value", value}, {"emit", emit}});
 }
 
 void Viz::removeWidget(const Handle &widget) {
-  auto result = m_client->sendCommand("remove_widget",
-      {{"scene_id", m_sceneId}, {"widget_id", widget}});
+  auto result = send("remove_widget",
+      {{"scene_id", sceneId()}, {"widget_id", widget}});
   for (const auto &id : result.at("removed")) offWidgetChange(id.get<Handle>());
 }
 
 void Viz::onWidgetChange(const Handle &widget, EventHandler handler, bool append) {
-  m_client->onWidgetChange(m_sceneId, widget, std::move(handler), append);
+  m_client->onWidgetChange(sceneId(), widget, scoped(std::move(handler), EventScope::Scene), append);
 }
 
 void Viz::offWidgetChange(const Handle &widget) {
-  m_client->offWidgetChange(m_sceneId, widget);
+  m_client->offWidgetChange(sceneId(), widget);
 }
 
 json Viz::getCameraView(CameraFrame frame) {
@@ -1576,29 +1630,172 @@ json Viz::getCameraView(CameraFrame frame) {
     requireCameraV2(*m_client);
     options["frame"] = "reference";
   }
-  return m_client->sendCommand("get_camera_view", options);
+  return send("get_camera_view", options);
 }
 
 json Viz::getDisplayState(bool includeBounds) {
-  return m_client->sendCommand("get_display_state",
+  return send("get_display_state",
       {{"view_id", m_viewId}, {"include_bounds", includeBounds}});
 }
 
-void Viz::onEvent(const std::string &name, EventHandler handler) {
+json Viz::listObjects(bool includeInternal) {
+  return send("list_objects", {{"scene_id", sceneId()}, {"include_internal", includeInternal}}).at("objects");
+}
+
+std::string Viz::describeScene(bool includeBounds) {
+  const auto state = getDisplayState(includeBounds);
+  std::ostringstream out;
+  out << "Scene " << state.at("scene_id").get<std::string>()
+      << " \xc2\xb7 View " << state.at("view_id").get<std::string>()
+      << "\nCamera View " << state.at("camera_view");
+  std::unordered_map<Handle, size_t> depths;
+  for (const auto &row : state.at("objects")) {
+    const auto handle = row.at("handle").get<Handle>();
+    const auto &parent = row.at("parent");
+    auto depth = parent.is_null() ? 0 : depths.at(parent.get<Handle>()) + 1;
+    depths[handle] = depth;
+    out << "\n" << std::string(depth * 2, ' ') << handle << " " << row.at("type").get<std::string>()
+        << " " << row.at("name");
+    for (auto key : {"visible", "effective_visible", "tags", "local_transform",
+                     "world_transform", "color", "geometry_scale", "data_seq"})
+      out << " " << key << "=" << row.at(key);
+    if (includeBounds) out << " bounds=" << (row.at("world_bounds").is_null()
+        ? row.at("bounds_status").get<std::string>() : row.at("world_bounds").dump());
+  }
+  out << "\nwidgets " << state.at("widgets") << "\noverlays " << state.at("overlays");
+  return out.str();
+}
+
+json Viz::filterObjects(const json &tags, const std::optional<Handle> &root, const json &state) {
+  if (state.is_null()) return filterObjects(tags, root, getDisplayState());
+  if (!tags.is_object()) throw std::invalid_argument("Expected a tag object");
+  std::unordered_set<Handle> subtree;
+  json matches = json::array();
+  for (const auto &row : state.at("objects")) {
+    auto id = row.at("handle").get<Handle>();
+    const auto &parent = row.at("parent");
+    if (root && id != *root && (parent.is_null() || !subtree.count(parent.get<Handle>()))) continue;
+    subtree.insert(id);
+    bool match = true;
+    const auto &actual = row.at("tags");
+    for (const auto &tag : tags.items())
+      if (!actual.contains(tag.key()) || actual.at(tag.key()) != tag.value()) match = false;
+    if (match) matches.push_back(row);
+  }
+  if (root && !subtree.count(*root)) throw std::invalid_argument("Root missing from display state");
+  return matches;
+}
+
+RigidPose Viz::relativePose(const Handle &handle, const Handle &reference, const json &state) {
+  if (state.is_null()) return relativePose(handle, reference, getDisplayState());
+  const json *obj = nullptr, *ref = nullptr;
+  for (const auto &row : state.at("objects")) {
+    if (row.at("handle") == handle) obj = &row.at("world_transform");
+    if (row.at("handle") == reference) ref = &row.at("world_transform");
+  }
+  if (!obj || !ref) throw std::invalid_argument("Both handles must belong to the same display state");
+  using Rotation = std::array<double, 4>;
+  auto multiply = [](const Rotation &a, const Rotation &b) -> Rotation {
+    return {a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
+            a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0],
+            a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3],
+            a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2]};
+  };
+  const auto q = ref->at("quaternion").get<Rotation>();
+  Rotation inverse{-q[0], -q[1], -q[2], q[3]}, delta{};
+  for (int i = 0; i < 3; ++i)
+    delta[i] = obj->at("position").at(i).get<double>() - ref->at("position").at(i).get<double>();
+  const auto p = multiply(multiply(inverse, delta), q);
+  const auto r = multiply(inverse, obj->at("quaternion").get<Rotation>());
+  return {{float(p[0]), float(p[1]), float(p[2])}, {float(r[0]), float(r[1]), float(r[2]), float(r[3])}};
+}
+
+namespace {
+bool isBoundEvent(const std::string &name) {
+  return name == "key_down" || name == "picked" || name == "transformed" ||
+         name == "object_ready" || name == "object_failed" || name == "widget_changed" ||
+         name == "camera_pose_response" || name == "pick_info_response" || name == "pick_config_response";
+}
+
+bool matchesSource(const json &event, const json &receiver, EventScope scope) {
+  return event.value("scene_id", "") == receiver.at("scene_id") &&
+         (scope == EventScope::Scene ||
+          (event.value("view_id", "") == receiver.at("view_id") &&
+           event.value("binding_epoch", "") == receiver.at("epoch")));
+}
+} // namespace
+
+EventHandler Viz::scoped(EventHandler handler, EventScope scope) {
+  std::weak_ptr<FrameVizClient> weak = m_client;
+  return [weak, binding=m_binding, scope, handler=std::move(handler)](const json &event) {
+    auto client = weak.lock();
+    if (!client || !event.contains("_target")) return;
+    const auto &target = event.at("_target");
+    if (!matchesSource(event, target, scope)) return;
+    try {
+      client->sendCommand("check_binding", {{"view_id", target.at("view_id")}, {"_target", target}});
+    } catch (const std::runtime_error &e) {
+      if (std::string(e.what()).find("ERR_VIEW_REBOUND") != std::string::npos) return;
+      throw;
+    }
+    Binding::Frame frame(*binding, target);
+    json data = event;
+    data.erase("_target");
+    handler(data);
+  };
+}
+
+void Viz::onEvent(const std::string &name, EventHandler handler, EventScope scope) {
+  if (isBoundEvent(name))
+    handler = scoped(std::move(handler), name == "widget_changed" ? EventScope::Scene : scope);
   m_client->onEvent(name, std::move(handler));
+}
+
+void Viz::onPick(EventHandler handler, EventScope scope) {
+  onEvent("picked", std::move(handler), scope);
+}
+
+void Viz::onTransform(EventHandler handler, EventScope scope) {
+  onEvent("transformed", std::move(handler), scope);
 }
 
 void Viz::pollEvents() { m_client->pollEvents(); }
 
-std::optional<json> Viz::waitForEvent(const std::string &event_name,
-                                    std::chrono::seconds timeout) {
-  return m_client->waitForEvent(event_name, timeout);
+std::optional<json> Viz::waitForEvent(const std::string &name,
+                                      std::chrono::seconds timeout, EventScope scope) {
+  return waitForEvent(name, {}, timeout, scope);
 }
 
-std::optional<json> Viz::waitForEvent(const std::string &event_name,
-                                    std::function<bool(const json &)> filter,
-                                    std::chrono::seconds timeout) {
-  return m_client->waitForEvent(event_name, std::move(filter), timeout);
+std::optional<json> Viz::waitForEvent(const std::string &name,
+                                      std::function<bool(const json &)> filter,
+                                      std::chrono::seconds timeout, EventScope scope) {
+  const auto receiver = target();
+  const bool bound = isBoundEvent(name);
+  if (name == "widget_changed") scope = EventScope::Scene;
+  // The client runs predicates under its event mutex. Validate queued events
+  // and in-flight waits outside the mutex, including after an external rebind.
+  auto check = [&] {
+    m_client->sendCommand("check_binding", {{"view_id", m_viewId}, {"_target", receiver}});
+  };
+  if (bound) check();
+  auto result = m_client->waitForEvent(name,
+      [receiver, bound, scope, filter=std::move(filter)](const json &event) {
+        if (bound) {
+          if (!event.contains("_target") || event.at("_target") != receiver ||
+              !matchesSource(event, receiver, scope)) return false;
+        } else if (event.contains("view_id") && event.at("view_id") != receiver.at("view_id")) {
+          return false;
+        }
+        if (!filter) return true;
+        json data = event;
+        data.erase("_target");
+        return filter(data);
+      }, timeout);
+  if (result) {
+    if (bound) check();
+    result->erase("_target");
+  }
+  return result;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1608,7 +1805,7 @@ std::optional<json> Viz::waitForEvent(const std::string &event_name,
 Handle Viz::addText3D(const std::string &text, Vec3 pos, int font_size,
                        Color color,
                        const std::optional<std::string> &background_color, const SceneNodeOptions &node) {
-  json args = {{"scene_id", m_sceneId},
+  json args = {{"scene_id", sceneId()},
                {"text", text},
                {"pos", toList(pos)},
                {"font_size", font_size},
@@ -1620,7 +1817,7 @@ Handle Viz::addText3D(const std::string &text, Vec3 pos, int font_size,
 
   if (node.pose) args.erase("pos");
   applyNodeOptions(args, node);
-  json result = m_client->sendCommand("add_text_3d", args);
+  json result = send("add_text_3d", args);
   return result.value("handle", "");
 }
 
@@ -1633,7 +1830,7 @@ Handle Viz::addText2D(const std::string &text, int x, int y, int font_size,
                {"font_size", font_size},
                {"color", colorToJson(color)}};
 
-  json result = m_client->sendCommand("add_text_2d", args);
+  json result = send("add_text_2d", args);
   Handle handle = result.value("handle", "");
   if (!handle.empty()) {
     m_overlayHandles.insert(handle);

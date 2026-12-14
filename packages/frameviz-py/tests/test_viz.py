@@ -915,16 +915,16 @@ class TestSceneManagement:
 class TestClose:
     """Tests for closing behavior."""
 
-    def test_close_destroys_owned_scene(self, mock_viz):
+    def test_close_releases_only_its_owned_view(self, mock_viz):
         viz, mock_server = mock_viz
         viz.close()
 
         commands = [cmd["name"] for cmd in mock_server.get_all_commands()]
         assert "destroy_view" in commands
-        assert "destroy_scene" in commands
+        assert "destroy_scene" not in commands
 
-    def test_close_destroys_scene_when_last_view(self, mock_client):
-        """Test that a shared view destroys the scene when it's the last view using it."""
+    def test_last_view_leaves_scene_collection_to_host(self, mock_client):
+        """Only the Host knows whether a producer is still holding this Scene."""
         from frameviz.viz import Viz
 
         client, mock_server = mock_client
@@ -936,8 +936,8 @@ class TestClose:
 
         commands = [cmd["name"] for cmd in mock_server.get_all_commands()]
         assert "destroy_view" in commands
-        assert "list_views" in commands
-        assert "destroy_scene" in commands  # Should destroy because it's the last view
+        assert "list_views" not in commands
+        assert "destroy_scene" not in commands
 
     def test_close_shared_view_skips_destroy_when_other_views_exist(self, mock_client):
         """Test that a shared view does NOT destroy the scene when other views still use it."""
@@ -955,7 +955,7 @@ class TestClose:
 
         commands = [cmd["name"] for cmd in mock_server.get_all_commands()]
         assert "destroy_view" in commands
-        assert "list_views" in commands
+        assert "list_views" not in commands
         assert "destroy_scene" not in commands  # Should NOT destroy because other views exist
 
     def test_close_skips_destroy_when_other_views_exist(self, mock_viz):
@@ -968,7 +968,7 @@ class TestClose:
 
         commands = [cmd["name"] for cmd in mock_server.get_all_commands()]
         assert "destroy_view" in commands
-        assert "list_views" in commands
+        assert "list_views" not in commands
         assert "destroy_scene" not in commands
 
 

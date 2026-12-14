@@ -113,7 +113,7 @@ def _capture_view(viz, camera_view=None, width=None, height=None):
         options["height"] = _dimension(height, "height")
     if camera_view is not None:
         options["camera_view"] = camera_arguments(**camera_view)
-    prepared = client.send_command("create_view", options)
+    prepared = viz._send_command("create_view", options)
     capture = prepared["view_id"]
     width, height = prepared["width"], prepared["height"]
     try:
@@ -125,7 +125,12 @@ def _capture_view(viz, camera_view=None, width=None, height=None):
         url = base._replace(query=urlencode(query)).geturl()
         yield url, token, width, height
     finally:
-        client.send_command("destroy_view", {"view_id": capture})
+        try:
+            client.send_command("destroy_view", {"view_id": capture, "_target": prepared["binding"]})
+        except RuntimeError as exc:
+            # Another client already removed our temporary View.
+            if "ERR_VIEW_REBOUND" not in str(exc):
+                raise
 
 
 def _with_page(url, token, width, height, operation):

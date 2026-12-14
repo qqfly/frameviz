@@ -1,0 +1,135 @@
+name: Windows x64 acceptance
+on:
+  workflow_call:
+    inputs:
+      product_sha:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      product_sha:
+        description: "Full product commit SHA (blank uses the selected ref)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+env:
+  PRODUCT_SHA: ${{ inputs.product_sha || github.sha }}
+  PYTHONUTF8: '1'
+  CI_DRIVER: checks/tests/acceptance/windows/runner.py
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [sdk, desktop]
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Require a pinned product and preserve checkout bytes
+        shell: pwsh
+        run: |
+          if ($env:PRODUCT_SHA -notmatch '^[0-9a-f]{40}$') { throw 'Expected a full commit SHA' }
+          git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          path: checks
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: product
+          ref: ${{ env.PRODUCT_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Check identities and tracked source hashes
+        run: python $env:CI_DRIVER verify
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: windows-msvc-${{ matrix.part }}-${{ hashFiles('product/packages/**/Cargo.lock') }}
+      - name: Build Viewer
+        working-directory: product
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          pnpm install --frozen-lockfile
+          node scripts/sync-version.mjs --check
+          pnpm --filter @frameviz/protocol build
+          pnpm --filter @frameviz/core build
+          pnpm --filter @frameviz/web-viewer build
+      - name: Compile standalone Host, wheel, SDK and detached consumers
+        if: matrix.part == 'sdk'
+        run: python $env:CI_DRIVER sdk
+      - name: Build unsigned Tauri MSI
+        if: matrix.part == 'desktop'
+        working-directory: product
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          # The same Viewer has already been built above. Avoid invoking a .cmd shim from Node.
+          '{"build":{"beforeBuildCommand":"node --version"}}' | Set-Content -Encoding utf8NoBOM "$env:RUNNER_TEMP/built-viewer.json"
+          pnpm --filter @frameviz/host-tauri exec tauri build --ci --bundles msi --config "$env:RUNNER_TEMP/built-viewer.json" -- --locked
+          python "../$env:CI_DRIVER" desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-${{ matrix.part }}
+          path: kit/
+          if-no-files-found: error
+          retention-days: 7
+
+  installed:
+    needs: build
+    if: '!cancelled()'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: checks
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-x64-*
+          path: kit
+          merge-multiple: true
+      - name: Check receipts and install wheel in a new venv outside the checkout
+        id: wheel
+        run: python $env:CI_DRIVER wheel
+      - name: Two-way exchange, explicit close, process exit and genuine console Ctrl+C
+        if: "!cancelled() && steps.wheel.outcome == 'success'"
+        run: python $env:CI_DRIVER exchange
+      - name: Isolated Host, C++ event scopes and Chromium rendering
+        if: "!cancelled() && steps.wheel.outcome == 'success'"
+        run: python $env:CI_DRIVER inspect
+      - name: Install actual MSI and verify executable
+        id: msi
+        if: '!cancelled()'
+        run: python $env:CI_DRIVER install
+      - name: Cold launch installed MSI from C++ Hello World and verify the native scene and teardown
+        if: "!cancelled() && steps.msi.outcome == 'success' && steps.wheel.outcome == 'success'"
+        run: python $env:CI_DRIVER cold
+      - name: Python explicit App launch and native WebView2 lifecycle
+        if: "!cancelled() && steps.msi.outcome == 'success' && steps.wheel.outcome == 'success'"
+        run: python $env:CI_DRIVER native
+      - name: Automatic C++ discovery of installed App
+        if: "!cancelled() && steps.msi.outcome == 'success'"
+        run: |
+          (Get-Item "$env:ProgramFiles/FrameViz/frameviz.exe").VersionInfo |
+            Format-List ProductMajorPart, ProductMinorPart, ProductBuildPart
+          python $env:CI_DRIVER discover

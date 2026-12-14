@@ -1,4 +1,6 @@
-# FrameViz API Definition v0.5.0
+# FrameViz API Definition · 0.6 development
+
+Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中的 0.5 协议号需要随客户端一起升级。
 
 后续场景树、控件和显示输出的契约见 [FrameViz 显示场景契约](SCENE_TREE.md)。每项能力的实现状态以发布版本及接口表为准。
 
@@ -287,6 +289,9 @@
 - result: `{ "handle": "h_101", "object_type": "primitive" }`
 
 #### 3.2.2 `add_points`
+
+开发协议支持 `update_points`。传入 scene_id、handle 和完整的 positions 或 chunks，也可传入 size、统一 color 或每点 colors。成功返回同一 handle 和递增的 data_seq。创建及替换细节见 [动态几何](INSPECT.md#动态几何)。
+
 - args:
 ```json
 {
@@ -757,7 +762,7 @@ Mask 位定义:
 ### 3.7 拾取配置 (Picking) @NEW
 
 #### 3.7.1 `set_pick_config`
-配置拾取（Picking）行为。
+配置当前 View 的拾取行为。未指定的字段保持原值。开发分支的 Host 会保留配置，配套 Viewer 初次打开、刷新和重连时从该 View 恢复。0.5.2 的运行时需要在 Viewer 就绪后重新设置。拾取配置不包含上一次的命中结果。
 - args:
 ```json
 {
@@ -779,8 +784,7 @@ Mask 位定义:
 获取当前拾取配置。
 - args: `{ "view_id": "string" }`
 - result: 通过 `pick_config_response` 事件返回配置
-> **Note**: 若 Viewer 未就绪或未连接，SDK 可能返回默认/空值。需要稳定结果时建议先等待 Viewer ready。
-> SDK 建议流程：等待 `viewer_ready`（如 `waitForViewer()` / `wait_for_viewer()`）后再查询。
+> 实时查询需要已初始化的 Viewer。未连接或响应超时时会报错。
 
 #### 3.7.3 `get_picked_info`
 获取最后一次拾取的信息。
@@ -791,11 +795,13 @@ Mask 位定义:
   "handle": "string",         // 物体句柄 (或 null)
   "point_world": [x, y, z],   // 点击位置 (或 null)
   "normal_world": [nx, ny, nz], // 法向量 (或 null)
-  "point_index": 123          // 点云点索引 (或 null)
+  "point_index": 123,         // 点云点索引 (或 null)
+  "instance_index": null,     // 实例数组中的零基索引
+  "data_seq": 2,
+  "geometry_stale": false
 }
 ```
-> **Note**: 若 Viewer 未就绪或未连接，SDK 可能返回默认/空值。需要稳定结果时建议先等待 Viewer ready。
-> SDK 建议流程：等待 `viewer_ready`（如 `waitForViewer()` / `wait_for_viewer()`）后再查询。
+> 实时查询需要已初始化的 Viewer。未连接或响应超时时会报错。
 
 ---
 
@@ -869,6 +875,27 @@ Mask 位定义:
 ## 4. 事件列表 (Events)
 
 ### 4.1 `picked`
+
+点云与实例分别返回从零开始的 point_index 和 instance_index。以命中时的 (handle, data_seq) 关联原始数组。Host 转发时按当前对象补齐 name、tags、ancestors 并比较批次，geometry_stale 为真表示不能用索引查当前数组。
+
+```python
+def picked(event):
+    i = event.get("instance_index")
+    if event.get("handle") == boxes and i is not None:
+        print(event["data_seq"], i)
+
+viz.on_pick(picked)
+```
+
+```cpp
+viz->onEvent("picked", [boxes](const frameviz::json &e) {
+    if (e.contains("handle") && e["handle"] == boxes &&
+        e.contains("instance_index") && e["instance_index"].is_number_unsigned()) {
+        std::cout << e["instance_index"] << std::endl;
+    }
+});
+```
+
 - data:
 ```json
 {
@@ -876,7 +903,8 @@ Mask 位定义:
   "handle": "string",         // 物体句柄 (或 null)
   "point_world": [x, y, z],   // 点击位置 (或 null)
   "normal_world": [nx, ny, nz], // 法向量 (或 null)
-  "point_index": 123,         // 点云点索引 (或 null)
+  "point_index": null,        // 点云点索引 (或 null)
+  "instance_index": 0,        // 第一个实例，非实例命中时为空
   "modifiers": {              // 键盘修饰键状态
     "ctrl": false,
     "shift": false,

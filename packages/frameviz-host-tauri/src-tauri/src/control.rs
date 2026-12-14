@@ -18,6 +18,7 @@ struct ControlRequest {
     action: String,
     token: Option<String>,
     view_id: Option<String>,
+    view_key: Option<String>,
     scene_id: Option<String>,
     title: Option<String>,
     width: Option<u32>,
@@ -172,7 +173,11 @@ fn handle_request(app: &AppHandle, request: ControlRequest) -> Result<String, St
             let view_id = request
                 .view_id
                 .ok_or_else(|| "missing view_id".to_string())?;
-            close_view_window(app, view_id)
+            let key = request.view_key.ok_or("Missing View creation identity. Upgrade the SDK.")?;
+            if key.len() != 32 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+                return Err("Invalid View identity".into());
+            }
+            close_view_window(app, view_id, &key)
         }
         _ => Err(format!("unknown action: {}", request.action)),
     }
@@ -216,7 +221,7 @@ pub fn open_view_window(
     performance_mode: Option<String>,
     decorations: Option<bool>,
 ) -> Result<String, String> {
-    let label = window_label_for_view(&view_id);
+    let label = current_window_label(app, &view_id);
     let ws_port = app.state::<AppState>().ws_port;
     let init_script = build_view_init_script(&view_id, scene_id.as_deref(), ws_port, performance_mode.as_deref());
 
@@ -316,7 +321,7 @@ fn configure_view_window(
     x: Option<i32>,
     y: Option<i32>,
 ) -> Result<String, String> {
-    let label = window_label_for_view(&view_id);
+    let label = current_window_label(app, &view_id);
     if let Some(window) = app.get_webview_window(&label) {
         if let Some(title) = title.as_ref() {
             let _ = window.set_title(title);
@@ -338,27 +343,20 @@ fn configure_view_window(
     Err("window not found".to_string())
 }
 
-fn close_view_window(app: &AppHandle, view_id: String) -> Result<String, String> {
-    let label = window_label_for_view(&view_id);
-    if let Some(window) = app.get_webview_window(&label) {
-        window
-            .close()
-            .map_err(|err| format!("close window: {}", err))?;
-        return Ok("closed".to_string());
+fn current_window_label(app: &AppHandle, view_id: &str) -> String {
+    let base = window_label_for_view(view_id);
+    match frameviz_server::websocket::native_view_key(app.state::<AppState>().ws_port, view_id) {
+        Some(key) => format!("{base}_{key}"),
+        None => base,
     }
+}
 
-    if let Some(main_view_id) = app.state::<AppState>().view_id() {
-        if main_view_id == view_id {
-            if let Some(window) = app.get_webview_window("main") {
-                window
-                    .close()
-                    .map_err(|err| format!("close window: {}", err))?;
-                return Ok("closed".to_string());
-            }
-        }
-    }
-
-    Err("window not found".to_string())
+fn close_view_window(app: &AppHandle, view_id: String, key: &str) -> Result<String, String> {
+    // The SDK releases its logical View first. Never look up a successor by name.
+    let label = format!("{}_{}", window_label_for_view(&view_id), key);
+    let window = app.get_webview_window(&label).ok_or("window not found")?;
+    window.close().map_err(|err| format!("close window: {err}"))?;
+    Ok("closed".into())
 }
 
 fn window_label_for_view(view_id: &str) -> String {

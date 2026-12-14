@@ -16,6 +16,7 @@ type ClientState = {
     isConnected: Ref<boolean>
     connectionError: Ref<Error | null>
     viewers: Ref<Map<string, ViewerInfo>>
+    presentation?: string
     messageId: number
     pendingRequests: Map<string, PendingRequest>
     coreInstances: Map<string, FrameVizCore>
@@ -145,6 +146,7 @@ export function useFrameViz(options: UseFrameVizOptions = {}) {
             socket.onclose = () => {
                 clearTimeout(authTimer)
                 state.isConnected.value = false
+                state.presentation = undefined
                 state.ws.value = null
                 state.connectPromise = null
                 state.pendingBinaryQueue = []
@@ -213,10 +215,12 @@ export function useFrameViz(options: UseFrameVizOptions = {}) {
 
             if (msg.type === 'scene_snapshot') {
                 for (const core of state.coreInstances.values()) applySceneSnapshot(core, msg)
+                state.presentation = msg.presentation
                 return
             }
 
             if (msg.type === 'init') {
+                state.presentation = undefined
                 if (msg.scene_id) {
                     for (const core of state.coreInstances.values()) {
                         if (typeof msg.view_id === 'string' && msg.view_id.length > 0) {
@@ -269,7 +273,7 @@ export function useFrameViz(options: UseFrameVizOptions = {}) {
             }, 10000)
             state.pendingRequests.set(id, { resolve, reject, timer })
             try {
-                state.ws.value!.send(JSON.stringify({ protocol_version: PROTOCOL_VERSION, type: 'cmd', id, name, args }))
+                state.ws.value!.send(JSON.stringify({ protocol_version: PROTOCOL_VERSION, type: 'cmd', presentation: state.presentation, id, name, args }))
             } catch (error) {
                 clearTimeout(timer)
                 state.pendingRequests.delete(id)
@@ -285,7 +289,7 @@ export function useFrameViz(options: UseFrameVizOptions = {}) {
 
         state.ws.value.send(JSON.stringify({
             protocol_version: PROTOCOL_VERSION,
-            type: 'event',
+            type: 'event', presentation: state.presentation,
             name,
             data,
         }))

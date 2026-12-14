@@ -611,6 +611,14 @@ const COMMAND_VALIDATORS: Record<string, (args: unknown) => string | null> = {
       {}
     ),
   add_instances: validateAddInstances,
+  update_points: (args) => {
+    if (!isObject(args) || !isNonEmptyString(args.handle)) return "handle required";
+    const { handle, ...cloud } = args;
+    if (Object.keys(cloud).some(key => !["scene_id", "positions", "colors", "color", "size", "chunks"].includes(key))) {
+      return "unexpected point update field";
+    }
+    return COMMAND_VALIDATORS.add_points(cloud);
+  },
   update_instances: validateUpdateInstances,
 
   set_log_config: (args) =>

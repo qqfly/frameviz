@@ -3,7 +3,7 @@ use super::{Host, Pose, SceneObject};
 use serde::Serialize;
 use serde_json::Value;
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Debug, Serialize)]
 pub(super) struct Bounds {
     min: [f64; 3],
     max: [f64; 3],
@@ -120,6 +120,17 @@ impl Host {
         }))
     }
 
+    fn local_bounds(&self, reference: &Value) -> Option<Bounds> {
+        let buffer = self.buffers.get(reference["buffer_id"].as_str()?)?;
+        *buffer.bounds.get_or_init(|| {
+            let mut bounds = Bounds::empty();
+            for point in self.geometry_vectors::<3>(reference)? {
+                bounds.include(point)?;
+            }
+            bounds.finished()
+        })
+    }
+
     pub(super) fn geometry_bounds(&self, obj: &SceneObject, world: &Pose) -> Option<Bounds> {
         let data = obj.data.as_ref()?;
         let mut local = Bounds::empty();
@@ -146,9 +157,9 @@ impl Host {
             "mesh" | "lines" | "points" => {
                 if let Some(chunks) = data["chunks"].as_array() {
                     for chunk in chunks {
-                        for point in self.geometry_vectors::<3>(&chunk["positions"])? {
-                            local.include(point)?;
-                        }
+                        let bounds = self.local_bounds(&chunk["positions"])?;
+                        local.include(bounds.min)?;
+                        local.include(bounds.max)?;
                     }
                 } else {
                     let ref_key = if obj.object_type == "mesh" {
@@ -156,9 +167,7 @@ impl Host {
                     } else {
                         "positions"
                     };
-                    for point in self.geometry_vectors::<3>(&data[ref_key])? {
-                        local.include(point)?;
-                    }
+                    local = self.local_bounds(&data[ref_key])?;
                 }
             }
             _ => return None,

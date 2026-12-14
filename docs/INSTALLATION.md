@@ -136,6 +136,17 @@ also recognizes `frameviz-server` at `/usr/bin`,
 and NSIS installer entries and the standard per-user and system-wide
 installation directories. See [C++ examples](../examples/cpp/README.md).
 
+On macOS the C++ SDK verifies the bundle identity and executable in
+`~/Applications/FrameViz.app` and `/Applications/FrameViz.app`. Before a
+cold start, the SDK asks each candidate for `--build-info --version`.
+Compatibility uses the returned `protocol` major and minor. The `release`
+field describes the package. Automatic search skips unverifiable and
+incompatible candidates. If all candidates fail, the error includes their
+paths and reasons. A legacy version banner alone cannot establish the
+protocol. An explicit `FRAMEVIZ_HOST_PATH` or `FRAMEVIZ_TAURI_APP` takes
+precedence and fails directly. Running Hosts still have to pass discovery
+and authenticated protocol checks.
+
 Ctrl+C closes the example's views. A Host started by the SDK exits after
 the launching process has exited and its last client disconnects. A
 manually started Host remains available until closed by its operator.

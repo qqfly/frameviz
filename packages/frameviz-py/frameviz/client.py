@@ -21,8 +21,8 @@ from .exceptions import (
 from .discovery import get_discovery_path, get_registered_host_token, read_discovery_file
 from .version import host_version_error
 
-PROTOCOL_VERSION = "0.5.0"
-MIN_COMPATIBLE_VERSION = "0.5.0"  # Minimum Host version SDK can work with
+PROTOCOL_VERSION = "0.6.0"
+MIN_COMPATIBLE_VERSION = "0.6.0"  # Minimum Host version SDK can work with
 DEFAULT_WS_URL = "ws://127.0.0.1:9527"
 _LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 
@@ -572,7 +572,10 @@ class FrameVizClient:
     def _dispatch_event(self, event_name: str, data: Dict[str, Any], sequence: int = 0) -> None:
         """Internal helper to call handlers for a single event."""
         with self._lock:
-            handlers = tuple(self._event_handlers.get(event_name, []))
+            # A correlated reply is consumed only from the query inbox. Do not
+            # deliver it to a temporary manual wait_for_event handler a second time.
+            correlated = data.get("request_id") and event_name.endswith("_response")
+            handlers = () if correlated else tuple(self._event_handlers.get(event_name, []))
             handlers += tuple(handler for handler, after in self._live_event_handlers.get(event_name, {}).items()
                               if sequence > after)
             if event_name == "widget_changed":
@@ -643,17 +646,19 @@ class FrameVizClient:
             data = envelope.get("data", {})
             if not event_name:
                 return
-            if data.get("request_id") and event_name.endswith("_response"):
+            correlated = data.get("request_id") and event_name.endswith("_response")
+            if correlated:
                 with self._lock:
                     if len(self._query_events) >= 4096:
                         self._query_events.pop(next(iter(self._query_events)))
                     self._query_events[data["request_id"]] = (event_name, data)
                     self._event_condition.notify_all()
-                return
+                    if not self._live_event_handlers.get(event_name):
+                        return
             with self._lock:
                 self._event_sequence += 1
                 sequence = self._event_sequence
-                if self.auto_events:
+                if self.auto_events and not correlated:
                     if len(self._event_history) >= 4096:
                         self._event_history.pop(next(iter(self._event_history)))
                     self._event_history[sequence] = (event_name, data)

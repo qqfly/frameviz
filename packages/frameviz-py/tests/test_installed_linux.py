@@ -35,7 +35,7 @@ def test_headless_wheel_host_is_preferred_only_for_the_headless_path(installatio
     runtime = tmp_path / "wheel"
     runtime.mkdir()
     standalone = runtime / "frameviz-server"
-    standalone.write_text("#!/bin/sh\nprintf 'FrameViz Host v0.5.0\\n'\n")
+    standalone.write_text("#!/bin/sh\nprintf 'FrameViz Host v0.6.0\\n'\n")
     standalone.chmod(0o755)
     monkeypatch.setattr(host, "_RUNTIME_DIRECTORY", runtime)
     monkeypatch.setenv("DISPLAY", ":8")

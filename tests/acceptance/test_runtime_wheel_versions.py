@@ -44,7 +44,8 @@ def test_can_stamp_a_release_candidate_without_changing_the_protocol(tmp_path):
     subprocess.run([*sync, '--release', '0.5.0-rc.1'], cwd=tmp_path, check=True)
     subprocess.run([*sync, '--check'], cwd=tmp_path, check=True)
     assert 'version = "0.5.0rc1"' in (tmp_path / 'packages/frameviz-py/pyproject.toml').read_text()
-    assert 'PROTOCOL_VERSION = "0.5.0"' in (tmp_path / 'packages/frameviz-py/frameviz/client.py').read_text()
+    protocol = json.loads((repo / 'version.json').read_text())['protocol_version']
+    assert f'PROTOCOL_VERSION = "{protocol}"' in (tmp_path / 'packages/frameviz-py/frameviz/client.py').read_text()
     host = tmp_path / 'packages/frameviz-host-tauri/src-tauri'
     assert '"version": "0.5.0-rc.1"' in (host / 'tauri.conf.json').read_text()
     assert 'name = "frameviz-server"\nversion = "0.5.0-rc.1"' in (host / 'Cargo.lock').read_text()

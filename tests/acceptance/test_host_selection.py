@@ -16,13 +16,21 @@ def test_list_and_select_live_hosts_in_one_state_directory(tmp_path, monkeypatch
     monkeypatch.delenv("FRAMEVIZ_AUTH_TOKEN", raising=False)
     monkeypatch.delenv("FRAMEVIZ_HOST", raising=False)
     env = dict(os.environ, HOME=str(tmp_path), FRAMEVIZ_LOG_DIR=str(tmp_path / "logs"))
-    a, b = free_port(), free_port()
+
+    def wait_for_publication(port):
+        deadline = time.monotonic() + 3
+        while (read_discovery_file() or {}).get("port") != port and time.monotonic() < deadline:
+            time.sleep(.02)
+        advertised = (read_discovery_file() or {}).get("port")
+        assert advertised == port
+
+    a = free_port()
     with running([str(BINARY), str(a)], tmp_path, env, tmp_path / "a.log", a):
+        # TCP bind precedes publication. Only start B after A is discoverable.
+        wait_for_publication(a)
+        b = free_port()
         with running([str(BINARY), str(b)], tmp_path, env, tmp_path / "b.log", b):
-            deadline = time.monotonic() + 3
-            while (read_discovery_file() or {}).get("port") != b and time.monotonic() < deadline:
-                time.sleep(.02)
-            assert (read_discovery_file() or {}).get("port") == b
+            wait_for_publication(b)
             hosts = fv.list_hosts()
             assert {record["port"] for record in hosts} == {a, b}
             assert all("token" not in record for record in hosts)
