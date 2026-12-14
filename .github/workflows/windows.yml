@@ -121,6 +121,9 @@ jobs:
         id: msi
         if: '!cancelled()'
         run: python $env:CI_DRIVER install
+      - name: Cold launch installed MSI from C++ Hello World and verify the native scene and teardown
+        if: "!cancelled() && steps.msi.outcome == 'success' && steps.wheel.outcome == 'success'"
+        run: python $env:CI_DRIVER cold
       - name: Python explicit App launch and native WebView2 lifecycle
         if: "!cancelled() && steps.msi.outcome == 'success' && steps.wheel.outcome == 'success'"
         run: python $env:CI_DRIVER native

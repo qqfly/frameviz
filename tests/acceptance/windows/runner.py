@@ -67,6 +67,32 @@ def build(project, target, *options):
     run('cmake', '--build', target, '--config', 'Release', '--parallel', '4')
 
 
+def probe_cases(executables):
+    # Run before packaging, on the SDK runner, separate from the MSI machine.
+    root = WORK / 'probe cases'
+    target = root / 'packages/frameviz-host-tauri/src-tauri/target'
+    for mode in ('release', 'debug', 'legacy', 'role', 'timeout', 'limit'):
+        directory = target / mode
+        directory.mkdir(parents=True)
+        shutil.copy2(executables / 'probe_fixture.exe', directory / 'frameviz.exe')
+    (root / 'pnpm-workspace.yaml').write_text('packages: []')
+    (root / 'version.json').write_text(json.dumps(
+        dict(project_id='qqfly.frameviz', protocol_version='0.6.0')))
+    find = executables / 'find_host.exe'
+    clean = {k: v for k, v in os.environ.items() if not k.upper().startswith('FRAMEVIZ_')}
+    selected = subprocess.check_output([find], cwd=root, env=clean, text=True, timeout=8)
+    assert Path(selected.strip()).samefile(target / 'debug/frameviz.exe'), selected
+    print('PASS automatic search skipped incompatible first candidate')
+    for mode, reason in [('release', 'Host protocol 0.4.8 is older'),
+                         ('legacy', 'Cannot determine'), ('role', 'role'),
+                         ('timeout', 'timed out'), ('limit', 'output limit')]:
+        bad = target / mode / 'frameviz.exe'
+        result = subprocess.run([find], cwd=root, text=True, timeout=6, capture_output=True,
+                                env=dict(clean, FRAMEVIZ_HOST_PATH=str(bad)))
+        assert result.returncode == 1 and reason in result.stderr, (mode, result)
+        print('PASS explicit rejection', mode, reason)
+
+
 def sdk():
     run('cargo', 'build', '--locked', '--release', '--manifest-path',
         'packages/frameviz-server/Cargo.toml', cwd=SRC)
@@ -80,7 +106,7 @@ def sdk():
     run('cmake', '--install', WORK / 'cpp', '--config', 'Release', '--prefix', prefix)
     detached = WORK / 'out of tree'
     detached.mkdir()
-    for src in (HERE / 'CMakeLists.txt', HERE / 'exchange.cpp',
+    for src in (HERE / 'CMakeLists.txt', HERE / 'exchange.cpp', HERE / 'probe_fixture.cpp',
                 CHECKS / 'tests/acceptance/cpp/inspect.cpp', CHECKS / 'tests/acceptance/cpp/find_host.cpp',
                 SRC / 'examples/cpp/example_interrupt.hpp'):
         shutil.copy2(src, detached)
@@ -94,6 +120,7 @@ def sdk():
         assert path.exists() and path.resolve().is_relative_to(prefix)
     for name in ('inspect', 'find_host', 'hello_world', 'exchange'):
         shutil.copy2(target / 'Release' / (name + '.exe'), KIT)
+    probe_cases(target / 'Release')
     receipt('sdk', libraries={Path(p).name: sha(Path(p)) for p in deps[:2]})
 
 
@@ -108,7 +135,7 @@ def wheel():
     check('sdk')
     whl, = KIT.glob('*.whl')
     run(sys.executable, '-m', 'venv', PY.parents[1])
-    run(PY, '-m', 'pip', 'install', whl, 'playwright', 'pytest', 'websockets')
+    run(PY, '-m', 'pip', 'install', whl, 'playwright', 'pytest', 'websockets', 'psutil')
     run(PY, '-c', "import frameviz,sys,pathlib; print(frameviz.__file__); "
         "assert pathlib.Path(frameviz.__file__).resolve().is_relative_to(pathlib.Path(sys.prefix))")
     run(PY, '-m', 'playwright', 'install', 'chromium')
@@ -160,7 +187,7 @@ def discover():
     check('sdk')
     app = installed()
     assert not any(k.startswith('FRAMEVIZ_') for k in os.environ)
-    result = subprocess.check_output([WORK / 'find_host.exe'], text=True, cwd=WORK).strip()
+    result = subprocess.check_output([WORK / 'find_host.exe'], text=True, cwd=WORK, timeout=10).strip()
     print('C++ automatic selection', result)
     # Probe the two paths independently. An explicit override must never mask a failed search.
     explicit = subprocess.run([WORK / 'find_host.exe'], cwd=WORK, text=True, capture_output=True,
@@ -169,6 +196,21 @@ def discover():
     assert Path(result).resolve() == app.resolve(), 'C++ did not discover the installed desktop Host'
     explicit.check_returncode()
     assert Path(explicit.stdout.strip()).resolve() == app.resolve()
+
+    server = WORK / 'frameviz-server.exe'
+    override = dict(os.environ, FRAMEVIZ_HOST_PATH=str(server))
+    selected = subprocess.check_output([WORK / 'find_host.exe'], text=True, cwd=WORK,
+                                       env=override, timeout=10).strip()
+    assert Path(selected).samefile(server)
+    print('PASS automatic and explicit MSI selection, explicit standalone selection')
+
+
+def cold():
+    data = check('sdk')
+    app = installed()
+    hello = WORK / 'hello_world.exe'
+    assert sha(hello) == data['files'][hello.name]
+    run(PY, HERE.parent / 'cpp_native_cold.py', hello, app, timeout=110)
 
 
 def native():
@@ -184,5 +226,5 @@ if __name__ == '__main__':
     assert sys.maxsize > 2**32 and sys.flags.optimize == 0
     WORK.mkdir(exist_ok=True)
     KIT.mkdir(exist_ok=True)
-    actions = (verify, sdk, desktop, wheel, inspect, exchange, install, native, discover)
+    actions = (verify, sdk, desktop, wheel, inspect, exchange, install, native, discover, cold)
     {action.__name__: action for action in actions}[sys.argv[1]]()

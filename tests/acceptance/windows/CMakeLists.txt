@@ -15,3 +15,6 @@ foreach(name IN ITEMS inspect exchange find_host hello_world)
 endforeach()
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/paths-$<CONFIG>.txt"
   CONTENT "$<TARGET_FILE:frameviz::frameviz-cpp>\n$<TARGET_FILE:ixwebsocket::ixwebsocket>\n${includes}\n")
+
+add_executable(probe_fixture probe_fixture.cpp)
+target_compile_features(probe_fixture PRIVATE cxx_std_17)
