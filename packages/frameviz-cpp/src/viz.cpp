@@ -750,25 +750,37 @@ Handle Viz::addPlane(float width, float height, Vec3 pos, Quat quat,
 
 Handle Viz::addPoints(const std::vector<float> &positions, Color color,
                       float size, const SceneNodeOptions &node) {
-  return addPointCloud(positions, {}, size, color, node);
+  return pointCloud(positions, {}, size, color, node, std::nullopt).at("handle").get<Handle>();
 }
 
 Handle Viz::addPoints(const std::vector<float> &positions,
                       const std::vector<Color> &colors, float size,
                       const SceneNodeOptions &node) {
-  return addPointCloud(positions, colors, size, std::nullopt, node);
+  return pointCloud(positions, colors, size, std::nullopt, node, std::nullopt).at("handle").get<Handle>();
 }
 
-Handle Viz::addPointCloud(const std::vector<float> &positions,
-                          const std::vector<Color> &colors, float size,
-                          std::optional<Color> uniformColor, const SceneNodeOptions &node) {
+std::uint64_t Viz::updatePoints(const Handle &handle, const std::vector<float> &positions,
+    const std::vector<Color> &colors, std::optional<float> size, std::optional<Color> uniformColor) {
+  return pointCloud(positions, colors, size, uniformColor, {}, handle).at("data_seq").get<std::uint64_t>();
+}
+
+json Viz::pointCloud(const std::vector<float> &positions, const std::vector<Color> &colors,
+    std::optional<float> size, std::optional<Color> uniformColor, const SceneNodeOptions &node,
+    const std::optional<Handle> &handle) {
+  if (size && (!std::isfinite(*size) || *size <= 0)) throw std::invalid_argument("Invalid point size");
+  for (float value : positions)
+    if (!std::isfinite(value)) throw std::invalid_argument("Nonfinite position");
+  if (!colors.empty() && uniformColor) throw std::invalid_argument("Conflicting point colors");
+  if (uniformColor) validateColorComponents(*uniformColor, "points.color");
   if (positions.size() % 3 != 0) {
     throw std::invalid_argument("addPoints.positions must contain three values per point");
   }
   const size_t count = positions.size() / 3;
   const auto packed = colors.empty() ? std::vector<uint8_t>{}
                                      : packColorsToU8(colors, "addPoints.colors", count);
-  json args = {{"scene_id", sceneId()}, {"size", size}};
+  json args = {{"scene_id", sceneId()}};
+  if (size) args["size"] = *size;
+  if (handle) args["handle"] = *handle;
   applyNodeOptions(args, node);
   if (uniformColor) args["color"] = colorToJson(*uniformColor);
 
@@ -790,9 +802,9 @@ Handle Viz::addPointCloud(const std::vector<float> &positions,
   }
   if (chunks.size() == 1) args.update(chunks.front());
   else args["chunks"] = std::move(chunks);
-  auto result = send("add_points", args);
+  auto result = send(handle ? "update_points" : "add_points", args);
   uploads.commit();
-  return result.at("handle").get<Handle>();
+  return result;
 }
 
 Handle Viz::addLines(const std::vector<float> &positions,
@@ -1062,7 +1074,7 @@ Handle Viz::addInstances(InstanceType type, const std::vector<float> &positions,
   return result.value("handle", "");
 }
 
-void Viz::updateInstances(Handle handle, const std::vector<float> &positions,
+std::uint64_t Viz::updateInstances(Handle handle, const std::vector<float> &positions,
                           const std::vector<float> &quats,
                           const std::vector<float> &scales,
                           const std::vector<Color> &colors,
@@ -1137,11 +1149,9 @@ void Viz::updateInstances(Handle handle, const std::vector<float> &positions,
     args["alpha"] = alpha.value();
   }
 
-  // Only send command if there's something to update
-  if (n > 0 || uniform_color.has_value() || alpha.has_value()) {
-    send("update_instances", args);
-    uploads.commit();
-  }
+  auto result = send("update_instances", args);
+  uploads.commit();
+  return result.at("data_seq").get<std::uint64_t>();
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1478,6 +1488,18 @@ void Viz::setPickConfig(const json &config) {
   send("set_pick_config", args);
 }
 
+json Viz::getPickedInfo() {
+  const auto reply = send("get_picked_info", {{"view_id", m_viewId}});
+  auto event = waitForEvent("pick_info_response",
+      [this, request = reply.at("request_id")](const json &data) {
+        return data.value("view_id", "") == m_viewId && data.value("request_id", "") == request;
+      }, std::chrono::seconds(2));
+  if (!event) throw std::runtime_error("Viewer did not answer the correlated query");
+  event->erase("_target");
+  event->erase("request_id");
+  return *event;
+}
+
 json Viz::getPickConfig() {
   static const json kPickConfigDefaults = {
       {"enabled", false},
@@ -1615,6 +1637,77 @@ json Viz::getCameraView(CameraFrame frame) {
 json Viz::getDisplayState(bool includeBounds) {
   return send("get_display_state",
       {{"view_id", m_viewId}, {"include_bounds", includeBounds}});
+}
+
+json Viz::listObjects(bool includeInternal) {
+  return send("list_objects", {{"scene_id", sceneId()}, {"include_internal", includeInternal}}).at("objects");
+}
+
+std::string Viz::describeScene(bool includeBounds) {
+  const auto state = getDisplayState(includeBounds);
+  std::ostringstream out;
+  out << "Scene " << state.at("scene_id") << " View " << state.at("view_id")
+      << "\nCamera View " << state.at("camera_view");
+  std::unordered_map<Handle, size_t> depths;
+  for (const auto &row : state.at("objects")) {
+    const auto handle = row.at("handle").get<Handle>();
+    const auto &parent = row.at("parent");
+    auto depth = parent.is_null() ? 0 : depths.at(parent.get<Handle>()) + 1;
+    depths[handle] = depth;
+    out << "\n" << std::string(depth * 2, ' ') << handle << " " << row.at("type").get<std::string>()
+        << " " << row.at("name");
+    for (auto key : {"visible", "effective_visible", "tags", "local_transform",
+                     "world_transform", "color", "geometry_scale", "data_seq"})
+      out << " " << key << "=" << row.at(key);
+    if (includeBounds) out << " bounds=" << (row.at("world_bounds").is_null()
+        ? row.at("bounds_status").get<std::string>() : row.at("world_bounds").dump());
+  }
+  out << "\nwidgets " << state.at("widgets") << "\noverlays " << state.at("overlays");
+  return out.str();
+}
+
+json Viz::filterObjects(const json &tags, const std::optional<Handle> &root, const json &state) {
+  if (state.is_null()) return filterObjects(tags, root, getDisplayState());
+  if (!tags.is_object()) throw std::invalid_argument("Expected a tag object");
+  std::unordered_set<Handle> subtree;
+  json matches = json::array();
+  for (const auto &row : state.at("objects")) {
+    auto id = row.at("handle").get<Handle>();
+    const auto &parent = row.at("parent");
+    if (root && id != *root && (parent.is_null() || !subtree.count(parent.get<Handle>()))) continue;
+    subtree.insert(id);
+    bool match = true;
+    const auto &actual = row.at("tags");
+    for (const auto &tag : tags.items())
+      if (!actual.contains(tag.key()) || actual.at(tag.key()) != tag.value()) match = false;
+    if (match) matches.push_back(row);
+  }
+  if (root && !subtree.count(*root)) throw std::invalid_argument("Root missing from display state");
+  return matches;
+}
+
+RigidPose Viz::relativePose(const Handle &handle, const Handle &reference, const json &state) {
+  if (state.is_null()) return relativePose(handle, reference, getDisplayState());
+  const json *obj = nullptr, *ref = nullptr;
+  for (const auto &row : state.at("objects")) {
+    if (row.at("handle") == handle) obj = &row.at("world_transform");
+    if (row.at("handle") == reference) ref = &row.at("world_transform");
+  }
+  if (!obj || !ref) throw std::invalid_argument("Both handles must belong to the same display state");
+  using Rotation = std::array<double, 4>;
+  auto multiply = [](const Rotation &a, const Rotation &b) -> Rotation {
+    return {a[3]*b[0] + a[0]*b[3] + a[1]*b[2] - a[2]*b[1],
+            a[3]*b[1] - a[0]*b[2] + a[1]*b[3] + a[2]*b[0],
+            a[3]*b[2] + a[0]*b[1] - a[1]*b[0] + a[2]*b[3],
+            a[3]*b[3] - a[0]*b[0] - a[1]*b[1] - a[2]*b[2]};
+  };
+  const auto q = ref->at("quaternion").get<Rotation>();
+  Rotation inverse{-q[0], -q[1], -q[2], q[3]}, delta{};
+  for (int i = 0; i < 3; ++i)
+    delta[i] = obj->at("position").at(i).get<double>() - ref->at("position").at(i).get<double>();
+  const auto p = multiply(multiply(inverse, delta), q);
+  const auto r = multiply(inverse, obj->at("quaternion").get<Rotation>());
+  return {{float(p[0]), float(p[1]), float(p[2])}, {float(r[0]), float(r[1]), float(r[2]), float(r[3])}};
 }
 
 EventHandler Viz::scoped(EventHandler handler, EventScope scope) {

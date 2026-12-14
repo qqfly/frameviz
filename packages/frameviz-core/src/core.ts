@@ -409,9 +409,10 @@ export class FrameVizCore {
         this.putDrawable(handle, obj);
         return;
       }
-      case "add_points": {
-        const handle = result.handle as string;
-        if (!handle) return;
+      case "add_points":
+      case "update_points": {
+        const handle = (result.handle ?? args.handle) as string;
+        if (!handle || (name === "update_points" && !this.frames.has(handle))) return;
         const chunks = args.chunks as Array<{ positions: BufferRef; colors?: BufferRef }> | undefined;
         const parts = chunks ?? [{ positions: args.positions as BufferRef, colors: args.colors as BufferRef | undefined }];
         const size = (args.size as number) ?? 1;
@@ -434,7 +435,19 @@ export class FrameVizCore {
           obj.userData.group_id = args.group_id;
           obj.userData.colorBufferIds = parts.flatMap(part => part.colors ? [part.colors.buffer_id] : []);
           obj.userData.hasVertexColors = parts.some(part => part.colors);
+          obj.userData.dataSeq = result.data_seq ?? 1;
+          const previous = this.objects.get(handle);
+          const attached = this.gizmoManager?.getAttachedHandle() === handle;
+          if (previous) {
+            this.pickingManager?.forgetPick(handle);
+            obj.userData.group_id = previous.userData.group_id;
+            this.sceneManager!.removeObject(handle);
+            previous.removeFromParent();
+            this.disposeObject(previous);
+          }
           this.putDrawable(handle, obj);
+          if (attached) this.gizmoManager?.attach(obj, handle);
+          if (previous) this.renderModeManager?.cleanupHelpers(this.objects);
         });
         return;
       }
@@ -560,6 +573,7 @@ export class FrameVizCore {
           );
           if (!obj) return;
           obj.userData.instanceArgs = { ...args };
+          obj.userData.dataSeq = result.data_seq ?? 1;
           obj.userData.colorBufferId = colorsRef?.buffer_id;
           obj.userData.handle = handle;
           obj.userData.scene_id = args.scene_id;
@@ -576,12 +590,22 @@ export class FrameVizCore {
         const refs = [merged.positions, merged.quats, merged.scales, merged.colors].filter(Boolean) as BufferRef[];
         this.enqueueIfMissingBuffers(handle, refs, () => {
           const typed = (ref: BufferRef | undefined) => ref ? this.getBufferTypedArray(ref) : undefined;
+          if (args.positions || args.quats || args.scales) this.pickingManager?.forgetPick(handle);
           const next = this.createInstancedObject(merged.type, merged.params,
             typed(merged.positions) as Float32Array, typed(merged.quats) as Float32Array,
             typed(merged.scales) as Float32Array, typed(merged.colors) as Uint8Array,
             merged.color, merged.alpha, previous);
           if (!next) return;
+          previous.userData.dataSeq = result.data_seq ?? previous.userData.dataSeq;
+          const applyAppearance = () => {
+            if (args.colors) this.applyColor(next, [1, 1, 1]);
+            else if (args.color) this.applyColor(next, args.color as number[]);
+            if (typeof args.alpha === "number") this.applyAlpha(next, args.alpha);
+          };
           if (next === previous) {
+            const restore = this.pickingManager?.suspendObjectHighlight(handle);
+            applyAppearance();
+            restore?.();
             previous.userData.instanceArgs = merged;
             previous.userData.colorBufferId = merged.colors?.buffer_id;
             return;
@@ -597,14 +621,15 @@ export class FrameVizCore {
             for (const material of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) material.dispose();
             mesh.material = Array.isArray(source.material) ? source.material.map(m => m.clone()) : source.material.clone();
           });
+          applyAppearance();
           next.position.copy(previous.position); next.quaternion.copy(previous.quaternion);
           next.scale.copy(previous.scale); next.visible = previous.visible;
           next.userData = { ...previous.userData, instanceArgs: merged, colorBufferId: merged.colors?.buffer_id };
           this.sceneManager!.removeObject(handle);
+          previous.removeFromParent();
           this.disposeObject(previous);
           this.putDrawable(handle, next);
           if (this.gizmoManager?.getAttachedHandle() === handle) this.gizmoManager.attach(next, handle);
-          this.pickingManager?.clearHighlight();
           this.renderModeManager?.cleanupHelpers(this.objects);
           this.renderModeManager?.setRenderMode(this.renderModeManager.getCurrentMode(), this.objects);
         });
@@ -880,6 +905,7 @@ export class FrameVizCore {
 
         // Rebind PickingManager to new canvas
         if (this.pickingManager) {
+          const config = this.pickingManager.getConfig();
           this.pickingManager.dispose();
           this.pickingManager = new PickingManager({
             scene: this.sceneManager.scene,
@@ -890,6 +916,7 @@ export class FrameVizCore {
             viewId: this.viewId,
             onEvent: (name, data) => this.emitEvent(name, data),
           });
+          this.pickingManager.setConfig(config);
         }
 
         return;
@@ -1157,6 +1184,7 @@ export class FrameVizCore {
         });
         this.frames.get(handle)!.visible = source.userData.userVisible ?? source.visible;
         cloned.userData.handle = handle;
+        cloned.userData.dataSeq = 1;
         cloned.userData.scene_id = source.userData.scene_id;
         const groupId = args.group_id as string | undefined;
         if (groupId) {
@@ -1790,7 +1818,7 @@ export class FrameVizCore {
     this.frames.get(handle)?.removeFromParent();
     this.frames.delete(handle);
     this.deferredMutations.delete(handle);
-    if (this.pickingManager?.getLastPickInfo().handle === handle) this.pickingManager.clearHighlight();
+    this.pickingManager?.forgetPick(handle);
     const obj = this.objects.get(handle);
     if (obj && this.sceneManager) {
       const cssLabel = obj as THREE.Object3D & { isCSS2DObject?: boolean; element?: HTMLElement };
@@ -1818,7 +1846,7 @@ export class FrameVizCore {
 
   private clearSceneContents(clearOverlays = true): void {
     if (!this.sceneManager) return;
-    this.pickingManager?.clearHighlight();
+    this.pickingManager?.forgetPick();
     for (const [handle, obj] of this.objects) {
       this.disposeObject(obj);
       this.sceneManager.removeObject(handle);

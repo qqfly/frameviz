@@ -1695,7 +1695,7 @@ fn lan_display_message(message: &Value) -> bool {
     }
     matches!(message["command"].as_str(), Some(
         "create_buffer" | "add_node" | "add_primitive" | "add_points" | "add_lines" |
-        "add_mesh" | "load_mesh" | "add_instances" | "update_instances" |
+        "add_mesh" | "load_mesh" | "add_instances" | "update_instances" | "update_points" |
         "add_text_3d" | "update_text_3d" | "remove_text_3d" |
         "add_text_2d" | "update_text_2d" | "remove_text_2d" |
         "set_transform" | "set_object_transforms" | "set_parent" | "set_geometry_scale" |
@@ -1720,7 +1720,7 @@ async fn forward_sync_to_viewers(
     if matches!(command.name.as_str(), "create_buffer" | "free_buffer") { return; }
     let (revision, buffers) = {
         let guard = state.lock().await;
-        let buffers = if matches!(command.name.as_str(), "add_points" | "add_lines" | "add_mesh" | "add_instances" | "update_instances") {
+        let buffers = if matches!(command.name.as_str(), "add_points" | "add_lines" | "add_mesh" | "add_instances" | "update_instances" | "update_points") {
             guard.host.command_buffers(&command.args).into_iter()
                 .map(|(id, descriptor, data)| BufferTransfer { id, descriptor: Some(descriptor), data })
                 .collect()
@@ -1818,6 +1818,7 @@ fn snapshot_packet(
         "view_config":view["view_config"], "camera_controls":controls, "overlays":view["overlays"],
         "camera_pose":view["camera_pose"], "camera_view":view["camera_view"],
         "render_mode":view["render_mode"], "keyboard_shortcuts":view["keyboard_shortcuts"],
+        "pick_config": if read_only { json!({}) } else { view["pick_config"].clone() },
     });
     Ok(Outbound::new(vec![Message::Text(init.to_string()), Message::Text(message.to_string())], binaries, None))
 }

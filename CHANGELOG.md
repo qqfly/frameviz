@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Upgrade Host, Viewer and SDKs together for the [Inspect development protocol](docs/COMPATIBILITY.md#inspect-development-protocol-06). Inputs follow a View by default. Explicitly enable shared input or external reattachment.
+- [Replace a point cloud in place and inspect the rendered batch](docs/INSPECT.md). Use one display state for subtree filtering and relative poses. Bounds are opt-in for summaries.
+- Keep each view’s picking settings when a viewer opens late or reloads.
+- Identify a picked instance by its zero-based `instance_index`. The reported surface normal now includes the instance’s rotation and scale.
+
 ## 0.5.2
 
 - Add a robot wrist camera example in Python and C++. The arm and the live camera view open in two native windows.

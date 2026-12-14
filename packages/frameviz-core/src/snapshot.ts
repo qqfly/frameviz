@@ -1,4 +1,5 @@
 import type { FrameVizCore } from './core.js';
+import { DEFAULT_PICK_CONFIG } from './PickingManager.js';
 
 /** One replay path for both standalone and embedded viewers. */
 export function applySceneSnapshot(core: FrameVizCore, snapshot: any): void {
@@ -19,6 +20,8 @@ export function applySceneSnapshot(core: FrameVizCore, snapshot: any): void {
   else if (snapshot.camera_pose) core.handleCommand('set_camera_pose', snapshot.camera_pose);
   core.handleCommand('set_render_mode', { mode: snapshot.render_mode ?? 'solid' });
   core.handleCommand('set_keyboard_shortcuts', { enabled: snapshot.keyboard_shortcuts ?? true });
+  // A reused page may be showing another View with different input bindings.
+  core.handleCommand('set_pick_config', { ...DEFAULT_PICK_CONFIG, ...snapshot.pick_config });
   for (const overlay of snapshot.overlays ?? []) {
     core.handleCommand('add_text_2d', overlay.data, { handle: overlay.handle });
   }
@@ -39,7 +42,7 @@ export function restoreSceneObject(core: FrameVizCore, object: any): void {
   const pose = object.pose && { ...object.pose, scale: object.geometry_scale ?? object.pose.scale };
   const args = { ...object.data, scene_id: object.scene_id, parent: object.parent, pose,
     pos: object.pose?.pos, color: object.color ?? object.data?.color, group_id: object.group_id };
-  core.handleCommand(command, args, { handle: object.handle });
+  core.handleCommand(command, args, { handle: object.handle, data_seq: object.data_seq });
   if (pose) core.handleCommand('set_transform', { handle: object.handle, pose });
   if (object.color) core.handleCommand('set_alpha', { handle: object.handle, alpha: object.color[3] ?? 1 });
   core.handleCommand('set_visible', { handle: object.handle, visible: object.visible });

@@ -86,3 +86,45 @@ def test_cpp_callback(lab, mode):
             from test_inspect import receive
             assert receive(socket, "scene_snapshot")["scene_id"] == b.scene_id
     assert scenes(lab) == {a.scene_id: 1, b.scene_id: 1}
+
+
+def test_cpp_dynamic(lab):
+    import json
+    a = lab()
+    q = .5**.5
+    root = a.add_node(position=[2, 1, 0], quaternion=[0, 0, q, q])
+    a.add_widget("number", "Gain", 1)
+    a.add_text_2d("Monitor")
+    with probe("dynamic", a.view_id, root) as (_, output):
+        record = json.loads(output)
+        assert record["pose"] == pytest.approx([1, 2, 3])
+        assert record["rotation"] == pytest.approx([0, 0, 0, 1])
+        assert all(word in record['summary'] for word in ('Sample', 'Gain', 'Monitor'))
+        assert "bounds=" not in record['summary']
+        cloud = record['object']
+        assert len(cloud['data']['chunks']) == 2 and cloud['data_seq'] == 2
+        assert cloud['world_bounds']['max'][2] == 7
+        assert a.update_points(cloud['handle'], [[0, 0, 0]]) == 4
+
+
+def test_cpp_picked_info(lab):
+    import json
+    from threading import Thread
+    from test_inspect import receive
+    a = lab()
+    cloud = a.add_points([[0, 0, 0]])
+    ws, snapshot = lab.page(a.view_id)
+    def viewer():
+        packet = receive(ws, 'sync')
+        assert packet['command'] == 'get_picked_info'
+        send(ws, snapshot, 'pick_info_response', dict(
+            request_id=packet['args']['request_id'], handle=cloud,
+            data_seq=1, point_index=0, hit_type='point'))
+    thread = Thread(target=viewer)
+    thread.start()
+    with probe('pick', a.view_id) as (_, line):
+        record = json.loads(line)
+        assert record['point_index'] == 0 and record['data_seq'] == 1
+        assert record['handle'] == cloud and record['geometry_stale'] is False
+    thread.join(timeout=3)
+    assert not thread.is_alive()

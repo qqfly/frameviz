@@ -82,7 +82,8 @@ def test_summary_lists_world_bounds_and_explicitly_labels_unavailable_geometry(t
     assert objects[box]["world_bounds"]["max"] == pytest.approx([3, 4, .5])
     assert objects[cloud]["world_bounds"] == {"min": [-2, 1, 0], "max": [2, 3, 1]}
     assert objects[model]["world_bounds"] is None and objects[model]["bounds_status"] == "unavailable"
-    summary = viz.describe_scene()
+    assert "bounds=" not in viz.describe_scene()
+    summary = viz.describe_scene(include_bounds=True)
     assert f'  {box} primitive "Beam"' in summary
     assert '"role": "link"' in summary
     assert f'{model} loaded_mesh "External"' in summary and 'bounds=unavailable' in summary

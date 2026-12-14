@@ -103,3 +103,12 @@ describe("command argument validation", () => {
     expect(result.ok).toBe(false);
   });
 });
+
+it("validates whole point replacements", () => {
+  const positions = { buffer_id: "buf", dtype: "f32", shape: [1, 3] };
+  const target = { scene_id: "s", handle: "cloud" };
+  expect(validateCommandArgs("update_points", { ...target, positions }).ok).toBe(true);
+  expect(validateCommandArgs("update_points", { ...target, chunks: [{ positions }] }).ok).toBe(true);
+  expect(validateCommandArgs("update_points", { ...target, positions, parent: "other" }).ok).toBe(false);
+  expect(validateCommandArgs("update_points", { ...target, positions: { ...positions, shape: [2, 2] } }).ok).toBe(false);
+});

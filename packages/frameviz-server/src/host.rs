@@ -122,6 +122,7 @@ impl Pose {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct SceneObject {
+    pub data_seq: u64,
     pub handle: String,
     pub object_type: String,
     pub scene_id: String,
@@ -162,12 +163,14 @@ pub struct ViewInfo {
     camera_clipping: Value,
     pub render_mode: String,
     pub keyboard_shortcuts: bool,
+    pick_config: serde_json::Map<String, Value>,
     #[allow(dead_code)]
     pub decorations: bool,
 }
 
 #[derive(Clone, Debug)]
 pub struct BufferEntry {
+    bounds: std::sync::OnceLock<Option<bounds::Bounds>>,
     pub data: Arc<Vec<u8>>,
     received: Vec<(usize, usize)>,
     pub size_bytes: usize,
@@ -336,6 +339,7 @@ impl Host {
         }
         if merged.len() > 4096 { return Err(HostError::new("ERR_RESOURCE_LIMIT", "Too many disjoint upload ranges")); }
         entry.received = merged;
+        entry.bounds.take();
         Arc::make_mut(&mut entry.data)[offset_bytes..offset_bytes + data.len()].copy_from_slice(data);
         Ok(())
     }
@@ -423,6 +427,7 @@ impl Host {
             "camera_view": view.and_then(|v| self.camera_state(v, v.camera_mount.is_some()).ok()),
             "render_mode": view.map(|v| v.render_mode.as_str()),
             "keyboard_shortcuts": view.map(|v| v.keyboard_shortcuts),
+            "pick_config": view.map(|v| &v.pick_config),
             "overlays": self.overlays.values().filter(|o| o.view_id == view_id).collect::<Vec<_>>()
         })
     }
@@ -486,7 +491,7 @@ impl Host {
             effective.insert(obj.handle.as_str(), visible);
             let world = self.world_pose(obj)?;
             let mut record = json!({
-                "handle": obj.handle, "type": obj.object_type, "name": obj.name, "tags": obj.tags,
+                "handle": obj.handle, "data_seq": obj.data_seq, "type": obj.object_type, "name": obj.name, "tags": obj.tags,
                 "parent": obj.parent, "visible": obj.visible, "effective_visible": visible,
                 "local_transform": {"position": obj.pose.pos, "quaternion": obj.pose.quat},
                 "world_transform": {"position": world.pos, "quaternion": world.quat},
@@ -530,7 +535,7 @@ impl Host {
     }
 
     fn execute_command(&mut self, name: &str, args: &mut Value) -> Result<Value, HostError> {
-        if matches!(name, "add_points" | "add_lines" | "add_mesh" | "add_instances" | "update_instances") {
+        if matches!(name, "add_points" | "add_lines" | "add_mesh" | "add_instances" | "update_instances" | "update_points") {
             for (key, value) in args.as_object().unwrap() {
                 if key != "tags" {
                     self.validate_buffer_refs(value)?;
@@ -641,6 +646,7 @@ impl Host {
                         camera_clipping: json!("auto"),
                         render_mode: "solid".into(),
                         keyboard_shortcuts: true,
+                        pick_config: serde_json::Map::new(),
                         decorations,
                 };
                 if let Some(source) = &source {
@@ -800,6 +806,7 @@ impl Host {
                     camera_clipping: json!("auto"),
                     render_mode: "solid".into(),
                     keyboard_shortcuts: true,
+                    pick_config: serde_json::Map::new(),
                     decorations: true,  // Default: true
                 });
                 if view.scene_id.as_ref() != Some(&scene_id) {
@@ -953,6 +960,7 @@ impl Host {
                 self.buffers.insert(
                     buffer_id.clone(),
                     BufferEntry {
+                        bounds: Default::default(),
                         data: Arc::new(data),
                         received: Vec::new(),
                         size_bytes,
@@ -991,6 +999,42 @@ impl Host {
 
                 let data = json!({ "type": ptype, "params": params });
                 self.add_scene_object(scene_id, "primitive", args, color, data)
+            }
+            "update_points" => {
+                if args.as_object().unwrap().keys().any(|key| !matches!(key.as_str(),
+                    "scene_id" | "handle" | "positions" | "colors" | "color" | "chunks" | "size")) {
+                    return Err(HostError::new("ERR_INVALID_ARGS", "Expected only point replacement fields"));
+                }
+                let handle = self.require_string(args, "handle")?;
+                let obj = self.objects.get(&handle)
+                    .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "Point cloud not found"))?;
+                if obj.object_type != "points" {
+                    return Err(HostError::new("ERR_INVALID_TYPE", "Expected a point cloud"));
+                }
+                let old = self.collect_buffer_ids_from_object(obj);
+                args["scene_id"] = json!(obj.scene_id);
+                if args.get("size").is_none() {
+                    args["size"] = obj.data.as_ref().unwrap()["size"].clone();
+                }
+                let data = self.point_geometry(args)?;
+                let parts = data["chunks"].as_array().map(Vec::as_slice)
+                    .unwrap_or_else(|| std::slice::from_ref(&data));
+                for part in parts {
+                    self.validate_arrays(part, false)?;
+                    if !part["colors"].is_null() && args.get("color").is_some() {
+                        return Err(HostError::new("ERR_INVALID_ARGS", "Choose uniform or per-point color"));
+                    }
+                }
+                let color = self.get_optional_color(args, "color")?.or_else(|| obj.color.clone());
+                self.assert_color_range(color.as_ref(), "update_points.color")?;
+                if let Some(c) = &color { args["color"] = json!(c); }
+                let obj = self.objects.get_mut(&handle).unwrap();
+                obj.data = Some(data);
+                obj.color = color;
+                obj.data_seq += 1;
+                let seq = obj.data_seq;
+                self.release_unreferenced(old);
+                Ok(json!({"handle": handle, "data_seq": seq}))
             }
             "add_points" => {
                 let scene_id = self.require_scene_id(args, name)?;
@@ -1087,47 +1131,37 @@ impl Host {
                     self.assert_color_range(Some(c), "update_instances.color")?;
                 }
 
-                let old_buffers = self.objects.get(&handle).map(|obj| self.collect_buffer_ids_from_object(obj)).unwrap_or_default();
-                // Now get mutable borrow of object
-                let obj = self
-                    .objects
-                    .get_mut(&handle)
-                    .ok_or_else(|| HostError::new("ERR_NOT_FOUND", format!("Object not found: {}", handle)))?;
-                
+                let obj = self.objects.get(&handle)
+                    .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "Object not found"))?;
                 if obj.object_type != "instances" {
-                    return Err(HostError::new(
-                        "ERR_INVALID_TYPE",
-                        format!("Object {} is not an instances object", handle),
-                    ));
+                    return Err(HostError::new("ERR_INVALID_TYPE", "Expected instances"));
                 }
-
-                args["scene_id"] = json!(obj.scene_id);
-                // Update data fields if provided
-                if let Some(data) = obj.data.as_mut() {
-                    if let Some(map) = data.as_object_mut() {
-                        if let Some(positions) = args.get("positions") {
-                            map.insert("positions".to_string(), positions.clone());
-                        }
-                        if let Some(quats) = args.get("quats") {
-                            map.insert("quats".to_string(), quats.clone());
-                        }
-                        if let Some(scales) = args.get("scales") {
-                            map.insert("scales".to_string(), scales.clone());
-                        }
-                        if let Some(colors) = args.get("colors") {
-                            map.insert("colors".to_string(), colors.clone());
-                        }
+                let mut data = obj.data.clone().unwrap();
+                let old = self.collect_buffer_ids_from_object(obj);
+                let mut spatial = false;
+                for key in ["positions", "quats", "scales", "colors"] {
+                    if let Some(value) = args.get(key) {
+                        data[key] = value.clone();
+                        spatial |= key != "colors";
                     }
                 }
-
-                // Apply color if provided
-                if let Some(c) = color {
-                    obj.color = Some(c);
+                if args.get("color").is_some() {
+                    if args.get("colors").is_some() {
+                        return Err(HostError::new("ERR_INVALID_ARGS", "Conflicting instance colors"));
+                    }
+                    data["colors"] = Value::Null;
+                    args["colors"] = Value::Null;
+                    args["alpha"] = json!(color.as_ref().and_then(|c| c.get(3)).copied().unwrap_or(1.0));
                 }
-
-                let refs = self.build_buffer_ref_counts();
-                for id in old_buffers { if !refs.contains_key(&id) { self.buffers.remove(&id); } }
-                Ok(json!({}))
+                self.validate_arrays(&data, true)?;
+                args["scene_id"] = json!(obj.scene_id);
+                let obj = self.objects.get_mut(&handle).unwrap();
+                obj.data = Some(data);
+                if let Some(c) = color { obj.color = Some(c); }
+                if spatial { obj.data_seq += 1; }
+                let seq = obj.data_seq;
+                self.release_unreferenced(old);
+                Ok(json!({"data_seq": seq}))
             }
             "load_mesh" => {
                 let scene_id = self.require_scene_id(args, name)?;
@@ -1321,6 +1355,7 @@ impl Host {
                 let new_handle = format!("h_{}", self.next_handle_id());
                 let mut cloned = source.clone();
                 cloned.handle = new_handle.clone();
+                cloned.data_seq = 1;
                 if let Some(group_id) = group_id {
                     cloned.group_id = Some(group_id);
                 }
@@ -1541,7 +1576,7 @@ impl Host {
                         entry.1 += 1;
                     } else {
                         objects.push(json!({
-                            "handle": obj.handle, "type": obj.object_type, "parent": obj.parent,
+                            "handle": obj.handle, "data_seq": obj.data_seq, "type": obj.object_type, "parent": obj.parent,
                             "name": obj.name, "tags": obj.tags, "visible": obj.visible,
                             "effective_visible": visible,
                         }));
@@ -1691,6 +1726,30 @@ impl Host {
 
             // Picking
             "set_pick_config" => {
+                let id = self.require_string(args, "view_id")?;
+                // Keep only validated pick settings. Never store transport fields in a View.
+                let mut patch = serde_json::Map::new();
+                for (key, value) in args.as_object().unwrap() {
+                    let valid = match key.as_str() {
+                        "enabled" | "ctrl_modifier" => value.is_boolean(),
+                        "mode" => matches!(value.as_str(), Some("object" | "point")),
+                        "button" => value.as_u64().is_some_and(|n| n <= 2),
+                        "marker_size" | "point_threshold" | "line_threshold" =>
+                            value.as_f64().is_some_and(|n| n.is_finite() && n >= 0.0),
+                        "highlight_color" => value.as_array().is_some_and(|values| {
+                            matches!(values.len(), 3 | 4) && values.iter().all(|v|
+                                v.as_f64().is_some_and(|n| (0.0..=1.0).contains(&n)))
+                        }),
+                        _ => continue,
+                    };
+                    if !valid {
+                        return Err(HostError::new("ERR_INVALID_ARGS", format!("Invalid pick setting: {key}")));
+                    }
+                    patch.insert(key.clone(), value.clone());
+                }
+                let view = self.views.get_mut(&id)
+                    .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "View not found"))?;
+                view.pick_config.extend(patch);
                 self.add_log(
                     "debug",
                     "core",
@@ -2073,6 +2132,7 @@ impl Host {
             None
         };
         self.objects.insert(handle.clone(), SceneObject {
+            data_seq: 1,
             handle: handle.clone(),
             object_type: object_type.to_owned(),
             scene_id,
@@ -2089,8 +2149,35 @@ impl Host {
         Ok(json!({"handle": handle, "object_type": object_type}))
     }
 
+    // Validate the complete candidate before replacing any live references.
+    fn validate_arrays(&self, data: &Value, instances: bool) -> Result<(), HostError> {
+        let rows = data["positions"]["shape"][0].as_u64()
+            .ok_or_else(|| HostError::new("ERR_INVALID_ARGS", "Expected Nx3 positions"))?;
+        for (field, dtype, width) in [
+            ("positions", "f32", 3), ("colors", "u8", 3), ("quats", "f32", 4), ("scales", "f32", 3)
+        ] {
+            if !instances && matches!(field, "quats" | "scales") { continue; }
+            let value = &data[field];
+            if value.is_null() && field != "positions" { continue; }
+            let invalid = || HostError::new("ERR_INVALID_ARGS", format!("Invalid {field} for {rows} rows"));
+            let entry = value["buffer_id"].as_str().and_then(|id| self.buffers.get(id)).ok_or_else(invalid)?;
+            if value["dtype"] != dtype || value["shape"] != json!([rows, width]) {
+                return Err(invalid());
+            }
+            if dtype == "f32" && entry.data.chunks_exact(4)
+                .any(|b| !f32::from_le_bytes(b.try_into().unwrap()).is_finite()) {
+                return Err(invalid());
+            }
+        }
+        Ok(())
+    }
+
     fn point_geometry(&self, args: &Value) -> Result<Value, HostError> {
-        let size = self.get_optional_f64(args, "size").unwrap_or(3.0);
+        let size = match args.get("size") {
+            None => 3.0,
+            Some(v) => v.as_f64().filter(|n| *n > 0.0)
+                .ok_or_else(|| HostError::new("ERR_INVALID_ARGS", "Expected positive size"))?,
+        };
         let Some(chunks) = args.get("chunks") else {
             return Ok(json!({
                 "positions": self.require_value(args, "positions")?,
@@ -2133,7 +2220,7 @@ impl Host {
                 obj.scene_id == scene_id && obj.group_id.as_deref() == Some(handle)));
         let Some(obj) = obj else {
             if event == "pick_info_response" {
-                for key in ["handle", "point_index", "point_world", "normal_world", "name", "tags"] {
+                for key in ["handle", "point_index", "instance_index", "data_seq", "geometry_stale", "point_world", "normal_world", "name", "tags"] {
                     data[key] = Value::Null;
                 }
                 data["hit_type"] = json!("none");
@@ -2142,6 +2229,9 @@ impl Host {
             }
             return false;
         };
+        if matches!(event, "picked" | "pick_info_response") {
+            data["geometry_stale"] = json!(data["data_seq"].as_u64() != Some(obj.data_seq));
+        }
         data["name"] = json!(obj.name);
         data["tags"] = obj.tags.clone();
         let mut ancestors = Vec::new();

@@ -524,8 +524,23 @@ class Viz:
         size: point size in pixels
         Large point clouds retain a single ID. Scene keywords include parent, name, tags and pose.
         """
+        return self._point_cloud(None, positions, colors, size, color, node_options)
+
+    def update_points(self, handle: str, positions, colors=None, size=None, color=None) -> int:
+        """Replace the entire cloud and return its geometry sequence.
+
+        Empty positions clear the geometry. Omitted size and uniform color are
+        retained. Per-point colors belong to one batch and must be resupplied.
+        """
+        return self._point_cloud(handle, positions, colors, size, color, {})
+
+    def _point_cloud(self, handle, positions, colors, size, color, node_options):
+        if size is not None and (not np.isfinite(size) or size <= 0):
+            raise ValueError("size must be finite and positive")
         positions = np.ascontiguousarray(positions, dtype=np.float32)
-        if positions.ndim != 2 or positions.shape[1] != 3:
+        if positions.shape == (0,):
+            positions = positions.reshape(0, 3)
+        if positions.ndim != 2 or positions.shape[1] != 3 or not np.isfinite(positions).all():
             raise ValueError("positions must have shape (N, 3)")
         n_points = positions.shape[0]
         if colors is not None and color is not None:
@@ -545,7 +560,7 @@ class Viz:
                     if colors_f.size:
                         min_val = float(np.min(colors_f))
                         max_val = float(np.max(colors_f))
-                        if min_val < 0.0 or max_val > 1.0:
+                        if not np.isfinite(colors_f).all() or min_val < 0.0 or max_val > 1.0:
                             raise ValueError("colors must be in [0, 1]")
                     colors_u8 = np.rint(np.clip(colors_f, 0.0, 1.0) * 255.0).astype(np.uint8)
                 else:
@@ -558,7 +573,11 @@ class Viz:
         if colors_u8 is not None and colors_u8.shape[0] != n_points:
             raise ValueError("colors must match point count")
 
-        args = {"scene_id": self._scene_id, "size": size, **node_arguments(node_options)}
+        args = {"scene_id": self._scene_id, **node_arguments(node_options)}
+        if size is not None:
+            args["size"] = float(size)
+        if handle is not None:
+            args["handle"] = handle
         if uniform_color is not None:
             args["color"] = uniform_color
 
@@ -578,6 +597,8 @@ class Viz:
                 ]
             else:
                 args.update(upload_part(0, n_points))
+            if handle is not None:
+                return self._send_command("update_points", args)["data_seq"]
             return self._send_command("add_points", args)["handle"]
 
     def _register_chunk_group(self, group_handle: str, chunk_handles: List[str]) -> None:
@@ -947,9 +968,9 @@ class Viz:
         colors: Optional[np.ndarray] = None,
         color: Optional[Color] = None,
         alpha: Optional[float] = None,
-    ) -> None:
+    ) -> int:
         """
-        Update an existing instanced object's transforms and/or colors.
+        Update instances and return the spatial batch number. Appearance keeps the batch.
 
         This is a full-replacement update - all provided arrays replace the
         existing data entirely. Arrays not provided are left unchanged.
@@ -997,7 +1018,7 @@ class Viz:
         with self._geometry_uploads() as upload:
             for key, array in arrays.items():
                 args[key] = upload(array, "u8" if key == "colors" else "f32", list(array.shape))
-            self._send_command("update_instances", args)
+            return self._send_command("update_instances", args)["data_seq"]
 
     def _upload_buffer(
         self, data: np.ndarray, dtype: str, shape: List[int]
@@ -1629,9 +1650,9 @@ class Viz:
             "view_id": self._view_id, "include_bounds": include_bounds,
         })
 
-    def describe_scene(self) -> str:
+    def describe_scene(self, *, include_bounds: bool = False) -> str:
         """Format display state and available geometry bounds as readable text."""
-        state = self.get_display_state(include_bounds=True)
+        state = self.get_display_state(include_bounds=include_bounds)
         lines = [f"Scene {state['scene_id']} · View {state['view_id']}",
                  "Camera View " + json.dumps(state["camera_view"], ensure_ascii=False)]
         depths: Dict[str, int] = {}
@@ -1641,17 +1662,50 @@ class Viz:
             depths[obj["handle"]] = depth
             name = json.dumps(obj["name"], ensure_ascii=False)
             tags = json.dumps(obj["tags"], ensure_ascii=False)
-            bounds = obj["bounds_status"]
-            if obj["world_bounds"] is not None:
-                bounds = json.dumps(obj["world_bounds"])
+            bounds = ""
+            if include_bounds:
+                bounds = " bounds=" + (json.dumps(obj["world_bounds"]) if obj["world_bounds"] is not None
+                                       else obj["bounds_status"])
             lines.append(
                 f"{'  ' * depth}{obj['handle']} {obj['type']} {name} "
                 f"visible={obj['visible']} effective_visible={obj['effective_visible']} "
                 f"tags={tags} local={json.dumps(obj['local_transform'])} "
                 f"world={json.dumps(obj['world_transform'])} color={json.dumps(obj['color'])} "
-                f"geometry_scale={json.dumps(obj['geometry_scale'])} bounds={bounds}"
+                f"geometry_scale={json.dumps(obj['geometry_scale'])} data_seq={obj['data_seq']}{bounds}"
             )
+        for key in ("widgets", "overlays"):
+            lines.append(key + " " + json.dumps(state[key], ensure_ascii=False))
         return "\n".join(lines)
+
+    def filter_objects(self, *, tags=None, root=None, state=None) -> List[Dict[str, Any]]:
+        """Match all supplied tag pairs within a subtree (including its root)."""
+        rows = (self.get_display_state() if state is None else state)["objects"]
+        subtree = set()
+        matches = []
+        for row in rows:  # Display state orders parents before children.
+            if root is not None and row["handle"] != root and row["parent"] not in subtree:
+                continue
+            subtree.add(row["handle"])
+            if all(k in row["tags"] and row["tags"][k] == v for k, v in (tags or {}).items()):
+                matches.append(row)
+        if root is not None and root not in subtree:
+            raise ValueError("Root missing from display state")
+        return matches
+
+    def relative_pose(self, handle: str, reference: str, *, state=None) -> Dict[str, Any]:
+        """Express handle in reference coordinates from one display state (xyzw)."""
+        rows = (self.get_display_state() if state is None else state)["objects"]
+        poses = {row["handle"]: row["world_transform"] for row in rows}
+        if handle not in poses or reference not in poses:
+            raise ValueError("Both handles must belong to the same display state")
+        obj, ref = poses[handle], poses[reference]
+        delta = np.subtract(obj["position"], ref["position"])
+        inverse = np.multiply(ref["quaternion"], [-1, -1, -1, 1])
+        u, w = inverse[:3], inverse[3]
+        v, t = np.split(np.asarray(obj["quaternion"]), [3])
+        position = delta + 2 * np.cross(u, np.cross(u, delta) + w * delta)
+        rotation = np.r_[w * v + t * u + np.cross(u, v), w * t - np.dot(u, v)]
+        return {"position": position.tolist(), "quaternion": rotation.tolist()}
 
     def screenshot(self, path=None, *, camera_view=None, width=None, height=None) -> bytes:
         """Render PNG bytes in the background and optionally save them to path."""
@@ -2195,7 +2249,9 @@ class Viz:
                 - handle: Handle of the picked object (or None)
                 - point_world: [x, y, z] world position of pick point (or None)
                 - normal_world: [nx, ny, nz] surface normal (or None)
-                - point_index: Index for point cloud picks (or None)
+                - point_index / instance_index: Index in the rendered batch
+                - data_seq / geometry_stale: Batch at hit and comparison at delivery
+                - name / tags / ancestors: Current Host metadata
         """
         # Send command to viewer
         result = self._send_command("get_picked_info", {"view_id": self._view_id})
@@ -2206,20 +2262,11 @@ class Viz:
             self._warned_pick_info_fallback = True
         if event is None:
             raise TimeoutError("Viewer did not answer the correlated query")
-        if event:
-            mapped = self._map_event_data(event)
-            return {
-                "handle": mapped.get("handle"),
-                "point_world": mapped.get("point_world"),
-                "normal_world": mapped.get("normal_world"),
-                "point_index": mapped.get("point_index"),
-            }
-        return {
-            "handle": None,
-            "point_world": None,
-            "normal_world": None,
-            "point_index": None,
-        }
+        mapped = self._map_event_data(event)
+        return {key: mapped.get(key) for key in (
+            "handle", "point_world", "normal_world", "point_index", "instance_index",
+            "data_seq", "geometry_stale", "name", "tags", "ancestors", "view_id",
+            "scene_id", "binding_epoch", "hit_type", "modifiers")}
 
     # ─────────────────────────────────────────────────────────────────────────
     # Logging

@@ -187,7 +187,7 @@ def mock_viz(mock_client):
     mock_server.configure_response("get_visible", {"visible": True})
     mock_server.configure_response("list_objects", {"objects": []})
     mock_server.configure_response("add_instances", {"handle": "inst_1"})
-    mock_server.configure_response("update_instances", {})
+    mock_server.configure_response("update_instances", {"data_seq": 2})
     
     viz = Viz(
         client=client,

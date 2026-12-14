@@ -9,6 +9,34 @@ using namespace frameviz;
 int main(int argc, char **argv) try {
   const std::string url = std::getenv("FRAMEVIZ_HOST"), mode = argv[1];
   std::string line;
+  if (mode == "pick") {
+    auto viz = Viz::connect(url, argv[2]);
+    std::cout << viz->getPickedInfo().dump() << std::endl;
+    return 0;
+  }
+  if (mode == "dynamic") {
+    auto viz = Viz::connect(url, argv[2]);
+    SceneNodeOptions node;
+    node.parent = argv[3];
+    node.name = "Sample";
+    node.tags = {{"kind", "probe"}};
+    node.pose = RigidPose{{1,2,3}, {0,0,0,1}};
+    auto h = viz->addPoints({0,0,0}, Color{1,0,0}, 3, node);
+    std::vector<float> points(3 * 500001, 0.f);
+    points.back() = 4;
+    if (viz->updatePoints(h, points) != 2) return 10;
+    const auto state = viz->getDisplayState(true);
+    if (viz->filterObjects(node.tags, node.parent, state).size() != 1 ||
+        viz->listObjects().size() != 2) return 11;
+    if (viz->updatePoints(h, {}) != 3) return 12;
+    auto boxes = viz->addInstances(InstanceType::BOX, {0,0,0});
+    if (viz->updateInstances(boxes, {1,0,0}) != 2) return 13;
+    auto pose = viz->relativePose(h, *node.parent, state);
+    std::cout << json({{"pose",pose.position},{"rotation",pose.quaternion},
+        {"summary",viz->describeScene()},{"object",state.at("objects").at(1)}}).dump() << std::endl;
+    std::getline(std::cin, line);
+    return 0;
+  }
   if (mode == "scope") {
     auto viz = Viz::connect(url, argv[2]);
     int rejected = 0;
