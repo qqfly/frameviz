@@ -74,6 +74,7 @@ if(FRAMEVIZ_BUILD_SHARED)
         src/discovery.cpp
         src/tauri.cpp
         src/host.cpp
+        src/runtime_probe.cpp
         src/capture.cpp
     )
     set_target_properties(frameviz-cpp PROPERTIES
@@ -88,6 +89,7 @@ else()
         src/discovery.cpp
         src/tauri.cpp
         src/host.cpp
+        src/runtime_probe.cpp
         src/capture.cpp
     )
 endif()

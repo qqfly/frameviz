@@ -10,6 +10,7 @@
  */
 
 #include "frameviz/host.hpp"
+#include "runtime_probe.hpp"
 #include "frameviz/discovery.hpp"
 #include "frameviz/internal/ws_url.hpp"
 #include "frameviz/types.hpp"
@@ -312,36 +313,38 @@ std::optional<std::string> getRepoRoot() {
 // Executable search candidates
 // ─────────────────────────────────────────────────────────────────────────────
 
-void addIfExecutable(std::vector<std::string> &out, const std::string &path) {
-  if (isExecutable(path)) {
-    out.push_back(path);
-  }
+using detail::HostRole;
+
+struct Candidate {
+  std::string executable;
+  HostRole role;
+};
+using Candidates = std::vector<Candidate>;
+
+void addIfExecutable(Candidates &out, const std::string &path,
+                     HostRole role = HostRole::Desktop) {
+  if (isExecutable(path)) out.push_back({path, role});
 }
 
 #ifdef _WIN32
-std::optional<std::string> windowsAppVersion(const std::filesystem::path &path) {
+// Preserve the installer resource check, without interpreting ProductVersion as a protocol.
+bool hasWindowsVersionResource(const std::filesystem::path &path) {
   const auto size = GetFileVersionInfoSizeW(path.c_str(), nullptr);
-  if (!size) return std::nullopt;
+  if (!size) return false;
   std::vector<unsigned char> data(size);
-  if (!GetFileVersionInfoW(path.c_str(), 0, size, data.data())) return std::nullopt;
+  if (!GetFileVersionInfoW(path.c_str(), 0, size, data.data())) return false;
   void *value = nullptr;
   UINT length = 0;
-  if (!VerQueryValueW(data.data(), L"\\", &value, &length) ||
-      length < sizeof(VS_FIXEDFILEINFO)) return std::nullopt;
-  const auto &version = *static_cast<VS_FIXEDFILEINFO *>(value);
-  if (version.dwSignature != VS_FFI_SIGNATURE) return std::nullopt;
-  return std::to_string(HIWORD(version.dwProductVersionMS)) + "." +
-         std::to_string(LOWORD(version.dwProductVersionMS)) + "." +
-         std::to_string(HIWORD(version.dwProductVersionLS));
+  return VerQueryValueW(data.data(), L"\\", &value, &length) &&
+         length >= sizeof(VS_FIXEDFILEINFO) &&
+         static_cast<VS_FIXEDFILEINFO *>(value)->dwSignature == VS_FFI_SIGNATURE;
 }
 
-void addWindowsInstallations(std::vector<std::string> &out) {
+void addWindowsInstallations(Candidates &out) {
   auto add = [&](const std::filesystem::path &directory) {
     if (!directory.is_absolute()) return;
     const auto executable = directory / L"frameviz.exe";
-    if (auto version = windowsAppVersion(executable); version && isProtocolCompatible(*version)) {
-      addIfExecutable(out, executable.u8string());
-    }
+    if (hasWindowsVersionResource(executable)) addIfExecutable(out, executable.u8string());
   };
   constexpr wchar_t key[] = L"Software\\qqfly\\FrameViz";
   // Tauri MSI writes InstallDir. NSIS writes the default value of the same key.
@@ -366,66 +369,12 @@ void addWindowsInstallations(std::vector<std::string> &out) {
 #endif
 
 #ifdef __linux__
-std::optional<std::string> linuxRuntimeVersion(const std::string &path) {
-  if (!isExecutable(path)) return std::nullopt;
-  int output[2];
-  if (pipe2(output, O_CLOEXEC | O_NONBLOCK) != 0) return std::nullopt;
-  posix_spawn_file_actions_t actions;
-  if (posix_spawn_file_actions_init(&actions) != 0) {
-    close(output[0]);
-    close(output[1]);
-    return std::nullopt;
-  }
-  const char *args[] = {path.c_str(), "--version", nullptr};
-  pid_t pid = 0;
-  const bool spawned =
-      posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0) == 0 &&
-      posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0) == 0 &&
-      posix_spawn_file_actions_adddup2(&actions, output[1], STDOUT_FILENO) == 0 &&
-      posix_spawn(&pid, path.c_str(), &actions, nullptr, const_cast<char **>(args), environ) == 0;
-  posix_spawn_file_actions_destroy(&actions);
-  close(output[1]);
-  std::optional<std::string> version;
-  if (spawned) {
-    int status = 0;
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
-    pid_t result;
-    do {
-      result = waitpid(pid, &status, WNOHANG);
-      if (result == 0) std::this_thread::sleep_for(std::chrono::milliseconds(10));
-    } while ((result == 0 || (result < 0 && errno == EINTR)) &&
-             std::chrono::steady_clock::now() < deadline);
-    if (result == pid && WIFEXITED(status) && WEXITSTATUS(status) == 0) {
-      std::array<char, 128> buffer{};
-      const auto bytes = read(output[0], buffer.data(), buffer.size());
-      constexpr std::string_view prefix = "FrameViz Host v";
-      if (bytes > 0) {
-        std::string outputText(buffer.data(), bytes);
-        outputText.erase(outputText.find_last_not_of(" \r\n\t") + 1);
-        if (outputText.compare(0, prefix.size(), prefix) == 0) {
-          version = outputText.substr(prefix.size());
-        }
-      }
-    } else if (result == 0 || (result < 0 && errno == EINTR)) {
-      kill(pid, SIGKILL);
-      while (waitpid(pid, nullptr, 0) < 0 && errno == EINTR) {}
-    }
-  }
-  close(output[0]);
-  return version;
-}
-
-void addLinuxInstallations(std::vector<std::string> &out) {
-  auto add = [&](const std::string &executable) {
-    if (auto version = linuxRuntimeVersion(executable); version && isProtocolCompatible(*version)) {
-      out.push_back(executable);
-    }
-  };
-  if (detail::hasDesktop()) add("/usr/bin/frameviz");
-  add("/usr/bin/frameviz-server");
-  add("/usr/local/bin/frameviz-server");
+void addLinuxInstallations(Candidates &out) {
+  if (detail::hasDesktop()) addIfExecutable(out, "/usr/bin/frameviz");
+  addIfExecutable(out, "/usr/bin/frameviz-server", HostRole::Standalone);
+  addIfExecutable(out, "/usr/local/bin/frameviz-server", HostRole::Standalone);
   if (const char *home = std::getenv("HOME"); home && *home) {
-    add(std::string(home) + "/.local/bin/frameviz-server");
+    addIfExecutable(out, std::string(home) + "/.local/bin/frameviz-server", HostRole::Standalone);
   }
 }
 #endif
@@ -451,12 +400,7 @@ int freeLocalPort() {
 #endif
 
 #ifdef __APPLE__
-struct MacApp {
-  std::string executable;
-  std::string version;
-};
-
-std::optional<MacApp> readMacApp(const std::string &app) {
+std::optional<std::string> readMacApp(const std::string &app) {
   const auto url = CFURLCreateFromFileSystemRepresentation(
       nullptr, reinterpret_cast<const UInt8 *>(app.data()), app.size(), true);
   if (!url) return std::nullopt;
@@ -475,7 +419,6 @@ std::optional<MacApp> readMacApp(const std::string &app) {
   const auto id = readString(CFSTR("CFBundleIdentifier"));
   const auto type = readString(CFSTR("CFBundlePackageType"));
   const auto name = readString(CFSTR("CFBundleExecutable"));
-  const auto version = readString(CFSTR("CFBundleShortVersionString"));
   CFRelease(info);
   if (id != "dev.qqfly.frameviz.viewer" || type != "APPL" ||
       (name != "frameviz" && name != "FrameViz")) {
@@ -490,12 +433,12 @@ std::optional<MacApp> readMacApp(const std::string &app) {
   if (error || resolvedExecutable.parent_path() != resolvedDirectory || !isExecutable(executable)) {
     return std::nullopt;
   }
-  return MacApp{executable, version};
+  return executable;
 }
 #endif
 
-std::vector<std::string> getCandidates() {
-  std::vector<std::string> candidates;
+Candidates getCandidates() {
+  Candidates candidates;
   auto repo_root = getRepoRoot();
 #ifdef _WIN32
   addWindowsInstallations(candidates);
@@ -504,8 +447,8 @@ std::vector<std::string> getCandidates() {
 #endif
 #ifdef __APPLE__
   auto addAppBundle = [&](const std::string &app_path) {
-    if (auto app = readMacApp(app_path); app && isProtocolCompatible(app->version)) {
-      candidates.push_back(app->executable);
+    if (auto app = readMacApp(app_path)) {
+      candidates.push_back({*app, HostRole::Desktop});
     }
   };
 
@@ -527,7 +470,7 @@ std::vector<std::string> getCandidates() {
   if (auto discovery = getDiscoveryPath()) {
     const auto binary = std::filesystem::path(*discovery).parent_path() /
                         "runtimes" / FRAMEVIZ_SDK_RELEASE / "frameviz-server";
-    addIfExecutable(candidates, binary.string());
+    addIfExecutable(candidates, binary.string(), HostRole::Standalone);
   }
 #endif
 
@@ -841,50 +784,68 @@ bool isHostRunning(const std::string &ws_url, double timeout_sec) {
 }
 
 std::optional<std::string> findHostExecutable() {
+  namespace fs = std::filesystem;
+  for (const std::string key : {"FRAMEVIZ_HOST_PATH", "FRAMEVIZ_TAURI_APP"}) {
 #ifdef _WIN32
-  for (const wchar_t *key : {L"FRAMEVIZ_HOST_PATH", L"FRAMEVIZ_TAURI_APP"}) {
-    const auto *value = _wgetenv(key);
-    if (!value || !*value) continue;
-    const std::filesystem::path path(value);
-    if (!isExecutable(path.u8string())) {
-      throw std::runtime_error("Explicit FrameViz Host is not executable: " + path.u8string());
-    }
-    if (auto version = windowsAppVersion(path); version && !isProtocolCompatible(*version)) {
-      throw std::runtime_error(path.u8string() + ": " + hostVersionError(*version));
-    }
-    return std::filesystem::absolute(path).u8string();
-  }
+    const auto *value = _wgetenv(fs::path(key).c_str());
 #else
-  for (const char *key : {"FRAMEVIZ_HOST_PATH", "FRAMEVIZ_TAURI_APP"}) {
-    const char *value = std::getenv(key);
+    const auto *value = std::getenv(key.c_str());
+#endif
     if (!value || !*value) continue;
-    const std::string path(value);
+    auto path = fs::absolute(fs::path(value));
+    const auto label = key + " (" + path.u8string() + "): ";
+    HostRole role = key == "FRAMEVIZ_TAURI_APP" ? HostRole::Desktop : HostRole::Either;
 #ifdef __APPLE__
-    if (std::filesystem::path(path).extension() == ".app") {
-      auto app = readMacApp(path);
-      if (!app) throw std::runtime_error(std::string(key) + " is not a valid FrameViz App: " + path);
-      if (auto error = hostVersionError(app->version); !error.empty()) {
-        throw std::runtime_error(std::string(key) + " (" + path + "): " + error);
+    // A direct path inside a bundle must pass the same identity checks.
+    if (!path.has_filename()) path = path.parent_path();
+    const bool bundle = path.extension() == ".app";
+    const auto contents = path.parent_path().parent_path();
+    const auto app = bundle ? path : contents.parent_path();
+    if (bundle || (app.extension() == ".app" && contents.filename() == "Contents" &&
+                   path.parent_path().filename() == "MacOS")) {
+      auto binary = readMacApp(app.string());
+      std::error_code error;
+      if (!binary || (!bundle && !fs::equivalent(path, *binary, error)))
+        throw std::runtime_error(label + "not a valid FrameViz App");
+      path = *binary;
+      role = HostRole::Desktop;
+    }
+#endif
+    const auto exe = path.u8string();
+    if (!isExecutable(exe)) throw std::runtime_error(label + "not an executable FrameViz Host");
+    const auto name = path.filename();
+    if (name == "frameviz" || name == "FrameViz" || name == "frameviz.exe")
+      role = HostRole::Desktop;
+    if (role == HostRole::Either && (name == "frameviz-server" || name == "frameviz-server.exe"))
+      role = HostRole::Standalone;
+    const auto error = detail::probeHost(exe, role);
+    if (!error.empty()) throw std::runtime_error(label + error);
+    return exe;
+  }
+
+  // Registry views, standard locations and symlinks can refer to the same
+  // executable. Keep the search order and never run a probe twice per lookup.
+  std::vector<fs::path> tried;
+  std::string failures;
+  for (const auto &candidate : getCandidates()) {
+    const auto path = fs::u8path(candidate.executable);
+    bool duplicate = false;
+    for (const auto &previous : tried) {
+      std::error_code ec;
+      if (fs::equivalent(path, previous, ec)) {
+        duplicate = true;
+        break;
       }
-      return app->executable;
     }
-#endif
-    if (!isExecutable(path)) {
-      throw std::runtime_error(std::string(key) + " is not an executable FrameViz Host: " + path);
-    }
-#ifdef __linux__
-    if (auto version = linuxRuntimeVersion(path); version && !isProtocolCompatible(*version)) {
-      throw std::runtime_error(std::string(key) + " (" + path + "): " + hostVersionError(*version));
-    }
-#endif
-    return std::filesystem::absolute(path).string();
+    if (duplicate) continue;
+    tried.push_back(path);
+    auto error = detail::probeHost(candidate.executable, candidate.role);
+    if (error.empty()) return candidate.executable;
+    if (!failures.empty()) failures += "\n";
+    failures += candidate.executable + ": " + error;
   }
-#endif
-  auto candidates = getCandidates();
-  if (candidates.empty()) {
-    return std::nullopt;
-  }
-  return candidates.front();
+  if (!failures.empty()) throw std::runtime_error(failures);
+  return std::nullopt;
 }
 
 bool detail::isLocalWsUrl(const std::string &url) {

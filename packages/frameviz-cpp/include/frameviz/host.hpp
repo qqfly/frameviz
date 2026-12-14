@@ -46,7 +46,8 @@ bool isHostRunning(const std::string &ws_url = "ws://127.0.0.1:9527",
  * Global PATH/system app names are not searched automatically.
  *
  * @return Absolute path to the executable, or std::nullopt if not found.
- * @throws std::runtime_error if an explicitly configured runtime is invalid.
+ * @throws std::runtime_error if an explicit runtime is invalid or installed candidates
+ *         exist but none advertises a compatible protocol.
  */
 std::optional<std::string> findHostExecutable();
 
