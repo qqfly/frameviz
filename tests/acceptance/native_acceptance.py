@@ -14,9 +14,13 @@ def main():
     if explicit:
         exe=pathlib.Path(explicit).resolve()
         if not exe.is_file():raise RuntimeError('Explicit native executable missing')
-        app=next((parent for parent in exe.parents if parent.suffix=='.app'),None)
-        if app is None:raise RuntimeError('Use an executable inside an explicit .app bundle')
-        identity=plistlib.loads((app/'Contents/Info.plist').read_bytes())['CFBundleIdentifier']
+        if os.name == 'nt':
+            if exe.name.lower() != 'frameviz.exe':raise RuntimeError('Expected frameviz.exe')
+            identity='Windows x64 / WebView2'
+        else:
+            app=next((parent for parent in exe.parents if parent.suffix=='.app'),None)
+            if app is None:raise RuntimeError('Use an executable inside an explicit .app bundle')
+            identity=plistlib.loads((app/'Contents/Info.plist').read_bytes())['CFBundleIdentifier']
     else:
         app=OUT/'native/FrameViz Standalone Validation.app';exe=app/'Contents/MacOS/frameviz';exe.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(ROOT/'packages/frameviz-host-tauri/src-tauri/target/debug/frameviz',exe)
@@ -24,7 +28,7 @@ def main():
         (app/'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier':identity,'CFBundleName':'FrameViz Standalone Validation','CFBundleExecutable':'frameviz','CFBundlePackageType':'APPL','CFBundleVersion':'0.5.0'}))
     with tempfile.TemporaryDirectory(prefix='frameviz-native-') as temp:
         tmp=pathlib.Path(temp);port=free_port();cp=free_port()
-        env=dict(os.environ,HOME=str(tmp),CFFIXED_USER_HOME=str(tmp),FRAMEVIZ_HOME=str(tmp/'state'),PATH='/usr/bin:/bin:/usr/sbin:/sbin',FRAMEVIZ_DISCOVERY_PATH=str(tmp/'host.json'),FRAMEVIZ_LOG_DIR=str(tmp/'logs'),FRAMEVIZ_TAURI_CONTROL_PORT=str(cp),FRAMEVIZ_HTTP_SERVER='0')
+        env=dict(os.environ,HOME=str(tmp),CFFIXED_USER_HOME=str(tmp),FRAMEVIZ_HOME=str(tmp/'state'),PATH=os.environ['PATH'] if os.name=='nt' else '/usr/bin:/bin:/usr/sbin:/sbin',FRAMEVIZ_DISCOVERY_PATH=str(tmp/'host.json'),FRAMEVIZ_LOG_DIR=str(tmp/'logs'),FRAMEVIZ_TAURI_CONTROL_PORT=str(cp),FRAMEVIZ_HTTP_SERVER='0')
         with open(OUT/'native-runtime.log','w') as log:
             process=subprocess.Popen([str(exe),'--ws-port',str(port),'--headless'],env=env,cwd=tmp,stdout=log,stderr=log)
             client=None

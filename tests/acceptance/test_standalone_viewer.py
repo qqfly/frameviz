@@ -17,6 +17,8 @@ from frameviz.viz import Viz
 
 ROOT = Path(__file__).resolve().parents[2]
 BINARY = ROOT / 'packages/frameviz-server/target/debug/frameviz-server'
+if os.name == 'nt':
+    BINARY = Path(os.environ.get('FRAMEVIZ_TEST_STANDALONE', BINARY.with_suffix('.exe')))
 
 
 def free_port():
@@ -55,7 +57,11 @@ def standalone_runtime(tmp_path):
             yield info, process, log_path, discovery
         finally:
             if process.poll() is None:
-                process.send_signal(signal.SIGINT)
+                if os.name == 'nt':
+                    # Teardown only. A separate console test exercises CTRL_C_EVENT.
+                    process.terminate()
+                else:
+                    process.send_signal(signal.SIGINT)
             try:
                 process.wait(timeout=5)
             except subprocess.TimeoutExpired:

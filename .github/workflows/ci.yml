@@ -2,6 +2,11 @@ name: CI
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      windows_product_sha:
+        description: "Optional full product SHA for a Windows-only acceptance run (blank runs normal CI)"
+        type: string
+        required: false
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened]
@@ -11,7 +16,13 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.windows_product_sha != ''
+    uses: ./.github/workflows/windows.yml
+    with:
+      product_sha: ${{ inputs.windows_product_sha }}
   contracts:
+    if: github.event_name != 'workflow_dispatch' || inputs.windows_product_sha == ''
     strategy:
       fail-fast: false
       matrix:
