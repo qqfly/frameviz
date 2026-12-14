@@ -3,6 +3,10 @@ on:
   workflow_call:
   workflow_dispatch:
     inputs:
+      diagnose_windows:
+        description: "Trace Windows multi-view navigation with verified artifacts"
+        type: boolean
+        default: false
       diagnose_mac:
         description: "Trace hosted browser timing in isolated processes"
         type: boolean
@@ -25,6 +29,29 @@ jobs:
     uses: ./.github/workflows/windows.yml
     with:
       product_sha: ${{ inputs.windows_product_sha }}
+  windows_trace:
+    if: inputs.diagnose_windows
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64-sdk
+          path: kit
+          run-id: 49260996801
+          github-token: ${{ github.token }}
+      - run: python tests/acceptance/windows/trace_browser.py
   diagnose:
     if: inputs.diagnose_mac
     runs-on: macos-15
@@ -69,7 +96,7 @@ jobs:
           done
           exit "$failed"
   contracts:
-    if: github.event_name != 'workflow_dispatch' || (inputs.windows_product_sha == '' && !inputs.diagnose_mac)
+    if: github.event_name != 'workflow_dispatch' || (inputs.windows_product_sha == '' && !inputs.diagnose_mac && !inputs.diagnose_windows)
     strategy:
       fail-fast: false
       matrix:
