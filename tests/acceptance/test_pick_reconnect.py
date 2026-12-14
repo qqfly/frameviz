@@ -73,3 +73,33 @@ def test_instanced_pick_and_world_normal(browser_runtime):
         assert not errors
     finally:
         viz.close()
+
+
+def test_basket_pick_after_refresh_maps_to_original_ids(browser_runtime):
+    from playwright.sync_api import expect
+    from test_debugging_examples import lesson
+
+    _, pages, errors = browser_runtime
+    viz = fv.open(window_mode=1, width=1100, height=720)
+    try:
+        page = pages[-1]
+        demo = lesson("use_collision_geometry")
+        demo["build"](viz)
+        cloud = next(o["handle"] for o in viz.list_objects() if o["name"] == "Samples")
+        checkbox = page.locator('input[type="checkbox"]:visible').last
+        selector = page.locator("select:visible").last
+        for index, (key, position) in enumerate(demo["SAMPLES"]):
+            checkbox.check()
+            page.wait_for_function("() => window.__FRAMEVIZ_CORE__.pickingManager.getConfig().enabled")
+            if index == 1:
+                page.reload()
+                wait_drawable(page, cloud)
+                expect(checkbox).to_be_checked()
+                assert viz.get_pick_config()["enabled"]
+            page.mouse.click(*screen(page, list(position)))
+            expect(selector).to_have_value(key)
+            expect(checkbox).not_to_be_checked()
+            page.wait_for_function("() => !window.__FRAMEVIZ_CORE__.pickingManager.getConfig().enabled")
+        assert not errors
+    finally:
+        viz.close()

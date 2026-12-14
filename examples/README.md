@@ -1,6 +1,6 @@
 # FrameViz 示例
 
-本目录包含 25 组配对的 Python／C++ 示例，以及 Vue 和应用案例。在 Apple 芯片 Mac 或 Ubuntu x86-64 上，安装 `frameviz` 后即可运行 Python 示例。`fv.open()` 会打开浏览器或已安装的同版本 App。无桌面 Ubuntu 会打印私有 Viewer 链接。[安装说明](../docs/INSTALLATION.md) · [Windows 试用](../docs/INSTALLATION.md#windows-x64-trial) · [故障排查](../docs/TROUBLESHOOTING.md)
+本目录包含 28 组配对的 Python／C++ 示例，以及 Vue 和应用案例。在 Apple 芯片 Mac 或 Ubuntu x86-64 上，安装 `frameviz` 后即可运行 Python 示例。`fv.open()` 会打开浏览器或已安装的同版本 App。无桌面 Ubuntu 会打印私有 Viewer 链接。[安装说明](../docs/INSTALLATION.md) · [Windows 试用](../docs/INSTALLATION.md#windows-x64-trial) · [故障排查](../docs/TROUBLESHOOTING.md)
 
 可以从仓库运行，也可以下载[同版本示例 ZIP](DOWNLOAD.md)。使用 PyPI 安装的 SDK 时，可运行 `python -m frameviz download-examples --output ./frameviz-examples`，然后进入解压目录。
 
@@ -30,6 +30,7 @@ viz.set_transform(box, position=[1, 0, 0])
 | 相机和多个 View | [相机适配物体](python/02_camera_views/use_camera_controls_fit_object.py) · [共享场景](python/02_camera_views/use_multi_view.py)（加 `--app` 优先打开桌面窗口，加 `--independent` 使用独立场景） | 比较共享场景的不同视角与各自拥有对象的独立场景。 |
 | 场景树和局部关节位姿 | [场景树](python/05_scene/use_scene_tree.py) · [三连杆](python/04_robotics/use_robot_arm.py) · [父子节点与改挂用法](../docs/SCENE_TREE.md#3-通用场景树与独立-camera-view) | 更新父节点后，子连杆跟随移动。 |
 | 查询显示状态 | [场景与相机查询](../docs/SCENE_TREE.md#6-显示状态查询截图与教程-html-导出) | 查看对象层级、位姿和相机参数。 |
+| 排查三维算法 | [双臂桌面错位、碰撞几何与轨迹偏差](python/07_debugging/README.md) | 用 Python 接入运行中的 C++ 示例，核对同一块桌面在两侧的位姿和检测结果。 |
 | 无窗口截图 | [生成 PNG](python/06_scene_output/save_png.py) | 从临时视角保存 `scene.png`，不打开交互窗口。 |
 | 离线 HTML | [导出动画场景](python/06_scene_output/export_html.py) | 打开 `lesson.html` 后可以旋转视角、播放和拖动进度。 |
 | 接入 Vue 应用 | [最小 Vue 嵌入](vue/README.md) · [Vue 滑条应用](apps/simple_slider/README.md) | 将 Viewer 放进现有页面，用应用控件更新三维场景。 |

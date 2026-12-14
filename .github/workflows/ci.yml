@@ -61,6 +61,7 @@ jobs:
       - run: cmake --build .cache/installed-consumer -j 2
       - run: cmake -S examples/cpp -B .cache/cpp-examples -DCMAKE_PREFIX_PATH="$PWD/.cache/sdk"
       - run: cmake --build .cache/cpp-examples -j 4
+      - run: FRAMEVIZ_DEBUG_LESSONS="$PWD/.cache/cpp-examples/bin/07_debugging" python -m pytest tests/acceptance/test_debugging_examples.py tests/acceptance/test_failure_scene.py -q -ra
       - run: FRAMEVIZ_CPP_INSPECT="$PWD/.cache/installed-consumer/inspect" python -m pytest tests/acceptance/test_inspect.py tests/acceptance/test_inspect_cpp.py tests/acceptance/test_dynamic_inspect.py tests/acceptance/test_pick_reconnect.py -q -ra
       - run: FRAMEVIZ_CPP_CAPTURE="$PWD/.cache/installed-consumer/capture" python -m pytest tests/acceptance/test_cpp_capture.py -q
       - run: FRAMEVIZ_CPP_TAURI_CONTROL="$PWD/.cache/installed-consumer/tauri_control" python -m pytest tests/acceptance/test_cpp_tauri_control.py -q

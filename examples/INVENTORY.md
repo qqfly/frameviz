@@ -1,6 +1,6 @@
 # FrameViz 案例清单
 
-25 个 SDK 案例各有 Python 和 C++ 入口。按[示例首页](README.md)准备运行环境，再选择想做的操作。
+28 个 SDK 案例各有 Python 和 C++ 入口。按[示例首页](README.md)准备运行环境，再选择想做的操作。
 
 | 案例 | Python | C++ | 观察步骤 |
 | --- | --- | --- | --- |
@@ -29,6 +29,13 @@
 | `so101_display` | [脚本](python/04_robotics/extra/so101_display.py) | [源码](cpp/04_robotics/so101_display/main.cpp) | 使用同一版本、同一缓存的模型，操纵关节滑条并复位。 |
 | `save_png` | [脚本](python/06_scene_output/save_png.py) | [源码](cpp/06_scene_output/save_png/main.cpp) | 从临时视角保存 640×480 PNG。 |
 | `export_html` | [脚本](python/06_scene_output/export_html.py) | [源码](cpp/06_scene_output/export_html/main.cpp) | 在浏览器离线打开，播放方块轨迹并用 Loop 循环。 |
+| `coordinate_mismatch` | [脚本](python/07_debugging/use_coordinate_mismatch.py) | [源码](cpp/07_debugging/coordinate_mismatch/main.cpp) | 核对桌面在两个基座系中的输入，用[只读脚本](python/07_debugging/inspect_coordinates.py)从另一个终端量出偏差。 |
+| `collision_geometry` | [脚本](python/07_debugging/use_collision_geometry.py) | [源码](cpp/07_debugging/collision_geometry/main.cpp) | 用同一批样本验证碰撞近似，点击点云回查原始编号。 |
+| `trajectory_error` | [脚本](python/07_debugging/use_trajectory_error.py) | [源码](cpp/07_debugging/trajectory_error/main.cpp) | 拖动采样序号，检查同一时刻的计划与实测高度差。 |
+
+用 Python [保留最近一次测量失败现场](python/07_debugging/retain_failure.py)，恢复计算后仍可从另一客户端检查该帧。
+
+[三维算法调试指南](python/07_debugging/README.md)提供两种语言的运行命令、跨进程接入和对照方法。
 
 ## Vue 与应用
 
