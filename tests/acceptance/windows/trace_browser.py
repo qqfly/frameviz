@@ -17,26 +17,31 @@ folder=P(__file__).resolve().parents[1]
 env=dict(os.environ,FRAMEVIZ_TEST_STANDALONE=str(kit/'frameviz-server.exe'),PYTHONPATH=str(folder))
 src=(folder/'test_inspect.py').read_text()
 (work/'conftest.py').write_text((folder/'conftest.py').read_text())
-src=src.replace('                page.goto(v.get_viewer_url())','''                t=time.monotonic()
-                for kind in ('domcontentloaded','load'):
-                    page.on(kind,lambda *_args, name=kind, origin=t: print('event',name,time.monotonic()-origin,flush=True))
-                print('navigate',v.view_id,flush=True)
-                try:
-                    page.goto(v.get_viewer_url())
-                finally:
-                    print('elapsed',v.view_id,time.monotonic()-t,flush=True)''')
-assert 'elapsed' in src
-tests={'original':src,'angle':src.replace('args=["--use-angle=swiftshader",','args=["--use-gl=angle", "--use-angle=swiftshader",')}
-tests['staged']=tests['angle'].replace("""            pages=[]
-            for v in clients:
-                page=browser.new_page(viewport={'width':1000,'height':720})
-                pages.append(page)
-                page.set_default_timeout(6000)""","""            pages=[browser.new_page(viewport={'width':1000,'height':720}) for v in clients]
+group=src[src.index("def test_three_real_views"):]
+a=group.index("            pages=[]")
+b=group.index("            p=pages[1]")
+parallel=src.replace(group[a:b],"""            pages=[browser.new_page(viewport={'width':1000,'height':720}) for v in clients]
+            deadlines=[]
             for v,page in zip(clients,pages):
-                page.set_default_timeout(6000)""")
-assert len(set(tests.values()))==3
+                page.set_default_timeout(6000)
+                deadlines.append(time.monotonic()+6)
+                page.goto(v.get_viewer_url(), wait_until='commit')
+            for page,deadline in zip(pages,deadlines):
+                remaining=(deadline-time.monotonic())*1000
+                assert remaining>0, "Navigation overdue"
+                page.wait_for_load_state('load', timeout=remaining)
+                print('loaded',6-(deadline-time.monotonic()),flush=True)
+            for page in pages:
+                page.wait_for_function('()=>window.__FRAMEVIZ_CORE__?.objects.size>0')
+""")
+def warp(test):
+    return test.replace('--use-angle=swiftshader','--use-angle=warp')
+def normal(test):
+    return test.replace('args=["--use-angle=swiftshader",','ignore_default_args=["--disable-background-timer-throttling","--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows"], args=["--use-angle=swiftshader",')
+tests={'parallel':parallel,'warp':warp(src),'normal':normal(src),'warp_parallel':warp(parallel)}
+assert len(set(tests.values()))==4
 failures=[]
-for name in ('original','angle','staged','original','staged','angle'):
+for name in ('parallel','warp','normal','warp_parallel','parallel','warp'):
     script=work/(name+'.py')
     script.write_text(tests[name])
     print('Trial',name,flush=True)

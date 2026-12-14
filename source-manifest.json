@@ -624,7 +624,7 @@
     "tests/acceptance/windows/exchange_cases.py": "657554969edbc5ce87a532630864d11ac25193562b9f3297b919013f3027cd73",
     "tests/acceptance/windows/launch.py": "e6f644852b22442e6cc7401d4e261414b414be8dc7d0b5d562598fdc47442f22",
     "tests/acceptance/windows/runner.py": "e7c97f7bde217857a101317a671760d8a566d8ab5ad11fb42b139bf8d73c6d53",
-    "tests/acceptance/windows/trace_browser.py": "7677767f31c1115f655f526c6110eab9f4811307c61613c7f1b950745127ea88",
+    "tests/acceptance/windows/trace_browser.py": "1a4d4cddbe6c90cb83076a1396087c342332f6670cf08044f629a4d03e4fea32",
     "tests/integration/web_viewer/test_all.py": "dd38df64a3244ae545058bf4a91c6741142f958310512f3e822624d5b3b4aecd",
     "tests/integration/web_viewer/test_interaction.py": "e649059ce3e568bb39881c823b2caf9a5ef1cb1295a8048afa7e622ee977d1f2",
     "tests/integration/web_viewer/test_mesh.py": "2151ab437bf4b0bada54d08d53d6e0b6f2c728a13f0e12add88d39c19dd52773",
