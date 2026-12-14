@@ -538,6 +538,7 @@
     "tests/interactive_test.py": "c921eefbdf1ba57a12458d83b61a0e8a7986a156b2b76ccad4b5d3ed4ca3b7a4",
     "tests/acceptance/browser_acceptance.py": "c17941d874e396e38e3378485636793a75b1423fc04fe3a00098e40ac42d3b6b",
     "tests/acceptance/compare_host.py": "e816179bafb037156da31c22a3b1c1ce5a348aa0cfd5591464e4fce05cf0a57a",
+    "tests/acceptance/conftest.py": "d30c1f6f3e0e52f561cef446b735f2782a175a8f9957fe259094a44d27782dd9",
     "tests/acceptance/cpp_installed_linux_smoke.py": "2ee91190ad7dc325da60591417adf980f494c36271787861d47dcc46633a8cb3",
     "tests/acceptance/demo.py": "88e2a5eb5f5d7585e0d9df09c37597c67d61e7effc847c1bfe3dc13501c34ef0",
     "tests/acceptance/host_smoke.py": "6106de528b90b8ea1ee51b15b7a08e53af05ad0e08257a569761017e7fc6b6ff",
