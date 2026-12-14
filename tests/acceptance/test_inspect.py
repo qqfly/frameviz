@@ -499,12 +499,19 @@ def test_three_real_views(lab):
             viz.on(name, record)
             viz.on(name, sibling, scope="scene")
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(executable_path=os.getenv("FRAMEVIZ_TEST_CHROME"),
-                                     args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        def launch():
+            return pw.chromium.launch(executable_path=os.getenv("FRAMEVIZ_TEST_CHROME"),
+                                      args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+
+        browsers = []
         try:
             pages=[]
             for v in clients:
-                page=browser.new_page(viewport={'width':1000,'height':720})
+                # Each Windows software renderer serves one independent client.
+                # Keep all three pages live at the same resolution and deadline.
+                if not browsers or os.name == "nt":
+                    browsers.append(launch())
+                page=browsers[-1].new_page(viewport={'width':1000,'height':720})
                 pages.append(page)
                 page.set_default_timeout(6000)
                 page.goto(v.get_viewer_url())
@@ -543,7 +550,8 @@ def test_three_real_views(lab):
             assert x > .1 and a.get_transform(handle, "world")["position"][0] == x
             pages[0].wait_for_function("(h)=>window.__FRAMEVIZ_CORE__.objects.get(h).position.x>.1", arg=handle)
         finally:
-            browser.close()
+            for browser in browsers:
+                browser.close()
 
 
 def test_capture_cannot_close_reused_name(lab):

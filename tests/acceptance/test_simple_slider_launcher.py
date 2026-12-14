@@ -3,8 +3,11 @@ import os
 from pathlib import Path
 from queue import Queue
 import runpy
+import socket
 import sys
 import threading
+import time
+import warnings
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
@@ -15,6 +18,18 @@ def test_launcher_supplies_both_credentials_and_uses_a_free_port(standalone, mon
     from playwright.sync_api import expect, sync_playwright
 
     info, _, _, discovery = standalone
+    if sys.platform == "darwin" and os.getenv("GITHUB_ACTIONS") == "true":
+        # HTTPServer.server_bind resolves the literal loopback IP to populate
+        # server_name. On virtual Macs this DNS query alone can take 35 s.
+        # Cache the runner's real answer for this address in this test only.
+        resolve = socket.getfqdn
+        start = time.monotonic()
+        loopback = resolve("127.0.0.1")
+        elapsed = time.monotonic() - start
+        warnings.warn(f"macOS loopback DNS took {elapsed:.2f}s before the launcher test", RuntimeWarning)
+        monkeypatch.setattr(socket, "getfqdn", lambda name="": (
+            loopback if name == "127.0.0.1" else resolve(name)
+        ))
     ui_dir = Path(os.environ.get("FRAMEVIZ_SLIDER_TEST_UI", ROOT / "examples/apps/simple_slider/dist"))
     launcher = ROOT / "examples/apps/simple_slider/python/run_browser_demo.py"
     monkeypatch.setenv("FRAMEVIZ_DISCOVERY_PATH", str(discovery))
