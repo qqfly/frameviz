@@ -11,8 +11,15 @@ import subprocess
 import sys
 import tempfile
 import time
+import traceback
 
 from websocket import create_connection
+
+# The container mounts the product version next to this standalone script.
+version_file = Path(__file__).with_name("version.json")
+if not version_file.exists():
+    version_file = Path(__file__).resolve().parents[2] / "version.json"
+PROTOCOL = json.loads(version_file.read_text())["protocol_version"]
 
 
 def eventually(check, seconds=15):
@@ -26,7 +33,7 @@ def eventually(check, seconds=15):
 
 def command(peer, name, args):
     peer.send(json.dumps({"type": "cmd", "id": name, "name": name,
-                          "protocol_version": "0.5.0", "args": args}))
+                          "protocol_version": PROTOCOL, "args": args}))
     while True:
         result = json.loads(peer.recv())
         if result.get("id") == name:
@@ -106,6 +113,7 @@ def run(example, expected, mode):
             assert b"Viewer not ready" not in output, output
             info = eventually(discovery)
             pid = info["pid"]
+            assert info["version"] == PROTOCOL, info["version"]
             # Docker may launch the ELF through its x86_64 translation layer.
             # The SDK reports the exact launched executable and the Host PID.
             assert not host_exited(pid)
@@ -170,5 +178,12 @@ if __name__ == "__main__":
     assert os.geteuid() != 0
     program = Path(sys.argv[1]).resolve()
     runtime = Path(sys.argv[2])
+    failures = []
     for scenario in ("exclusive", "shared", "manual"):
-        run(program, runtime, scenario)
+        try:
+            run(program, runtime, scenario)
+        except Exception:
+            traceback.print_exc()
+            failures.append(scenario)
+    if failures:
+        sys.exit(f"Failed {runtime.name} scenarios {failures}")

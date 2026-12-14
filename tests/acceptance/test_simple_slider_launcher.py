@@ -32,11 +32,14 @@ def test_launcher_supplies_both_credentials_and_uses_a_free_port(standalone, mon
             runpy.run_path(str(launcher), run_name="__main__")
         except BaseException as error:
             errors.append(error)
+            link.put(None)
 
     worker = threading.Thread(target=launch)
     worker.start()
     try:
         url = link.get(timeout=8)
+        if url is None:
+            raise errors[0]
         parts = urlsplit(url)
         args = parse_qs(parts.query)
         assert int(args["business_port"][0]) > 0

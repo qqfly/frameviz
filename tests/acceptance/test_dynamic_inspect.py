@@ -102,6 +102,11 @@ def test_batch_pick(browser_runtime):
         v.set_pick_config(enabled=True, button=0, mode='point')
         wait_drawable(page, h)
         def pick(index, seq):
+            # A Host acknowledgement does not mean the Viewer has consumed this batch.
+            page.wait_for_function(
+                "([h, seq]) => window.__FRAMEVIZ_CORE__.objects.get(h)?.userData.dataSeq === seq",
+                arg=[h, seq], timeout=3000,
+            )
             page.mouse.click(*screen(page, [0, 0, 0]))
             event = v._client.wait_for_event('picked', timeout=3)
             for r in (event, v.get_picked_info()):
