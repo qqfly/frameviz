@@ -126,4 +126,7 @@ jobs:
         run: python $env:CI_DRIVER native
       - name: Automatic C++ discovery of installed App
         if: "!cancelled() && steps.msi.outcome == 'success'"
-        run: python $env:CI_DRIVER discover
+        run: |
+          (Get-Item "$env:ProgramFiles/FrameViz/frameviz.exe").VersionInfo |
+            Format-List ProductMajorPart, ProductMinorPart, ProductBuildPart
+          python $env:CI_DRIVER discover

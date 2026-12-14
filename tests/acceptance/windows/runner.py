@@ -144,7 +144,8 @@ def installed():
     app = Path(os.environ['ProgramFiles']) / 'FrameViz/frameviz.exe'
     assert app.is_file() and sha(app) == check('desktop')['executable'], app
     print('Installed', app, sha(app))
-    run(app, '--build-info')
+    info = subprocess.check_output([app, '--build-info', '--version'], text=True, timeout=10)
+    print('Installed desktop build info', json.loads(info))
     return app
 
 
@@ -161,7 +162,13 @@ def discover():
     assert not any(k.startswith('FRAMEVIZ_') for k in os.environ)
     result = subprocess.check_output([WORK / 'find_host.exe'], text=True, cwd=WORK).strip()
     print('C++ automatic selection', result)
+    # Probe the two paths independently. An explicit override must never mask a failed search.
+    explicit = subprocess.run([WORK / 'find_host.exe'], cwd=WORK, text=True, capture_output=True,
+                              env=dict(os.environ, FRAMEVIZ_TAURI_APP=str(app)), timeout=10)
+    print('C++ explicit selection', explicit.returncode, explicit.stdout.strip(), explicit.stderr.strip())
     assert Path(result).resolve() == app.resolve(), 'C++ did not discover the installed desktop Host'
+    explicit.check_returncode()
+    assert Path(explicit.stdout.strip()).resolve() == app.resolve()
 
 
 def native():

@@ -25,3 +25,19 @@ For explicit packaged-App startup/native/embedded-viewer checks on macOS, see [M
 
 
 Develop and test on a task branch, then open a pull request targeting `main`. Ubuntu contracts run when that PR opens, receives new commits or reopens. At the candidate stage, dispatch the full **CI** matrix and **Ubuntu runtime preview** for the candidate ref. **Candidate source archive** also calls the full matrix before producing its archive. Compare the run's SHA with the candidate before reviewing the results. Keep the original test failure and any later rerun together.
+
+### Windows x64 and MSVC
+
+For a branch containing the Windows checks, dispatch **CI** with a full product commit. An empty Windows input keeps the ordinary Ubuntu and macOS matrix. The existing CI entry point works before the dedicated workflow is available on the default branch.
+
+```sh
+driver=$(git branch --show-current)
+product=$(git rev-parse HEAD)
+gh workflow run ci.yml --ref "$driver" -f windows_product_sha="$product"
+```
+
+Use a pushed driver branch. Set `product` to the full reviewed SHA to test a separate source revision. Once `windows.yml` exists on the default branch, **Windows x64 acceptance** can also be dispatched directly with an optional `product_sha`. Omitting it builds the selected ref. Normal pushes and PRs do not request Windows runners.
+
+The two Windows builds verify the product tree and record both SHAs. One builds the Viewer, standalone Host, wheel and installed C++ libraries with detached consumers. The other builds the Viewer and an unsigned Tauri MSI. A fresh runner checks the artifact hashes, installs the wheel in a clean environment and installs the MSI. The two artifact archives expire after seven days. They contain unsigned test builds. A build can succeed while the installed checks fail.
+
+Read the console event, process exit and explicit close results separately. A forced teardown only cleans up a test process. Chromium covers real rendering and picking. The native check opens WebView2 windows and closes them through the control service. Python passes `FRAMEVIZ_TAURI_APP` explicitly. The C++ probe searches without any FrameViz overrides and separately checks the explicit path. For manual sign-off, use an isolated Windows desktop to click, orbit and close with the system button in both client exit orders. Confirm the remaining client can still work, verify final resource counts and check browser refresh separately.
