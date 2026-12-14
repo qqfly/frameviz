@@ -499,22 +499,23 @@ def test_three_real_views(lab):
             viz.on(name, record)
             viz.on(name, sibling, scope="scene")
     with sync_playwright() as pw:
-        def launch():
-            return pw.chromium.launch(executable_path=os.getenv("FRAMEVIZ_TEST_CHROME"),
-                                      args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
-
-        browsers = []
+        browser = pw.chromium.launch(executable_path=os.getenv("FRAMEVIZ_TEST_CHROME"),
+                                     args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
         try:
-            pages=[]
-            for v in clients:
-                # Each Windows software renderer serves one independent client.
-                # Keep all three pages live at the same resolution and deadline.
-                if not browsers or os.name == "nt":
-                    browsers.append(launch())
-                page=browsers[-1].new_page(viewport={'width':1000,'height':720})
-                pages.append(page)
+            # Start every navigation before waiting for the first Viewer to render.
+            # Each page still has its own context and one six-second load budget.
+            pages = [browser.new_page(viewport={"width": 1000, "height": 720}) for _ in clients]
+            deadlines = []
+            for page, viz in zip(pages, clients):
                 page.set_default_timeout(6000)
-                page.goto(v.get_viewer_url())
+                url = viz.get_viewer_url()
+                deadlines.append(time.monotonic() + 6)
+                page.goto(url, wait_until="commit")
+            for page, deadline in zip(pages, deadlines):
+                remaining_ms = (deadline - time.monotonic()) * 1000
+                assert remaining_ms > 0, "Viewer navigation exceeded six seconds"
+                page.wait_for_load_state("load", timeout=remaining_ms)
+            for page in pages:
                 page.wait_for_function('()=>window.__FRAMEVIZ_CORE__?.objects.size>0')
             p=pages[1]
             p.bring_to_front()
@@ -550,8 +551,7 @@ def test_three_real_views(lab):
             assert x > .1 and a.get_transform(handle, "world")["position"][0] == x
             pages[0].wait_for_function("(h)=>window.__FRAMEVIZ_CORE__.objects.get(h).position.x>.1", arg=handle)
         finally:
-            for browser in browsers:
-                browser.close()
+            browser.close()
 
 
 def test_capture_cannot_close_reused_name(lab):
