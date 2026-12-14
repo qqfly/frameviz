@@ -24,7 +24,7 @@ def main(directory):
         client = FrameVizClient(request["url"], token=token, auto_events=False)
         client.connect()
         state = client.send_command("get_display_state", {"view_id": request["view"]})
-        viz = Viz(client, state["scene_id"], request["view"], owns_view=False)
+        viz = Viz(client, state["scene_id"], request["view"], owns_view=False, binding=request["binding"])
         output = directory / "output"
         if request["operation"] == "png":
             viz.screenshot(output, camera_view=request.get("camera_view"),

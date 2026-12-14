@@ -1,6 +1,7 @@
 """Reproductions from the Inspect reviews. Only use a private source-built Host."""
 import json
 import os
+from collections import Counter
 import time
 from contextlib import ExitStack
 from queue import Queue
@@ -321,7 +322,7 @@ def test_input_scope(lab):
 
 
 def test_browser_close_preserves_orphan_view(lab):
-    # SDK/native bridge test uses an in-process Rust harness for the actual window event.
+    # native_acceptance.py exercises the actual child-window event in a private app.
     a, b = lab(), lab()
     ws, _ = lab.page(a.view_id)
     ws.close()
@@ -390,3 +391,167 @@ def test_real_page_delayed_w(lab):
         assert a._client.wait_for_event('key_down', timeout=2)['key'] == 'j'
         assert a.get_display_state()['render_mode'] == 'solid'
         browser.close()
+
+
+def test_lost_allocation_reply(lab, monkeypatch):
+    viz = lab()
+    before = lab.cmd("get_resource_counts", {})["buffers"]
+    original = viz._client.send_command
+    def lose(name, *args, **kwargs):
+        result = original(name, *args, **kwargs)
+        if name == 'create_buffer':
+            raise TimeoutError('allocation response lost')
+        return result
+    monkeypatch.setattr(viz._client, 'send_command', lose)
+    with pytest.raises(TimeoutError):
+        viz.add_points([[1, 2, 3]])
+    assert lab.cmd("get_resource_counts", {})["buffers"] == before
+
+
+def test_upload_timeout_with_client_still_connected(lab):
+    before = lab.cmd("get_resource_counts", {})["buffers"]
+    with connect(lab.info['ws_url']) as ws:
+        ws.send(json.dumps(dict(type='auth', token=lab.info['token'])))
+        assert receive(ws, 'auth_resp')['ok']
+        def command(name, **args):
+            ws.send(json.dumps(dict(type='cmd', name=name, id=name, protocol_version=PROTOCOL_VERSION, args=args)))
+            return receive(ws, 'resp')
+        buf = command('create_buffer', size_bytes=24, dtype='f32', shape=[2, 3])['result']['buffer_id']
+        timeout = command('upload_buffer_chunk', buffer_id=buf, offset_bytes=0, chunk_bytes=12)
+        assert timeout['error']['code'] == 'ERR_BUFFER_UPLOAD_TIMEOUT'
+        assert command('get_resource_counts')['result']['buffers'] == before
+
+
+def test_reentrant_scope_and_exception(lab, capsys):
+    a, b = lab(auto_events=False), lab()
+    old = a.scene_id
+    ws, first = lab.page(a.view_id)
+    seen = []
+    def callback(data):
+        seen.append((data['key'], a.scene_id))
+        if data['key'] == 'outer':
+            send(ws, first, 'key_down', {'key': 'nested'})
+            eventually(lambda: any(e[1].get('key') == 'nested' for e in list(a._client._event_queue.queue)))
+            a.poll_events()
+            assert a.scene_id == old
+            with pytest.raises(RuntimeError, match='ERR_VIEW_REBOUND'):
+                a.add_box()
+            seen.append(('restored', a.scene_id))
+        elif data['key'] == 'nested':
+            a.attach_scene(b.scene_id)
+            a.add_box()
+            b.add_sphere()
+            raise RuntimeError('intentional nested exception')
+        else:
+            a.close()
+            seen.append(('closed', a.scene_id))
+    a.on('key_down', callback)
+    send(ws, first, 'key_down', {'key': 'outer'})
+    eventually(lambda: any(e[0] == 'key_down' for e in list(a._client._event_queue.queue)))
+    a.poll_events()
+    assert seen == [('outer', old), ('nested', old), ('restored', old)]
+    assert 'intentional nested exception' in capsys.readouterr().err
+    assert a.scene_id == b.scene_id and scenes(lab) == {old: 0, b.scene_id: 2}
+    send(ws, receive(ws, 'scene_snapshot'), 'key_down', {'key': 'close'})
+    eventually(lambda: any(e[0] == 'key_down' for e in list(a._client._event_queue.queue)))
+    a.poll_events()
+    assert seen[-1] == ('closed', b.scene_id)
+
+
+def test_capture_and_handoff(lab):
+    a = lab()
+    scene, view = a.scene_id, a.view_id
+    a.add_box()
+    capture = lab.cmd("create_view", {"capture_from": view})['view_id']
+    a.close()
+    eventually(lambda: scene not in scenes(lab))
+    ws, frozen = lab.page(capture)
+    assert len(frozen['objects']) == 1
+    ws.close()
+    lab.cmd('destroy_view', {'view_id': capture})
+    producer = lab()
+    scene = producer._client.send_command('create_scene', {})['scene_id']
+    consumer = lab(share=scene)
+    producer.close()
+    consumer.add_box()
+    assert scenes(lab)[scene] == 1
+    consumer.close()
+    eventually(lambda: scene not in scenes(lab))
+
+def test_three_real_views(lab):
+    from playwright.sync_api import sync_playwright
+    a, c = lab(), lab()
+    handle = a.add_box()
+    b = lab(share=a.scene_id)
+    c.add_box()
+    # Same scene, different binding identities and a real rebind history.
+    b.attach_scene(c.scene_id)
+    b.attach_scene(a.scene_id)
+    clients = [a, b, c]
+    local, shared = [Counter() for _ in clients], [Counter() for _ in clients]
+    for i, viz in enumerate(clients):
+        for name in ("key_down", "picked", "transformed"):
+            def record(d, i=i, name=name):
+                local[i][name] += 1
+            def sibling(d, i=i, name=name):
+                assert d["view_id"] == b.view_id
+                shared[i][name] += 1
+            viz.on(name, record)
+            viz.on(name, sibling, scope="scene")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("FRAMEVIZ_TEST_CHROME"),
+                                     args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
+        try:
+            pages=[]
+            for v in clients:
+                page=browser.new_page(viewport={'width':1000,'height':720})
+                pages.append(page)
+                page.set_default_timeout(6000)
+                page.goto(v.get_viewer_url())
+                page.wait_for_function('()=>window.__FRAMEVIZ_CORE__?.objects.size>0')
+            p=pages[1]
+            p.bring_to_front()
+            b.set_camera_view(eye=[0,-7,4],target=[0,0,0],up=[0,0,1])
+            b.set_pick_config(enabled=True,mode='object',button=0,ctrl_modifier=False)
+            assert b.get_pick_config()['enabled']
+            p.wait_for_timeout(250)
+            p.keyboard.press('j')
+            p.mouse.click(500,360)
+            p.wait_for_timeout(240)
+            b.attach_gizmo(handle,mask=1)
+            p.wait_for_timeout(250)
+            x,y=p.evaluate("""()=>{
+                const c=window.__FRAMEVIZ_CORE__,m=c.getSceneManager(),r=m.renderer.domElement.getBoundingClientRect(),tips=[];
+                c.gizmoManager.controls._gizmo.picker.traverse(o=>{
+                    if(o.name!=='TR_X'||!o.geometry)return;
+                    o.geometry.computeBoundingBox();
+                    const v=o.geometry.boundingBox.getCenter(o.position.clone()).applyMatrix4(o.matrixWorld).project(m.camera);
+                    tips.push([r.x+(v.x+1)*r.width/2,r.y+(1-v.y)*r.height/2])
+                });
+                return tips.sort((a,b)=>b[0]-a[0])[0]
+            }""")
+            p.mouse.move(x,y)
+            p.mouse.down()
+            p.mouse.move(x+55,y,steps=10)
+            p.mouse.up()
+            p.wait_for_timeout(550)
+            eventually(lambda: local[1]["transformed"] > 0 and shared[0] == local[1] == shared[1])
+            assert set(local[1]) == {"picked", "transformed", "key_down"}
+            assert local[1]["key_down"] == 1
+            assert not local[0] and not local[2] and not shared[2]
+            x = b.get_transform(handle, "world")["position"][0]
+            assert x > .1 and a.get_transform(handle, "world")["position"][0] == x
+            pages[0].wait_for_function("(h)=>window.__FRAMEVIZ_CORE__.objects.get(h).position.x>.1", arg=handle)
+        finally:
+            browser.close()
+
+
+def test_capture_cannot_close_reused_name(lab):
+    from frameviz._capture import _capture_view
+    from urllib.parse import urlparse, parse_qs
+    a = lab()
+    with _capture_view(a) as (url, *_):
+        view = parse_qs(urlparse(url).query)['view_id'][0]
+        lab.cmd('destroy_view', {'view_id': view})
+        lab.cmd('create_view', {'view_id': view, 'scene_id': a.scene_id})
+    assert any(item['view_id'] == view for item in fv.list_views())

@@ -21,8 +21,8 @@ from .exceptions import (
 from .discovery import get_discovery_path, get_registered_host_token, read_discovery_file
 from .version import host_version_error
 
-PROTOCOL_VERSION = "0.5.0"
-MIN_COMPATIBLE_VERSION = "0.5.0"  # Minimum Host version SDK can work with
+PROTOCOL_VERSION = "0.6.0"
+MIN_COMPATIBLE_VERSION = "0.6.0"  # Minimum Host version SDK can work with
 DEFAULT_WS_URL = "ws://127.0.0.1:9527"
 _LOOPBACK_HOSTS = ("localhost", "127.0.0.1", "::1")
 

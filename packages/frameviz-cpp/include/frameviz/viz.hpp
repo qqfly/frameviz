@@ -33,6 +33,7 @@ struct SceneNodeOptions {
   std::optional<Vec3> geometryScale;
 };
 
+enum class EventScope { View, Scene };
 enum class CameraFrame { World, Reference };
 struct WorldCameraFrame {};
 struct AutomaticClipping {};
@@ -450,7 +451,14 @@ public:
   /** Export a self-contained HTML lesson with optional pose keyframes. */
   void exportHtml(const std::string &path, const json &animation = nullptr);
 
-  void onEvent(const std::string &name, EventHandler handler);
+  void attachScene(const std::string &scene);
+  void allowExternalAttach(bool allow = true);
+  bool isViewerReady();
+  bool getVisible(Handle handle);
+  void updateText3D(Handle handle, const std::string &text);
+  void onEvent(const std::string &name, EventHandler handler, EventScope scope = EventScope::View);
+  void onPick(EventHandler handler, EventScope scope = EventScope::View);
+  void onTransform(EventHandler handler, EventScope scope = EventScope::View);
 
   void pollEvents();
 
@@ -464,7 +472,7 @@ public:
 private:
   Viz(std::unique_ptr<FrameVizClient> client, const std::string &scene_id,
       const std::string &view_id, bool opened_via_tauri, bool owns_view,
-      bool owns_scene);
+      bool owns_scene, json target = {});
 
   BufferRef uploadBuffer(const void *data, size_t size_bytes,
                          const std::string &dtype,
@@ -478,8 +486,12 @@ private:
                        std::optional<Color> uniformColor, const SceneNodeOptions &node);
 
 private:
-  std::unique_ptr<FrameVizClient> m_client;
-  std::string m_sceneId;
+  struct Binding;
+  std::shared_ptr<FrameVizClient> m_client;
+  std::shared_ptr<Binding> m_binding;
+  json target() const;
+  json send(const std::string &name, json args);
+  EventHandler scoped(EventHandler handler, EventScope scope);
   std::string m_viewId;
   int m_bufferCounter;
   bool m_openedViaTauri;

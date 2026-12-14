@@ -37,3 +37,6 @@ target_link_libraries(camera_mount PRIVATE frameviz::cpp)
 
 add_executable(tauri_control tauri_control.cpp)
 target_link_libraries(tauri_control PRIVATE frameviz::cpp)
+
+add_executable(inspect inspect.cpp)
+target_link_libraries(inspect PRIVATE frameviz::cpp)

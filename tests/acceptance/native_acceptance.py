@@ -58,6 +58,42 @@ def main():
                     time.sleep(.04)
                 else:
                     raise AssertionError(mounted)
+                admin = FrameVizClient(url, token=token)
+                admin.connect()
+                try:
+                    def check_closed(state):
+                        request = {'action': 'close_view', 'view_id': state['view_id'],
+                                   'token': token, 'view_key': state['binding']['view_key']}
+                        assert control(cp, request)['ok']
+                    def gone(state):
+                        for _ in range(100):
+                            views = admin.send_command('list_views', {})['views']
+                            scenes = admin.send_command('list_scenes', {})['scenes']
+                            if (not any(v['view_id'] == state['view_id'] for v in views)
+                                    and not any(s['scene_id'] == state['scene_id'] for s in scenes)):
+                                return
+                            time.sleep(.05)
+                        raise AssertionError("Native child window orphan was not reclaimed")
+                    client.close()
+                    check_closed(state)
+                    gone(state)
+                    client = FrameVizClient(url, token=token)
+                    client.connect()
+                    state = client.send_command('create_view', {'title':'close first'})
+                    assert control(cp, {'action':'open_view','view_id':state['view_id'], 'token':token})['ok']
+                    viz = Viz(client, state['scene_id'], state['view_id'], owns_view=False)
+                    assert viz.wait_for_viewer(timeout=15)
+                    check_closed(state)
+                    for _ in range(100):
+                        if not viz.is_viewer_ready():
+                            break
+                        time.sleep(.05)
+                    assert not viz.is_viewer_ready()
+                    assert viz.add_box()
+                    client.close()
+                    gone(state)
+                finally:
+                    admin.close()
                 print('PASS isolated native window authenticates, constructs core, accepts scene commands and answers live camera query; unauthenticated control rejected',flush=True)
                 (OUT/'native-result.json').write_text(json.dumps({'passed':True,'identity':identity,'camera':pose,'mounted_camera':mounted,'window':'FrameViz isolated native acceptance','manual_interaction':'not tested'},indent=2))
                 # Optional short inspection window for native screenshots.

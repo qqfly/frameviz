@@ -12,6 +12,7 @@
 #include "frameviz/viz.hpp"
 
 #include <cstring>
+#include <atomic>
 #include <stdexcept>
 #include <vector>
 
@@ -25,8 +26,17 @@ BufferRef Viz::uploadBuffer(const void *data, size_t size_bytes,
   json create_args = {
       {"size_bytes", size_bytes}, {"dtype", dtype}, {"shape", shape}};
 
-  json create_result = m_client->sendCommand("create_buffer", create_args);
-  std::string buffer_id = create_result["buffer_id"];
+  static std::atomic<uint64_t> sequence{0};
+  create_args["upload_id"] = std::to_string(++sequence);
+  std::string buffer_id;
+  try {
+    buffer_id = m_client->sendCommand("create_buffer", create_args).at("buffer_id").get<std::string>();
+  } catch (...) {
+    try {
+      m_client->sendCommand("abandon_upload", {{"upload_id", create_args.at("upload_id")}});
+    } catch (const std::exception &) {}
+    throw;
+  }
 
   // Upload in chunks (16MB per chunk)
   const size_t CHUNK_SIZE = 16 * 1024 * 1024;

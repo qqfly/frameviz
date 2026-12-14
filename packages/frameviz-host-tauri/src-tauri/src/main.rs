@@ -521,6 +521,15 @@ fn main() {
             }
         })
         .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                if let Some((_, key)) = window.label().strip_prefix("view_").and_then(|v| v.rsplit_once('_')) {
+                    let port = window.state::<AppState>().ws_port;
+                    let key = key.to_owned();
+                    tauri::async_runtime::spawn(async move {
+                        websocket::native_child_closed(port, &key).await;
+                    });
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if window.label() == "main" {
                     api.prevent_close();

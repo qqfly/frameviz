@@ -400,6 +400,16 @@ impl Host {
         json!({"objects":self.objects.len(),"buffers":self.buffers.len(),"buffer_bytes":self.buffers.values().map(|b| b.size_bytes).sum::<usize>(),"views":self.views.len(),"scenes":self.scenes.len()})
     }
 
+    pub(crate) fn has_scene(&self, id: &str) -> bool { self.scenes.contains_key(id) }
+
+    pub(crate) fn release_unreferenced(&mut self, ids: Vec<String>) {
+        if ids.is_empty() { return; }
+        let refs = self.build_buffer_ref_counts();
+        for id in ids {
+            if !refs.contains_key(&id) { self.buffers.remove(&id); }
+        }
+    }
+
     pub(crate) fn has_view(&self, view_id: &str) -> bool {
         self.views.contains_key(view_id)
     }
@@ -524,6 +534,13 @@ impl Host {
             for (key, value) in args.as_object().unwrap() {
                 if key != "tags" {
                     self.validate_buffer_refs(value)?;
+                }
+            }
+        }
+        if name == "clear_scene" {
+            if let Some(view) = args["view_id"].as_str() {
+                if self.views.get(view).and_then(|v| v.scene_id.as_deref()) != args["scene_id"].as_str() {
+                    return Err(HostError::new("ERR_VIEW_REBOUND", "View does not display this Scene"));
                 }
             }
         }

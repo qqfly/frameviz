@@ -65,7 +65,7 @@ bool tryOpenTauriWindow(
  * @param view_id The view ID whose window should be closed.
  * @return true if the Tauri control server confirms success.
  */
-bool tryCloseTauriWindow(const std::string &view_id);
+bool tryCloseTauriWindow(const std::string &view_id, const std::string &view_key = "");
 
 } // namespace frameviz
 

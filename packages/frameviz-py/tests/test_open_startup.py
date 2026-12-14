@@ -21,7 +21,7 @@ def context(monkeypatch,tmp_path):
     monkeypatch.setattr(host,'_is_port_open',lambda *a,**k:False)
     client=MagicMock()
     client.url='ws://127.0.0.1:9527'
-    client.send_command.side_effect=lambda name,args: {'scene_id':'s'} if name=='create_scene' else {'view_id':'v'}
+    client.send_command.side_effect=lambda name,args: {'scene_id':'s'} if name=='create_scene' else {'view_id':'v','binding':{'scene_id':'s','view_id':'v','epoch':'test'}}
     monkeypatch.setattr(implementation,'FrameVizClient',lambda **kwargs:client)
     monkeypatch.setattr(implementation,'_wait_for_viewer',lambda *a,**k:True)
     monkeypatch.setattr(implementation,'_try_open_tauri_window',lambda *a,**k:False)
@@ -67,7 +67,7 @@ def test_viewer_address_is_read_after_cold_start(context,monkeypatch):
     assert '#token=temporary-test-token' in opened[0]
 
 
-@pytest.mark.parametrize('app_release', [None, '0.5.0'])
+@pytest.mark.parametrize('app_release', [None, '0.6.0'])
 def test_omitted_mode_warns_and_opens_browser_without_matching_app(
     context, monkeypatch, tmp_path, app_release,
 ):
@@ -76,9 +76,9 @@ def test_omitted_mode_warns_and_opens_browser_without_matching_app(
     app = tmp_path / 'frameviz'
     if app_release:
         app.touch(mode=0o755)
-    monkeypatch.setattr(host._host_install, '_sdk_release', lambda: '0.5.1')
+    monkeypatch.setattr(host._host_install, '_sdk_release', lambda: '0.6.1')
     monkeypatch.setattr(host._host_install, '_read_build_info', lambda _: {
-        'role': 'desktop', 'release': app_release, 'protocol': '0.5.0',
+        'role': 'desktop', 'release': app_release, 'protocol': '0.6.0',
     })
     monkeypatch.setattr(host._host_install, '_ASSET_MANIFEST', tmp_path / 'no-manifest.json')
     monkeypatch.setattr(host, '_get_repo_root', lambda: None)
@@ -89,7 +89,7 @@ def test_omitted_mode_warns_and_opens_browser_without_matching_app(
     monkeypatch.setattr(implementation, '_try_open_tauri_window', lambda *a, **k: pytest.fail('Native window attempted'))
     browser = MagicMock(return_value=True)
     monkeypatch.setattr(implementation.webbrowser, 'open', browser)
-    with pytest.warns(RuntimeWarning, match='0.5.1.*browser.*install-host') as warnings:
+    with pytest.warns(RuntimeWarning, match='0.6.1.*browser.*install-host') as warnings:
         implementation.open()
     if app_release:
         assert f'App {app_release} differs' in str(warnings[0].message)
@@ -102,10 +102,10 @@ def test_automatic_native_skips_older_app_and_starts_matching_release(context, m
     matching = tmp_path / 'new-frameviz'
     for app in (older, matching):
         app.touch(mode=0o755)
-    monkeypatch.setattr(host._host_install, '_sdk_release', lambda: '0.5.1')
+    monkeypatch.setattr(host._host_install, '_sdk_release', lambda: '0.6.1')
     monkeypatch.setattr(host._host_install, 'installed_runtimes', lambda _: iter(()))
     monkeypatch.setattr(host._host_install, '_read_build_info', lambda path: {
-        'role': 'desktop', 'release': '0.5.0' if path == older else '0.5.1', 'protocol': '0.5.0',
+        'role': 'desktop', 'release': '0.6.0' if path == older else '0.6.1', 'protocol': '0.6.0',
     })
     monkeypatch.setattr(host, '_get_repo_root', lambda: None)
     monkeypatch.setattr(host, '_get_tauri_app_candidates', lambda _: [])
@@ -219,7 +219,8 @@ def test_failed_page_open_cleans_up_the_scene_and_view_it_created(context,monkey
     monkeypatch.setattr(implementation,'_open_browser',failed)
     with pytest.raises(RuntimeError,match='Synthetic'):implementation.open(window_mode=1)
     names=[call.args[0] for call in client.send_command.call_args_list]
-    assert 'destroy_view' in names and 'destroy_scene' in names
+    assert names == ['create_scene', 'create_view', 'destroy_view']
+    assert client.send_command.call_args.args[1]['_target']['epoch'] == 'test'
     client.close.assert_called()
 
 
@@ -252,7 +253,7 @@ def test_public_open_exposes_manual_callback_mode(context,monkeypatch):
 def test_explicit_environment_endpoint_is_not_replaced_by_discovery(context, monkeypatch):
     _, discovery = context
     discovery.write_text(json.dumps({
-        "ws_url": "ws://127.0.0.1:18355", "port": 18355, "pid": os.getpid(), "version": "0.5.0",
+        "ws_url": "ws://127.0.0.1:18355", "port": 18355, "pid": os.getpid(), "version": "0.6.0",
     }))
     monkeypatch.setattr(internal, "_resolve_discovery_port", lambda _: 18355)
     monkeypatch.setenv("FRAMEVIZ_HOST", "ws://127.0.0.1:9527")

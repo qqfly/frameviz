@@ -26,16 +26,16 @@ def test_bundled_standalone_fallback_preserves_native_preference(tmp_path, monke
     monkeypatch.setattr(host, '_get_tauri_exec_candidates', lambda _: [])
     monkeypatch.setattr(host, '_get_appimage_candidates', lambda _: [])
     monkeypatch.setattr(host, '_standalone_candidates', lambda _: [])
-    monkeypatch.setattr(installer, '_sdk_release', lambda: '0.5.1')
+    monkeypatch.setattr(installer, '_sdk_release', lambda: '0.6.1')
     binary = tmp_path / 'frameviz-server'
-    binary.write_text('#!/bin/sh\necho \'{"role":"standalone","release":"0.5.1","protocol":"0.5.0"}\'\n')
+    binary.write_text('#!/bin/sh\necho \'{"role":"standalone","release":"0.6.1","protocol":"0.6.0"}\'\n')
     binary.chmod(0o755)
     assert host.find_host_executable() == binary
     assert host.find_host_executable(native_only=True) is None
     assert host.find_host_executable(prefer_browser=True) == binary
 
     desktop = tmp_path / 'frameviz'
-    desktop.write_text('#!/bin/sh\necho \'{"role":"desktop","release":"0.5.1","protocol":"0.5.0"}\'\n')
+    desktop.write_text('#!/bin/sh\necho \'{"role":"desktop","release":"0.6.1","protocol":"0.6.0"}\'\n')
     desktop.chmod(0o755)
     monkeypatch.setattr(host, '_get_tauri_exec_candidates', lambda _: [desktop])
     assert host.find_host_executable() == desktop
@@ -47,19 +47,19 @@ def test_bundled_host_is_shared_at_the_versioned_discovery_path(tmp_path, monkey
 
     state = tmp_path / 'user state'
     monkeypatch.setenv('FRAMEVIZ_DISCOVERY_PATH', str(state / 'custom-host.json'))
-    monkeypatch.setattr(installer, '_sdk_release', lambda: '0.5.1')
+    monkeypatch.setattr(installer, '_sdk_release', lambda: '0.6.1')
     monkeypatch.setattr(installer, '_ASSET_MANIFEST', tmp_path / 'absent.json')
     binary = tmp_path / 'frameviz-server'
     binary.write_bytes(b'candidate runtime')
     binary.chmod(0o755)
     receipt = binary.with_name('build.json')
     receipt.write_text(json.dumps({
-        'sdk_release': '0.5.1',
+        'sdk_release': '0.6.1',
         'runtimes': [{'role': 'standalone', 'sha256': sha256(binary.read_bytes()).hexdigest()}],
     }))
 
     shared = installer.share_bundled_standalone(binary)
-    assert shared == state / 'runtimes' / '0.5.1' / 'frameviz-server'
+    assert shared == state / 'runtimes' / '0.6.1' / 'frameviz-server'
     assert list(installer.installed_runtimes('standalone')) == [(shared, 'shared standalone runtime')]
     assert installer.share_bundled_standalone(binary) == shared
     shared.unlink()
@@ -76,9 +76,9 @@ def test_explicit_host_rejects_incompatible_build_info(command, tmp_path, monkey
     binary = tmp_path / 'frameviz'
     binary.write_text("""#!/bin/sh
 if [ "$1" = "--build-info" ]; then
-    echo '{"role":"desktop","release":"0.5.0","protocol":"0.4.0"}'
+    echo '{"role":"desktop","release":"0.6.0","protocol":"0.4.0"}'
 else
-    echo 'FrameViz Host v0.5.0'
+    echo 'FrameViz Host v0.6.0'
 fi
 """)
     binary.chmod(0o755)
@@ -96,11 +96,11 @@ def test_runtime_info_reports_legacy_release_and_unknown_protocol(tmp_path, monk
     from frameviz._host_install import runtime_info
 
     binary = tmp_path / 'frameviz'
-    binary.write_text("#!/bin/sh\necho 'FrameViz Host v0.5.0'\n")
+    binary.write_text("#!/bin/sh\necho 'FrameViz Host v0.6.0'\n")
     binary.chmod(0o755)
     monkeypatch.setenv('FRAMEVIZ_HOST_PATH', str(binary))
     report = runtime_info()
-    assert 'Release: 0.5.0' in report
+    assert 'Release: 0.6.0' in report
     assert 'Protocol: unknown' in report
     assert fv.install_host() == binary
 
@@ -112,7 +112,7 @@ def test_local_host_can_be_registered_for_later_discovery(tmp_path, monkeypatch)
         monkeypatch.delenv(variable, raising=False)
     monkeypatch.setattr(host, '_get_repo_root', lambda: None)
     binary = tmp_path / 'custom-frameviz'
-    binary.write_text('#!/bin/sh\n' "echo '{\"role\":\"desktop\",\"release\":\"0.5.0\",\"protocol\":\"0.5.0\"}'\n")
+    binary.write_text('#!/bin/sh\n' "echo '{\"role\":\"desktop\",\"release\":\"0.6.0\",\"protocol\":\"0.6.0\"}'\n")
     binary.chmod(0o755)
     assert fv.install_host(path=binary) == binary
     assert host.find_host_executable(native_only=True) == binary
@@ -135,7 +135,7 @@ def test_editable_sdk_reuses_its_checkout_and_does_not_fetch_same_version(tmp_pa
     built = checkout / 'frameviz'
     system = tmp_path / 'system-frameviz'
     for path in (built, system):
-        path.write_text("#!/bin/sh\necho 'FrameViz Host v0.5.0'\n")
+        path.write_text("#!/bin/sh\necho 'FrameViz Host v0.6.0'\n")
         path.chmod(0o755)
     monkeypatch.setattr(host, '_get_tauri_exec_candidates', lambda _: [system, built])
     assert fv.install_host() == built
@@ -154,12 +154,12 @@ def test_release_installer_does_not_reuse_older_desktop_app(tmp_path, monkeypatc
     monkeypatch.setenv('FRAMEVIZ_HOME', str(tmp_path / 'state'))
     for key in ('FRAMEVIZ_HOST_PATH', 'FRAMEVIZ_TAURI_APP'):
         monkeypatch.delenv(key, raising=False)
-    asset = ('0.5.1', 'macos-arm64-desktop', {'sha256': 'a' * 64})
+    asset = ('0.6.1', 'macos-arm64-desktop', {'sha256': 'a' * 64})
     monkeypatch.setattr(installer, '_ASSET_MANIFEST', manifest)
     monkeypatch.setattr(installer, '_asset', lambda role: asset)
-    monkeypatch.setattr(installer, '_sdk_release', lambda: '0.5.1')
+    monkeypatch.setattr(installer, '_sdk_release', lambda: '0.6.1')
     monkeypatch.setattr(installer, '_read_build_info', lambda _: {
-        'role': 'desktop', 'release': '0.5.0', 'protocol': '0.5.0',
+        'role': 'desktop', 'release': '0.6.0', 'protocol': '0.6.0',
     })
     monkeypatch.setattr(host, '_desktop_available', lambda: True)
     monkeypatch.setattr(host, '_get_tauri_app_candidates', lambda _: [])
@@ -188,11 +188,11 @@ def test_published_host_install_is_explicit_and_reusable(tmp_path, monkeypatch, 
     monkeypatch.setattr(host, '_standalone_candidates', lambda _: [])
     monkeypatch.setattr(host, '_bundled_runtime', lambda **kwargs: None)
     monkeypatch.setattr(installer, '_platform_key', lambda role: 'linux-x86_64-standalone')
-    monkeypatch.setattr(installer, '_sdk_release', lambda: '0.5.0')
+    monkeypatch.setattr(installer, '_sdk_release', lambda: '0.6.0')
     for variable in ('FRAMEVIZ_HOST_PATH', 'FRAMEVIZ_TAURI_APP', 'FRAMEVIZ_WS_SERVER_CMD'):
         monkeypatch.delenv(variable, raising=False)
 
-    binary = b'#!/bin/sh\n' b"echo '{\"role\":\"standalone\",\"release\":\"0.5.0\",\"protocol\":\"0.5.0\"}'\n"
+    binary = b'#!/bin/sh\n' b"echo '{\"role\":\"standalone\",\"release\":\"0.6.0\",\"protocol\":\"0.6.0\"}'\n"
     stream = io.BytesIO()
     with tarfile.open(fileobj=stream, mode='w:xz') as archive:
         entry = tarfile.TarInfo('frameviz-server')
@@ -205,8 +205,8 @@ def test_published_host_install_is_explicit_and_reusable(tmp_path, monkeypatch, 
     data = stream.getvalue()
     manifest = tmp_path / 'runtime-assets.json'
     monkeypatch.setattr(installer, '_ASSET_MANIFEST', manifest)
-    manifest.write_text(json.dumps({'release': '0.5.0', 'assets': {'linux-x86_64-standalone': {
-        'sha256': sha256(data).hexdigest(), 'size': len(data), 'release': '0.5.0', 'protocol': '0.5.0',
+    manifest.write_text(json.dumps({'release': '0.6.0', 'assets': {'linux-x86_64-standalone': {
+        'sha256': sha256(data).hexdigest(), 'size': len(data), 'release': '0.6.0', 'protocol': '0.6.0',
     }}}))
     with pytest.raises(RuntimeError, match='python -m frameviz install-host'):
         host.start_host(timeout=.1, prefer_browser=True)
@@ -268,7 +268,7 @@ def test_published_host_install_is_explicit_and_reusable(tmp_path, monkeypatch, 
     main()
     report = capsys.readouterr().out
     assert str(path) in report and 'Source: cached release archive' in report
-    assert 'Release: 0.5.0' in report and 'Protocol: 0.5.0' in report
+    assert 'Release: 0.6.0' in report and 'Protocol: 0.6.0' in report
     with pytest.raises(RuntimeError, match='SHA-256'):
         fv.install_host(path=bad_archive)
-    assert calls == ['https://github.com/qqfly/frameviz/releases/download/v0.5.0/FrameViz-0.5.0-linux-x86_64-standalone.tar.xz']
+    assert calls == ['https://github.com/qqfly/frameviz/releases/download/v0.6.0/FrameViz-0.6.0-linux-x86_64-standalone.tar.xz']

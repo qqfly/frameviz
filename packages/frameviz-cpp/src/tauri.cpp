@@ -194,8 +194,8 @@ bool tryOpenTauriWindow(
   return requestWindow(std::move(payload));
 }
 
-bool tryCloseTauriWindow(const std::string &view_id) {
-  return requestWindow({{"action", "close_view"}, {"view_id", view_id}});
+bool tryCloseTauriWindow(const std::string &view_id, const std::string &view_key) {
+  return requestWindow({{"action", "close_view"}, {"view_key", view_key}, {"view_id", view_id}});
 }
 
 } // namespace frameviz

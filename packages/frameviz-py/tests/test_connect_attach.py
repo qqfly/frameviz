@@ -267,7 +267,7 @@ def test_open_uses_connection_url_resolver_when_url_omitted():
     fake_client = MagicMock()
     fake_client.send_command.side_effect = [
         {"scene_id": "s_1"},
-        {"view_id": "v_1"},
+        {"view_id": "v_1", "binding": {"scene_id": "s_1", "view_id": "v_1", "epoch": "test"}},
     ]
 
     with patch.object(

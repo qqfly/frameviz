@@ -38,3 +38,28 @@ Closing stops new callback dispatch and wakes pending waits. Closing within a ca
 A Python callback exception writes its complete traceback to standard error and does not stop later handlers/events. Closing during a callback stops any remaining callbacks for that event and subsequent queued events. Application-requested shutdown takes precedence over continuing dispatch.
 
 `viz.keep_running()` keeps a standalone Python script alive until the connection closes or Ctrl+C is pressed, then closes that Viz and its connection. Automatic callbacks stay on the dispatcher; `auto_events=False` uses manual dispatch in the calling thread. A native window opened for that Viz closes with it. A browser tab can stay open for reuse, clears the former scene and its controls, and reports that the View is closed. Refreshing an active browser View restores its binding from the same Host. A link to a deleted View reports that it is unavailable. Closing a browser tab does not itself terminate the Host session. `spin()` remains available for applications managing their own cleanup.
+
+## Inspect development protocol 0.6
+
+Update the Host, Viewer, Python SDK and C++ SDK together. The 0.5 command
+series lacks creation, binding and presentation identifiers. The package
+release number is still undecided. Rebuild C++ consumers against matching headers.
+
+* Input handlers follow their View by default. Opt in to sibling inputs with
+  Python `scope="scene"` or C++ `EventScope::Scene`. Widget values follow the Scene.
+  Two pages displaying the same View share its inputs.
+* For an independent camera, use `open(share_scene=...)`. Connecting to the same
+  View observes the existing window. Only its creator can rebind it while
+  connected, unless it calls `allow_external_attach(True)` or
+  `allowExternalAttach(true)`. A rejected change returns `ERR_VIEW_PROTECTED`.
+  After another client rebinds it, reconnect on `ERR_VIEW_REBOUND`. A live
+  creator can still send pure 3D updates to its original Scene.
+* Synchronous callbacks retain their receiving target. A callback that switches
+  its own View successfully can continue on its new binding. Work handed to
+  another thread needs explicit application coordination. Raw authenticated
+  administration (including explicit destruction by name) remains privileged.
+* Explicit owner close releases its View. A native child close records intent
+  to reclaim the View once the creator, observers and pages have left. Browser
+  disconnect and main-window hiding do not record this intent. Create a receiving
+  View before releasing the last reference to a Scene. Captures freeze the
+  snapshot, including the bytes needed after the producer exits.

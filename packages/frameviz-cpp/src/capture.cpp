@@ -126,7 +126,7 @@ std::vector<uint8_t> Viz::screenshot(const std::string &path,
                                     const std::optional<json> &cameraView,
                                     const std::optional<int> &width,
                                     const std::optional<int> &height) {
-  json request = {{"operation", "png"}};
+  json request = {{"operation", "png"}, {"binding", target()}};
   if (cameraView) request["camera_view"] = *cameraView;
   if (width) request["width"] = *width;
   if (height) request["height"] = *height;
@@ -138,7 +138,7 @@ std::vector<uint8_t> Viz::screenshot(const std::string &path,
 void Viz::exportHtml(const std::string &path, const json &animation) {
   if (path.empty()) throw std::invalid_argument("An HTML output path is required");
   auto bytes = capture(m_client->captureSession(), m_viewId,
-                       {{"operation", "html"}, {"animation", animation}});
+                       {{"operation", "html"}, {"binding", target()}, {"animation", animation}});
   writeOutput(path, bytes);
 }
 
