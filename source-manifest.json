@@ -21,7 +21,7 @@
     "validate-demo.command": "2cdb12ea5235e4609a56e55a6fc52f5f8d0cde53686009a87c2af00652c57ece",
     "version.json": "9107e56e65a54ffbb51d5af9c85da356bbc5a964ec4556e2154caf28955e723e",
     "vitest.workspace.ts": "3892ca87fdbde8809a9ee0598ef820bc53eceb4ffb940bd1f2ea3b6ec92d84fe",
-    ".github/workflows/ci.yml": "e580a26240123c8e8befc6672972d896fdc22f4de669d04b28f913b9293dd523",
+    ".github/workflows/ci.yml": "ad5fc468bc064337dc507847b9a2073edbcad12f0b2741997f23520a58684f25",
     ".github/workflows/linux-preview.yml": "cca109dc1708fba8a96665cec8e0c2f87a8e89a263a26acde1b1fbd0bb6e6d75",
     ".github/workflows/release-unified.yml": "ba655f73fe159e92e33820e0de4dbc82b88e1a3c1b22e5fd6a4e9db1febd6411",
     ".github/workflows/windows.yml": "d743a18bc34fd5822d1cb01bc2d8a8c8aad7aedac4eebf93d811691b0d466e2e",
