@@ -47,6 +47,7 @@ jobs:
       - run: python scripts/check_source.py
       - run: python scripts/api_inventory.py && git diff --exit-code -- docs/API_SUPPORT.md
       - run: node scripts/prepare_web_viewer_dist.mjs && pnpm --filter @frameviz/vue build && pnpm --filter simple-slider-app build
+      - run: pnpm --filter @frameviz/vue typecheck
       - run: pnpm test
       - run: cargo build --locked --manifest-path packages/frameviz-server/Cargo.toml
       - run: python -m playwright install --with-deps chromium
