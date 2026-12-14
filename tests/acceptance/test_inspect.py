@@ -555,3 +555,39 @@ def test_capture_cannot_close_reused_name(lab):
         lab.cmd('destroy_view', {'view_id': view})
         lab.cmd('create_view', {'view_id': view, 'scene_id': a.scene_id})
     assert any(item['view_id'] == view for item in fv.list_views())
+
+
+def test_explicit_native_close_identity(lab, monkeypatch):
+    import frameviz.viz as api
+    a = lab()
+    first = a._binding['view_key']
+    vid = a.view_id
+    calls = []
+    def delayed(view, key=None):
+        lab.cmd("create_view", dict(view_id=view, scene_id=a.scene_id))
+        calls.append((view, key))
+        return True
+    monkeypatch.setattr(api, '_try_close_tauri_window', delayed)
+    fv.destroy_view(vid)
+    assert calls == [(vid, first)]
+    assert lab(view=vid)._binding['view_key'] != first
+
+
+@pytest.mark.parametrize("name", ["pick_info_response", "pick_config_response", "camera_pose_response"])
+def test_response_handler_binding(lab, name):
+    a, b = lab(auto_events=False), lab()
+    sibling = lab(share=a.scene_id)
+    inbox = []
+    a.on(name, inbox.append)
+    page, old = lab.page(a.view_id)
+    other, peer = lab.page(sibling.view_id)
+    send(other, peer, name, {'request_id':'peer'})
+    send(page, old, name, {'request_id':'old'})
+    eventually(lambda: any(d.get('request_id') == 'old' for _, d, *_ in list(a._client._event_queue.queue)))
+    a.attach_scene(b.scene_id)
+    send(page, receive(page, 'scene_snapshot'), name, {'request_id':'current'})
+    eventually(lambda: any(d.get('request_id') == 'current' for _, d, *_ in list(a._client._event_queue.queue)))
+    a.poll_events()
+    assert [e['request_id'] for e in inbox] == ['current']
+    assert a._client.wait_for_event(name, timeout=.2, filter_fn=lambda d: d['request_id'] == 'current')
+    assert not a._client.wait_for_event(name, timeout=.1, filter_fn=lambda d: d['request_id'] == 'current')

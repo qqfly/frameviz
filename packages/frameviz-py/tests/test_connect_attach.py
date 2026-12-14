@@ -132,6 +132,7 @@ def test_list_views_returns_only_view_and_scene_ids():
 
 def test_destroy_view_also_tries_to_close_tauri_window():
     fake_client = MagicMock()
+    fake_client.send_command.return_value = {"view_key": "a" * 32}
 
     with patch.object(
         fv_viz, "_resolve_connection_url", return_value="ws://127.0.0.1:11007"
@@ -146,7 +147,7 @@ def test_destroy_view_also_tries_to_close_tauri_window():
     fake_client.connect.assert_called_once()
     fake_client.send_command.assert_called_once_with("destroy_view", {"view_id": "v_1"})
     fake_client.wait_for_event.assert_called_once()
-    mock_close_tauri.assert_called_once_with("v_1")
+    mock_close_tauri.assert_called_once_with("v_1", "a" * 32)
     fake_client.close.assert_called_once()
 
 

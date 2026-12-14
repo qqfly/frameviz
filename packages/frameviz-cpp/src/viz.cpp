@@ -1537,6 +1537,7 @@ json Viz::getPickConfig() {
   if (patch.contains("view_id")) {
     patch.erase("view_id");
   }
+  patch.erase("_target");
   json config = kPickConfigDefaults;
   config.merge_patch(patch);
   return config;
@@ -1734,7 +1735,8 @@ EventHandler Viz::scoped(EventHandler handler, EventScope scope) {
 
 void Viz::onEvent(const std::string &name, EventHandler handler, EventScope scope) {
   if (name == "key_down" || name == "picked" || name == "transformed" ||
-      name == "object_ready" || name == "object_failed" || name == "widget_changed")
+      name == "object_ready" || name == "object_failed" || name == "widget_changed" ||
+      name == "camera_pose_response" || name == "pick_info_response" || name == "pick_config_response")
     handler = scoped(std::move(handler), name == "widget_changed" ? EventScope::Scene : scope);
   m_client->onEvent(name, std::move(handler));
 }

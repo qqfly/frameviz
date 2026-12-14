@@ -289,6 +289,15 @@ impl ServerState {
 
     pub(super) fn record_command(&mut self, id: usize, cmd: &CommandEnvelope, result: &mut Value) {
         match cmd.name.as_str() {
+            "destroy_view" => {
+                // Return the retired identity from the same dispatch as deletion.
+                if let Some(lease) = cmd.args["view_id"]
+                    .as_str()
+                    .and_then(|v| self.bindings.views.get(v))
+                {
+                    result["view_key"] = json!(lease.key);
+                }
+            }
             "create_scene" => {
                 let s = result["scene_id"].as_str().unwrap();
                 self.bindings

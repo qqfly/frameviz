@@ -2372,7 +2372,10 @@ class Viz:
 
     def on(self, event_type: str, handler: EventHandler, *, scope: str = "view") -> None:
         """Inputs default to this View. Use scope="scene" to follow sibling Views."""
-        if event_type in ("picked", "pick", "pick_info_response", "transformed", "key_down",
+        if event_type in ("camera_pose_response", "pick_info_response", "pick_config_response"):
+            self._client._on_live_event(event_type, self._scoped(handler, scope))
+            return
+        if event_type in ("picked", "pick", "transformed", "key_down",
                           "object_ready", "object_failed", "widget_changed"):
             handler = self._scoped(handler, "scene" if event_type == "widget_changed" else scope)
         self._client.on_event(event_type, handler)
@@ -3427,7 +3430,7 @@ def destroy_view(
     client = FrameVizClient(url=resolved_url, timeout=timeout)
     client.connect()
     try:
-        client.send_command("destroy_view", {"view_id": view_id})
+        retired = client.send_command("destroy_view", {"view_id": view_id})
         try:
             client.wait_for_event(
                 "view_destroyed",
@@ -3437,6 +3440,6 @@ def destroy_view(
         except Exception:
             pass
         # Best-effort: also close Tauri window if this view is hosted there.
-        _try_close_tauri_window(view_id)
+        _try_close_tauri_window(view_id, retired["view_key"])
     finally:
         client.close()

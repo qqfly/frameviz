@@ -398,7 +398,8 @@ impl ServerState {
         {
             // Preserve the source, independently stamp the receiver's write target.
             let delivery = if let Some(target) = self.subscriber(id).filter(|_| matches!(name,
-                "picked" | "key_down" | "transformed" | "widget_changed" | "object_ready" | "object_failed")) {
+                "picked" | "key_down" | "transformed" | "widget_changed" | "object_ready" | "object_failed" |
+                "camera_pose_response" | "pick_info_response" | "pick_config_response")) {
                 let mut message = payload.clone();
                 message["data"]["_target"] = target.clone();
                 Outbound::new(vec![Message::Text(message.to_string())], Vec::new(), None)
@@ -743,7 +744,7 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
     }
 
     // A transport disconnect (including page refresh) does not destroy a view.
-    // Lifetime ends with explicit destroy_view/destroy_scene or Host shutdown.
+    // A pending native child close can now complete if this was the final page.
     let _dispatch = DISPATCH.lock().await;
     state.lock().await.remove_client(client_id);
 

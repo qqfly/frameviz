@@ -11,7 +11,14 @@ int main(int argc, char **argv) try {
   std::string line;
   if (mode == "pick") {
     auto viz = Viz::connect(url, argv[2]);
-    std::cout << viz->getPickedInfo().dump() << std::endl;
+    std::promise<json> delivered;
+    auto callback = delivered.get_future();
+    viz->onEvent("pick_info_response", [&](const json &event) { delivered.set_value(event); });
+    auto hit = viz->getPickedInfo();
+    if (callback.wait_for(std::chrono::seconds(3)) != std::future_status::ready ||
+        callback.get().at("handle") != hit.at("handle")) return 20;
+    viz->close();
+    std::cout << hit.dump() << std::endl;
     return 0;
   }
   if (mode == "dynamic") {
@@ -82,7 +89,7 @@ int main(int argc, char **argv) try {
     }, EventScope::Scene);
     std::cout << viz->viewId() << std::endl;
     if (mode == "race") {
-      started.get_future().wait();
+      if (started.get_future().wait_for(std::chrono::seconds(5)) != std::future_status::ready) return 5;
       viz->attachScene(argv[3]);
       resume.set_value();
     }

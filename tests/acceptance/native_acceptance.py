@@ -74,8 +74,21 @@ def main():
                                 return
                             time.sleep(.05)
                         raise AssertionError("Native child window orphan was not reclaimed")
-                    client.close()
-                    check_closed(state)
+                    # An observer keeps the View alive after both creator and child leave.
+                    observer = FrameVizClient(url, token=token)
+                    observer.connect()
+                    try:
+                        watch = Viz(observer, state['scene_id'], state['view_id'], owns_view=False)
+                        client.close()
+                        check_closed(state)
+                        for _ in range(100):
+                            if not watch.is_viewer_ready():
+                                break
+                            time.sleep(.05)
+                        assert not watch.is_viewer_ready()
+                        assert watch.get_display_state()['objects']
+                    finally:
+                        observer.close()
                     gone(state)
                     client = FrameVizClient(url, token=token)
                     client.connect()
@@ -90,7 +103,17 @@ def main():
                         time.sleep(.05)
                     assert not viz.is_viewer_ready()
                     assert viz.add_box()
+                    shared = admin.send_command('create_view', {'scene_id':state['scene_id']})
                     client.close()
+                    for _ in range(100):
+                        views = admin.send_command('list_views', {})['views']
+                        if not any(v['view_id'] == state['view_id'] for v in views):
+                            break
+                        time.sleep(.05)
+                    assert not any(v['view_id'] == state['view_id'] for v in views)
+                    assert admin.send_command('get_display_state', {'view_id':shared['view_id']})['objects']
+                    retired = admin.send_command('destroy_view', {'view_id':shared['view_id']})
+                    assert retired['view_key'] == shared['binding']['view_key']
                     gone(state)
                 finally:
                     admin.close()
