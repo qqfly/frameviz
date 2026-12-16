@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Load repeated parts from one mesh URL without hanging the Viewer or screenshots. Both SDKs now apply DAE file units before any extra scale.
+- Clean up the new View when C++ fails to open a window. Other windows keep their scene.
 - Check whether an STL or DAE loaded on an already open page with `get_model_status` / `getModelStatus`. A late connection can read the model’s world bounds or a short failure reason.
 
 - Open another camera on a live scene with `fv.open(share_scene=viz)` or `Viz::open(*viz)`. Shared browser views open separately by default. Desktop and browser windows use the connected Host.
