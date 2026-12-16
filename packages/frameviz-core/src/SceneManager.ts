@@ -174,6 +174,14 @@ export class SceneManager {
     this.setupHelpers();
   }
 
+  /** A fit command may arrive after layout, before the resize event. */
+  syncViewport(): void {
+    const { clientWidth, clientHeight } = this.container;
+    if (clientWidth && clientHeight && (clientWidth !== this.width || clientHeight !== this.height)) {
+      this.resize(clientWidth, clientHeight);
+    }
+  }
+
   setProjection(value: Projection): void {
     const ortho = value.type === 'orthographic';
     if (ortho !== (this.camera instanceof THREE.OrthographicCamera)) {

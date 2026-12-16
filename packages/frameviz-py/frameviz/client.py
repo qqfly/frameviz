@@ -251,6 +251,12 @@ class FrameVizClient:
             return record["token"]
         return get_registered_host_token(self.url)
 
+    def _active_session(self) -> Tuple[str, str]:
+        with self._lock:
+            if self._closing or not self._auth_ok or self._ws is None or not self._auth_token:
+                raise RuntimeError("Sharing a scene requires an active authenticated FrameViz connection")
+            return self.url, self._auth_token
+
     def _local_viewer_endpoint(self) -> Tuple[SplitResult, int]:
         ws = urlsplit(self.url)
         if ws.scheme != 'ws' or ws.hostname not in _LOOPBACK_HOSTS or not ws.port:

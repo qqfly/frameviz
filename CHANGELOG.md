@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Open another camera on a live scene with `fv.open(share_scene=viz)` or `Viz::open(*viz)`. Shared browser views open separately by default. Desktop and browser windows use the connected Host.
+- Fit a whole visible subtree, including a robot with an empty root. Hidden or still-loading targets leave the camera in place.
+
 - Compare [three debugging examples](examples/python/07_debugging/README.md) in Python and C++. Inspect a live C++ scene from Python and keep a rejected measurement in a separate Scene.
 
 - Upgrade Host, Viewer and SDKs together for the [Inspect development protocol](docs/COMPATIBILITY.md#inspect-development-protocol-06). Inputs follow a View by default. Explicitly enable shared input or external reattachment.

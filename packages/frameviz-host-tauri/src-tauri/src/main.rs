@@ -87,7 +87,7 @@ impl Drop for AppState {
 
 /// Start the WebSocket server in a background thread
 fn start_websocket_server(
-    control_port: u16,
+    control_port: Option<u16>,
     preferred_port: u16,
     managed_exit: mpsc::Sender<()>,
 ) -> (u16, bool, Option<watch::Sender<bool>>) {
@@ -110,10 +110,10 @@ fn start_websocket_server(
         return (port, false, None);
     }
 
-    let avoid_ports = [control_port];
+    let avoid_ports = [control_port.unwrap_or(0)];
     let port = websocket::select_available_port_avoiding(preferred_port, 20, &avoid_ports)
         .unwrap_or_else(|| {
-            if preferred_port == control_port {
+            if Some(preferred_port) == control_port {
                 preferred_port.saturating_add(1)
             } else {
                 preferred_port
@@ -139,6 +139,7 @@ fn start_websocket_server(
             }
 
             let diagnostics = websocket::build_diagnostics(restart_port)
+                .with_control_port(control_port)
                 .with_owner_release(owner_release.clone());
             let shutdown_local = shutdown_rx.clone();
             let shutdown_check = shutdown_rx.clone();
@@ -405,13 +406,15 @@ fn main() {
 
     // Start WebSocket server before Tauri
     // (cleanup_stale_discovery is called inside start_websocket_server)
-    let control_port = control::control_port_from_env();
+    // Reserve the listener before the WebSocket Host becomes discoverable.
+    let listener = control::bind_control(control::control_port_from_env());
+    let control_port = listener.as_ref().and_then(|l| l.local_addr().ok()).map(|a| a.port());
     let (managed_exit, exit_requested) = mpsc::channel();
     let (ws_port, ws_enabled, ws_shutdown_tx) = start_websocket_server(control_port, args.ws_port, managed_exit);
     let view_id = parse_view_id();
 
     // Start HTTP server for browser mode support
-    let (http_port, http_shutdown_tx) = start_http_server(ws_port, control_port, DEFAULT_HTTP_PORT);
+    let (http_port, http_shutdown_tx) = start_http_server(ws_port, control_port.unwrap_or(0), DEFAULT_HTTP_PORT);
 
     let builder = tauri::Builder::default();
     // The Linux AppDir must route host opens through its environment-restoring
@@ -430,7 +433,9 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![get_ws_port])
         .setup(move |app| {
-            control::start_control_server(app.handle().clone(), control_port);
+            if let Some(listener) = listener {
+                control::start_control_server(app.handle().clone(), listener);
+            }
             let handle = app.handle().clone();
             thread::spawn(move || {
                 if exit_requested.recv().is_ok() {
@@ -484,6 +489,7 @@ fn main() {
                     None, // page
                     None, // performance_mode
                     None, // decorations (default: true)
+                    None,
                 ) {
                     eprintln!("[FrameViz] Failed to open initial view {}: {}", view_id, err);
                 }

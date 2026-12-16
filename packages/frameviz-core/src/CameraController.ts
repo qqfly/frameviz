@@ -550,7 +550,7 @@ export class CameraController {
   fitToObjects(objects: THREE.Object3D[]): void {
     if (this.locked || objects.length === 0) return;
 
-    const box = this.computeFiniteBounds(objects);
+    const box = this.computeFiniteBounds(objects, true);
     if (!box || box.isEmpty()) return;
 
     const center = new THREE.Vector3();
@@ -558,11 +558,19 @@ export class CameraController {
 
     const size = new THREE.Vector3();
     box.getSize(size);
-    const maxDim = Math.max(size.x, size.y, size.z);
-    if (!Number.isFinite(maxDim) || maxDim <= 0) return;
-    const distance = maxDim * 2.5;
-
-    this.fitOrthographic(size.length());
+    const radius = size.length() / 2;
+    if (!Number.isFinite(radius)) return;
+    let distance = this.camera.position.distanceTo(this.controls.target);
+    if (radius > 0 && this.camera instanceof THREE.PerspectiveCamera) {
+      // A sphere enclosing the visible bounds must fit both pairs of frustum planes.
+      const e = this.camera.projectionMatrix.elements;
+      const tangent = Math.min((1 - Math.abs(e[8])) / e[0], (1 - Math.abs(e[9])) / e[5]);
+      if (!(tangent > 0)) return;
+      distance = Math.max(radius + 0.0011, 1.1 * radius / Math.sin(Math.atan(tangent)));
+    } else if (radius > 0) {
+      this.fitOrthographic(2 * radius);
+      distance = Math.max(distance, radius + 0.0011);
+    }
 
     // Get current view direction
     const currentDir = this.camera.position.clone().sub(this.controls.target).normalize();
@@ -585,7 +593,7 @@ export class CameraController {
     this.controls.dispatchEvent({ type: 'change' });
   }
 
-  private computeFiniteBounds(objects: Iterable<THREE.Object3D>): THREE.Box3 | null {
+  private computeFiniteBounds(objects: Iterable<THREE.Object3D>, visibleOnly = false): THREE.Box3 | null {
     let hasBounds = false;
     const worldBox = new THREE.Box3();
     const localBox = this.tempBox;
@@ -594,7 +602,8 @@ export class CameraController {
     for (const obj of objects) {
       if (!obj || !obj.isObject3D) continue;
       obj.updateWorldMatrix(true, true);
-      obj.traverse((child) => {
+      const traverse = visibleOnly ? obj.traverseVisible : obj.traverse;
+      traverse.call(obj, (child: THREE.Object3D) => {
         const geometry = (child as THREE.Object3D & { geometry?: THREE.BufferGeometry }).geometry;
         const position = geometry?.attributes?.position as THREE.BufferAttribute | undefined;
         if (!position || typeof position.getX !== 'function') return;

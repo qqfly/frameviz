@@ -1,5 +1,4 @@
 // Show a robot and its tool-mounted camera in two native FrameViz windows.
-#include <frameviz/tauri.hpp>
 #include <frameviz/viz.hpp>
 #include "example_interrupt.hpp"
 #include <array>
@@ -15,11 +14,6 @@ using namespace frameviz;
 namespace {
 
 constexpr int windowHeight = 480;
-constexpr int windowTop = 76;
-constexpr char desktopRequired[] =
-    "This example needs a matching FrameViz desktop App. Install it in your "
-    "platform's standard application location and run the example again.";
-
 struct Joint {
     const char *name;
     Vec3 offset;
@@ -31,39 +25,6 @@ const std::array<Joint, 3> jointSpecs{{
     {"Elbow", {0.72f, 0, 0}, 35},
     {"Wrist", {0.60f, 0, 0}, 90},
 }};
-
-class NativeView {
-public:
-    NativeView(const std::string &title, int width, int x,
-               const std::optional<std::string> &scene = std::nullopt,
-               const InitialViewOptions &initial = {})
-        : view(Viz::open("ws://127.0.0.1:9527", title, width, windowHeight,
-                         true, scene, 0, true, initial)) {
-        // Create the view without presentation and request a native window explicitly.
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-        while (!tryOpenTauriWindow(view->viewId(), title, width, windowHeight,
-                                   x, windowTop, "", view->sceneId())) {
-            if (std::chrono::steady_clock::now() >= deadline) {
-                throw std::runtime_error(desktopRequired);
-            }
-            std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        }
-        try {
-            if (!view->waitForViewer()) {
-                throw std::runtime_error("FrameViz could not initialize the " + title + " window.");
-            }
-        } catch (...) {
-            tryCloseTauriWindow(view->viewId());
-            throw;
-        }
-    }
-
-    ~NativeView() { tryCloseTauriWindow(view->viewId()); }
-    Viz &operator*() const { return *view; }
-
-private:
-    std::unique_ptr<Viz> view;
-};
 
 std::array<Handle, 3> buildArm(Viz &viz) {
     viz.addCylinder(0.15f, 0.8f, {0, 0, 0.4f}, {0, 0, 0, 1}, {0.27f, 0.31f, 0.39f});
@@ -134,7 +95,11 @@ void addJointControls(Viz &viz, const std::array<Handle, 3> &joints) {
 int main() {
     try {
         const frameviz::example::Interrupt interrupt;
-        NativeView overview("Robot overview", 620, 24);
+        InitialViewOptions mainWindow;
+        mainWindow.x = 24;
+        mainWindow.y = 76;
+        auto overview = Viz::open("", "Robot overview", 620, windowHeight, true,
+                                  std::nullopt, 2, true, mainWindow);
         auto &robot = *overview;
         // Frame the arm to the left of the slider panel.
         robot.setCameraView({CameraPose{{3.07f, -2.47f, 2.47f}, {1.33f, 0.38f, 0.50f}, {0, 0, 1}}, 42});
@@ -151,7 +116,9 @@ int main() {
         InitialViewOptions initial;
         initial.camera_view = camera;
         initial.view_config = json{{"show_grid", false}, {"show_axes", false}, {"show_widgets", false}};
-        NativeView wrist("Wrist camera", 500, 658, robot.sceneId(), initial);
+        initial.x = 658;
+        initial.y = 76;
+        auto wrist = Viz::open(robot, "Wrist camera", 500, windowHeight, true, 2, true, initial);
         addJointControls(robot, joints);
         std::cout << "Move the joint sliders in Robot overview. Press Enter to close both windows.\n";
         return interrupt.waitForEnter() ? 0 : 130;

@@ -61,6 +61,7 @@ struct InitialViewOptions {
   std::optional<CameraViewOptions> camera_view;
   std::optional<json> camera_controls;
   std::optional<json> view_config;
+  std::optional<int> x, y;  ///< Optional native window position in logical pixels.
 };
 
 /**
@@ -91,13 +92,20 @@ public:
    *   // Create first view with new scene
    *   auto viz1 = Viz::open();
    *   // Create second view sharing the same scene
-   *   auto viz2 = Viz::open("Title", 800, 600, true, viz1->sceneId());
+   *   auto viz2 = Viz::open(*viz1, "Title");
    */
   static std::unique_ptr<Viz>
   open(const std::string &url = "ws://127.0.0.1:9527",
        const std::string &title = "FrameViz", int width = 800,
        int height = 600, bool windowDecorations = true,
        const std::optional<std::string>& shareScene = std::nullopt,
+       int windowMode = 2, bool autoEvents = true,
+       const InitialViewOptions &initial = {});
+
+  /** Open a separate View on the source's live Host and scene, with its own camera. */
+  static std::unique_ptr<Viz>
+  open(const Viz &source, const std::string &title = "FrameViz",
+       int width = 800, int height = 600, bool windowDecorations = true,
        int windowMode = 2, bool autoEvents = true,
        const InitialViewOptions &initial = {});
 
@@ -508,6 +516,10 @@ private:
   struct Binding;
   std::shared_ptr<FrameVizClient> m_client;
   std::shared_ptr<Binding> m_binding;
+  static std::unique_ptr<Viz> openImpl(const Viz *source, const std::string &url,
+      const std::string &title, int width, int height, bool windowDecorations,
+      std::optional<std::string> shareScene, int windowMode, bool autoEvents,
+      const InitialViewOptions &initial);
   json target() const;
   json send(const std::string &name, json args);
   EventHandler scoped(EventHandler handler, EventScope scope);

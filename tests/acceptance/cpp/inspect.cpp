@@ -9,6 +9,17 @@ using namespace frameviz;
 int main(int argc, char **argv) try {
   const std::string url = std::getenv("FRAMEVIZ_HOST"), mode = argv[1];
   std::string line;
+  if (mode == "share") {
+    auto source = Viz::connect(url, argv[2]);
+    auto other = Viz::open(*source, "Independent", 500, 400, true, 0);
+    if (source->sceneId() != other->sceneId() || source->viewId() == other->viewId()) return 30;
+    source->close();
+    try { Viz::open(*source, "Closed", 500, 400, true, 0); return 31; }
+    catch (const std::runtime_error &) {}
+    std::cout << other->addBox({1,2,3}) << std::endl;
+    std::getline(std::cin, line);
+    return 0;
+  }
   if (mode == "wait" || mode == "filter" || mode == "stale-wait") {
     auto viz = Viz::connect(url, argv[2]);
     std::cout << "ready" << std::endl;

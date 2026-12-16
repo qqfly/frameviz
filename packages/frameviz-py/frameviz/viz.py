@@ -28,18 +28,16 @@ from collections import deque
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
-from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import numpy as np
 
 from .client import DEFAULT_WS_URL, FrameVizClient, PROTOCOL_VERSION
 from ._camera import UNSET, camera_arguments, require_camera_v2, uses_camera_v2
 from ._scene_tree import components, node_arguments, rigid_pose
-from .discovery import get_discovery_path, get_viewer_url_from_discovery
 from .exceptions import ConnectionError as FrameVizConnectionError, TimeoutError as FrameVizTimeoutError, ProtocolError
 from ._internal import (
     _get_repo_root,
-    _get_ws_port_from_url,
     _get_ws_startup_timeout,
     _is_port_open,
     _maybe_auto_start_ws as _maybe_auto_start_ws_basic,
@@ -52,32 +50,10 @@ from ._internal import (
     _wait_for_ws_ready,
 )
 
-# Default viewer URL for auto-open (fallback if discovery fails).
-# Note: This points to the Release Host root (/). In Dev mode, the viewer is at
-# /packages/frameviz-web-viewer/, so this fallback might 404 in Dev if discovery fails.
+# Kept for callers importing the legacy constants, never used for discovery.
 DEFAULT_VIEWER_URL = "http://localhost:8080/"
 DEFAULT_TAURI_CONTROL_PORT = 9528
 _AUTO_TAURI_PROCS: List[subprocess.Popen] = []
-
-
-def _get_viewer_url(expected_ws_url: Optional[str] = None) -> Optional[str]:
-    """
-    Return only the Viewer advertised for the connected runtime.
-
-    A guessed development port could belong to another local application and
-    must never receive a credential-bearing browser link.
-    """
-    # Try to get viewer URL from discovery file first
-    from .discovery import read_discovery_file
-    info=read_discovery_file() or {}
-    if expected_ws_url:
-        expected=urlparse(expected_ws_url)
-        discovered=urlparse(info.get('ws_url') if isinstance(info.get('ws_url'),str) else '')
-        aliases={'127.0.0.1','localhost','::1'}
-        same_host=expected.hostname==discovered.hostname or {expected.hostname,discovered.hostname}<=aliases
-        if not same_host or expected.port!=discovered.port:return None
-    candidate=info.get('viewer_url')
-    return candidate if isinstance(candidate,str) and candidate else None
 
 # Type aliases
 Color = Union[str, Tuple[float, float, float], List[float]]
@@ -1892,7 +1868,7 @@ class Viz:
     def reset_camera(
         self, mode: str = "fit_scene", fit_handle: Optional[str] = None
     ) -> None:
-        """Reset camera to fit the scene or a specific object."""
+        """Fit the scene or a visible subtree. Retry explicitly after pending loads."""
         args: Dict[str, Any] = {"view_id": self._view_id, "mode": mode}
         if fit_handle:
             args["fit_handle"] = fit_handle
@@ -2464,7 +2440,8 @@ class Viz:
                 except Exception:
                     pass
             if self._opened_via_tauri and result is not None:
-                _try_close_tauri_window(self._view_id, self._binding.get("view_key"))
+                _try_close_tauri_window(self._view_id, self._binding.get("view_key"),
+                                        self._client, result.get("control_port"))
 
         self._chunk_groups.clear()
         self._chunk_parent.clear()
@@ -2474,7 +2451,7 @@ class Viz:
 
 def open(
     url: Optional[str] = None,
-    share_scene: Optional[str] = None,
+    share_scene: Optional[Union[str, Viz]] = None,
     title: str = "FrameViz",
     width: int = 800,
     height: int = 600,
@@ -2485,7 +2462,7 @@ def open(
     timeout: float = 10.0,
     performance_mode: str = "balanced",
     auto_events: bool = True,
-    reuse_browser: bool = True,
+    reuse_browser: Optional[bool] = None,
     *, camera_view=None, camera_controls=None, view_config=None,
 ) -> Viz:
     """
@@ -2496,9 +2473,9 @@ def open(
     Args:
         url: Optional WebSocket server URL.
              If not provided, resolves via FRAMEVIZ_HOST or default localhost.
-        share_scene: If provided, binds the new view to an existing scene instead of
-                     creating a new one. This allows multiple views to share the same
-                     scene data while having independent cameras.
+        share_scene: A live Viz selects its current Host and scene. Omit url in
+                     this form. A scene ID uses the supplied or discovered Host.
+                     Each View has its own camera, connection and lifetime.
         title: Window title.
         width: Window width in pixels (default: 800).
         height: Window height in pixels (default: 600).
@@ -2518,7 +2495,8 @@ def open(
         timeout: Command timeout in seconds.
         auto_events: Run callbacks serially in a background thread (default True).
                      Set False for manual spin()/poll_events() dispatch.
-        reuse_browser: Reuse this process's managed browser page for this runtime.
+        reuse_browser: Reuse the managed browser page. Defaults to False for
+                       shared scenes and True otherwise.
                        False opens a separate page; native windows are unaffected.
         performance_mode: Initial WebGL rendering quality mode:
                          - 'performance': Fast rendering, low quality
@@ -2544,7 +2522,7 @@ def open(
 
         # Create two views sharing the same scene with auto-open
         viz1 = fv.open(title="Main View", window_mode=1)
-        viz2 = fv.open(title="Side View", share_scene=viz1.scene_id, window_mode=1, reuse_browser=False)
+        viz2 = fv.open(title="Side View", share_scene=viz1, window_mode=1)
         # Both browser windows open automatically
 
         # Each view can have independent camera positions
@@ -2552,6 +2530,21 @@ def open(
         viz2.set_camera_view(eye=[0, 10, 2], target=[0, 0, 0])
     """
     from . import host
+    source = share_scene if isinstance(share_scene, Viz) else None
+    if source is not None:
+        if url is not None:
+            raise ValueError("Do not supply url when share_scene is a Viz")
+        source_target = dict(source._target())
+        if not all(source_target.get(k) for k in ("view_id", "scene_id", "view_key", "scene_key", "epoch")):
+            raise RuntimeError("The source Viz has no live scene binding")
+        resolved_url, token = source._client._active_session()
+    elif share_scene is not None:
+        if not isinstance(share_scene, str):
+            raise TypeError("share_scene must be a Viz or a scene ID")
+        if not share_scene.strip():
+            raise ValueError("share_scene requires a nonempty scene ID")
+    if reuse_browser is None:
+        reuse_browser = share_scene is None
     desktop = host._desktop_available()
     if window_mode not in (None,0,1,2):raise ValueError('window_mode must be None, 0, 1 or 2')
     if not isinstance(reuse_browser,bool):raise ValueError('reuse_browser must be a boolean')
@@ -2559,7 +2552,7 @@ def open(
     native_runtime = None
     if automatic:
         window_mode = 2
-        if desktop:
+        if desktop and source is None:
             native_runtime, reason = host._automatic_desktop_runtime()
             if reason:
                 warnings.warn(f'{reason} Opening the browser. {host._desktop_install_command()}',
@@ -2569,11 +2562,19 @@ def open(
     if not desktop:window_mode=0
     tauri_page = None
 
-    client,resolved_url = _connect_runtime(
-        url, timeout, prefer_browser=window_mode == 1 or not desktop, auto_events=auto_events,
-        runtime_path=native_runtime.path if native_runtime else None,
-        automatic_browser=automatic and window_mode == 1,
-    )
+    if source is None:
+        client, resolved_url = _connect_runtime(
+            url, timeout, prefer_browser=window_mode == 1 or not desktop, auto_events=auto_events,
+            runtime_path=native_runtime.path if native_runtime else None,
+            automatic_browser=automatic and window_mode == 1,
+        )
+    else:
+        client = FrameVizClient(url=resolved_url, token=token, timeout=timeout, auto_events=auto_events)
+        try:
+            client.connect()
+        except BaseException:
+            client.close()
+            raise
     scene_id = actual_view_id = None
     owns_scene = False
     try:
@@ -2589,11 +2590,8 @@ def open(
                 if key in config:
                     config[key] = _normalize_color(config[key])
             initial["view_config"] = config
-        viewer_url = _get_viewer_url(resolved_url)
-
-        if share_scene:
-            # Use existing scene
-            scene_id = share_scene
+        if share_scene is not None:
+            scene_id = source_target["scene_id"] if source is not None else share_scene
             owns_scene = False
         else:
             # Create new scene
@@ -2612,65 +2610,32 @@ def open(
         }
         # Create view bound to the scene
         create_view_args["sdk"] = True
+        if source is not None:
+            create_view_args["_target"] = source_target
         view_result = client.send_command("create_view", create_view_args)
         actual_view_id = view_result.get("view_id", "v_1")
-        ws_port = _get_ws_port_from_url(resolved_url)
-        if print_link:
-            print('FrameViz Viewer: '+_viewer_link(viewer_url,actual_view_id,ws_port,performance_mode))
-
-        # Handle automatic window opening based on window_mode
         opened_via_tauri = False
-        if window_mode == 1:
-            # Open browser directly
-            _open_browser_view(client,viewer_url,actual_view_id,ws_port,performance_mode,timeout,reuse_browser)
-        elif window_mode == 2:
-            # If a viewer is already connected, avoid launching a new window.
-            already_ready = _wait_for_viewer(
-                client,
-                actual_view_id,
-                timeout=min(0.2, max(timeout * 0.1, 0.05)),
-            )
-            if not already_ready:
-                # Try Tauri control server first, then launch app, fallback to browser.
-                used_tauri = False
-                if _try_open_tauri_window(
-                    actual_view_id,
-                    title,
-                    width,
-                    height,
-                    x,
-                    y,
-                    tauri_page,
-                    scene_id,
-                    performance_mode,
-                    window_decorations,
-                ):
-                    used_tauri = True
-                elif _try_open_tauri(runtime_path=native_runtime.path if native_runtime else None):
-                    used_tauri = True
-                    retry_attempts = max(25, int(max(timeout, 1.0) / 0.2))
-                    _try_open_tauri_window_with_retry(
-                        actual_view_id,
-                        title,
-                        width,
-                        height,
-                        x,
-                        y,
-                        tauri_page,
-                        scene_id,
-                        performance_mode,
-                        window_decorations,
-                        attempts=retry_attempts,
+        if print_link:
+            print("FrameViz Viewer: " + _viewer_link(client, actual_view_id, performance_mode))
+        elif window_mode:
+            if window_mode == 2:
+                ready = _wait_for_viewer(client, actual_view_id, timeout=0)
+                if not ready:
+                    status = client.send_command("get_viewer_status", {"view_id": actual_view_id})
+                    used = _try_open_tauri_window(
+                        actual_view_id, title, width, height, x, y, tauri_page, scene_id,
+                        performance_mode, window_decorations, client=client,
+                        port=status.get("control_port"), view_key=view_result["binding"].get("view_key"),
                     )
-
-                if used_tauri:
-                    if _wait_for_viewer(client, actual_view_id, timeout=timeout):
-                        opened_via_tauri = True
-                    else:
-                        _try_close_tauri_window(actual_view_id, view_result["binding"]["view_key"])
-                        _open_browser_view(client,viewer_url,actual_view_id,ws_port,performance_mode,timeout,reuse_browser)
-                else:
-                    _open_browser_view(client,viewer_url,actual_view_id,ws_port,performance_mode,timeout,reuse_browser)
+                    if used:
+                        opened_via_tauri = _wait_for_viewer(client, actual_view_id, timeout)
+                        if not opened_via_tauri:
+                            _try_close_tauri_window(actual_view_id, view_result["binding"]["view_key"],
+                                                    client, status.get("control_port"))
+                    if not opened_via_tauri:
+                        window_mode = 1
+            if window_mode == 1:
+                _open_browser_view(client, actual_view_id, performance_mode, timeout, reuse_browser)
 
         return Viz(
             client,
@@ -2899,7 +2864,7 @@ def connect(
 
 
 def _browser_session_key(client: FrameVizClient):
-    token = client._resolve_token()
+    token = client._auth_token
     if not isinstance(token,str) or not token or not isinstance(client.url,str):
         return None
     endpoint = urlparse(client.url)
@@ -2935,10 +2900,10 @@ def _present_browser_view(client: FrameVizClient, session: str, view_id: str,
     return reply is not None
 
 
-def _open_browser_view(client, viewer_url, view_id, ws_port, performance_mode, timeout, reuse_browser):
+def _open_browser_view(client, view_id, performance_mode, timeout, reuse_browser):
     key = _browser_session_key(client) if reuse_browser else None
     if key is None:
-        _open_browser(viewer_url,view_id,ws_port,performance_mode)
+        _open_browser(client,view_id,performance_mode)
         _wait_for_viewer(client,view_id,timeout=timeout)
         return
     # Serialize presentation/opening, not scene creation or application callbacks.
@@ -2948,26 +2913,17 @@ def _open_browser_view(client, viewer_url, view_id, ws_port, performance_mode, t
             client.send_command('set_performance_mode',{'view_id':view_id,'mode':performance_mode})
             return
         session = uuid.uuid4().hex
-        _open_browser(viewer_url,view_id,ws_port,performance_mode,browser_session=session)
+        _open_browser(client,view_id,performance_mode,browser_session=session)
         _wait_for_viewer(client,view_id,timeout=timeout)
         _BROWSER_SESSIONS[key] = session
 
 
-def _open_browser(
-    viewer_url: str,
-    view_id: str,
-    ws_port: Optional[int] = None,
-    performance_mode: Optional[str] = None,
-    browser_session: Optional[str] = None,
-) -> None:
-    """Open the web viewer in the default browser."""
-    webbrowser.open(_viewer_link(viewer_url,view_id,ws_port,performance_mode,browser_session))
+def _open_browser(client, view_id, performance_mode, browser_session=None):
+    webbrowser.open(_viewer_link(client, view_id, performance_mode, browser_session))
 
 
-def _viewer_link(viewer_url: str, view_id: str, ws_port=None, performance_mode=None, browser_session=None) -> str:
-    if not viewer_url:
-        raise RuntimeError('FrameViz Viewer URL is unavailable for this runtime. Install a runtime with bundled Viewer assets (docs/INSTALLATION.md), or use window_mode=0 for an embedded viewer.')
-    parsed = urlparse(viewer_url)
+def _viewer_link(client, view_id, performance_mode, browser_session=None) -> str:
+    parsed, ws_port = client._local_viewer_endpoint()
     params = parse_qs(parsed.query)
     params["view_id"] = [view_id]
     if browser_session is not None:
@@ -2977,14 +2933,8 @@ def _viewer_link(viewer_url: str, view_id: str, ws_port=None, performance_mode=N
     if performance_mode is not None:
         params["performance_mode"] = [performance_mode]
     query = urlencode(params, doseq=True)
-    full_url = urlunparse(parsed._replace(query=query))
-    from .discovery import get_token_from_discovery
-    if urlparse(full_url).hostname not in ("localhost", "127.0.0.1", "::1"):
-        raise ValueError("Automatic authenticated Viewer opening requires a loopback URL")
-    token = os.environ.get("FRAMEVIZ_AUTH_TOKEN") or get_token_from_discovery()
-    if token:
-        full_url = full_url.split("#", 1)[0] + "#" + urlencode({"token": token})
-    return full_url
+    _, token = client._active_session()
+    return parsed._replace(query=query, fragment=urlencode({"token": token})).geturl()
 
 
 def _wait_for_viewer(
@@ -3038,6 +2988,7 @@ def _try_open_tauri_window(
     scene_id: Optional[str] = None,
     performance_mode: Optional[str] = None,
     decorations: Optional[bool] = None,
+    *, client, port, view_key,
 ) -> bool:
     """
     Try to request a new Tauri window from a running app.
@@ -3045,9 +2996,9 @@ def _try_open_tauri_window(
     Returns:
         True if a Tauri window was opened or focused, False otherwise.
     """
-    port = _get_tauri_control_port()
     payload = {
         "action": "open_view",
+        "view_key": view_key,
         "view_id": view_id,
         "title": title,
         "width": width,
@@ -3066,147 +3017,29 @@ def _try_open_tauri_window(
     if performance_mode:
         payload["performance_mode"] = performance_mode
 
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=0.4) as sock:
-            sock.settimeout(1.0)
-            from .discovery import get_token_from_discovery
-            payload["token"] = os.environ.get("FRAMEVIZ_AUTH_TOKEN") or get_token_from_discovery()
-            message = json.dumps(payload).encode("utf-8") + b"\n"
-            sock.sendall(message)
+    return _native_request(client, port, payload)
 
-            data = b""
-            while b"\n" not in data:
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                data += chunk
 
-        if not data:
-            return False
+def _try_close_tauri_window(view_id, view_key, client, port) -> bool:
+    return _native_request(client, port, {"action": "close_view", "view_key": view_key, "view_id": view_id})
 
-        line = data.splitlines()[0].decode("utf-8")
-        response = json.loads(line)
-        return bool(response.get("ok"))
-    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+
+def _native_request(client, port, payload) -> bool:
+    if type(port) is not int or not 1 <= port <= 65535:
         return False
-
-
-def _try_configure_tauri_window(
-    view_id: str,
-    title: Optional[str],
-    width: Optional[int],
-    height: Optional[int],
-    x: Optional[int],
-    y: Optional[int],
-) -> bool:
-    port = _get_tauri_control_port()
-    payload: Dict[str, Any] = {
-        "action": "configure_view",
-        "view_id": view_id,
-    }
-    if title is not None:
-        payload["title"] = title
-    if width is not None:
-        payload["width"] = width
-    if height is not None:
-        payload["height"] = height
-    if x is not None:
-        payload["x"] = x
-    if y is not None:
-        payload["y"] = y
-
-    try:
-        with socket.create_connection(("127.0.0.1", port), timeout=0.4) as sock:
-            sock.settimeout(1.0)
-            from .discovery import get_token_from_discovery
-            payload["token"] = os.environ.get("FRAMEVIZ_AUTH_TOKEN") or get_token_from_discovery()
-            message = json.dumps(payload).encode("utf-8") + b"\n"
-            sock.sendall(message)
-
-            data = b""
-            while b"\n" not in data:
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                data += chunk
-
-        if not data:
-            return False
-
-        line = data.splitlines()[0].decode("utf-8")
-        response = json.loads(line)
-        return bool(response.get("ok"))
-    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+    endpoint = urlparse(client.url)
+    if endpoint.scheme != "ws" or endpoint.hostname not in ("127.0.0.1", "localhost", "::1"):
         return False
-
-
-def _try_open_tauri_window_with_retry(
-    view_id: str,
-    title: str,
-    width: int,
-    height: int,
-    x: Optional[int],
-    y: Optional[int],
-    page: Optional[str],
-    scene_id: Optional[str] = None,
-    performance_mode: Optional[str] = None,
-    decorations: Optional[bool] = None,
-    attempts: int = 25,
-    delay_sec: float = 0.2,
-) -> bool:
-    for _ in range(attempts):
-        if _try_open_tauri_window(
-            view_id, title, width, height, x, y, page, scene_id, performance_mode, decorations
-        ):
-            return True
-        time.sleep(delay_sec)
-    return False
-
-
-def _try_close_tauri_window(view_id: str, view_key: Optional[str] = None) -> bool:
-    port = _get_tauri_control_port()
-    payload = {
-        "action": "close_view",
-        "view_key": view_key,
-        "view_id": view_id,
-    }
-
     try:
+        _, payload["token"] = client._active_session()
         with socket.create_connection(("127.0.0.1", port), timeout=0.4) as sock:
-            sock.settimeout(1.0)
-            from .discovery import get_token_from_discovery
-            payload["token"] = os.environ.get("FRAMEVIZ_AUTH_TOKEN") or get_token_from_discovery()
-            message = json.dumps(payload).encode("utf-8") + b"\n"
-            sock.sendall(message)
-
-            data = b""
-            while b"\n" not in data:
-                chunk = sock.recv(4096)
-                if not chunk:
-                    break
-                data += chunk
-
-        if not data:
-            return False
-
-        line = data.splitlines()[0].decode("utf-8")
-        response = json.loads(line)
-        return bool(response.get("ok"))
-    except (OSError, json.JSONDecodeError, UnicodeDecodeError):
+            sock.settimeout(2.0)
+            sock.sendall(json.dumps(payload).encode("utf-8") + b"\n")
+            with sock.makefile("rb") as reply:
+                line = reply.readline(16384)
+            return line.endswith(b"\n") and json.loads(line).get("ok") is True
+    except (OSError, RuntimeError, json.JSONDecodeError, UnicodeDecodeError):
         return False
-
-
-def _get_tauri_control_port() -> int:
-    value = os.environ.get("FRAMEVIZ_TAURI_CONTROL_PORT", "").strip()
-    if not value:
-        return DEFAULT_TAURI_CONTROL_PORT
-    try:
-        port = int(value)
-    except ValueError:
-        return DEFAULT_TAURI_CONTROL_PORT
-    if 1 <= port <= 65535:
-        return port
-    return DEFAULT_TAURI_CONTROL_PORT
 
 
 def _launch_macos_app(app: str, args: List[str]) -> bool:
@@ -3440,6 +3273,6 @@ def destroy_view(
         except Exception:
             pass
         # Best-effort: also close Tauri window if this view is hosted there.
-        _try_close_tauri_window(view_id, retired["view_key"])
+        _try_close_tauri_window(view_id, retired["view_key"], client, retired.get("control_port"))
     finally:
         client.close()

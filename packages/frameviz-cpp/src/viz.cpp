@@ -35,6 +35,9 @@ extern char **environ;
 #include <thread>
 
 namespace frameviz {
+namespace detail {
+bool requestNativeWindow(int port, const std::string &token, json payload);
+}
 using detail::packColorsToU8;
 using detail::validateColorComponents;
 
@@ -87,14 +90,6 @@ int getWsPortFromUrl(const std::string &url) {
   } catch (...) {
     return kDefaultWsPort;
   }
-}
-
-std::string getViewerUrl() {
-  auto discovered = getViewerUrlFromDiscovery();
-  if (discovered.has_value() && !discovered->empty()) {
-    return *discovered;
-  }
-  return "http://127.0.0.1:8080/";
 }
 
 void appendQueryParam(std::string &url, const std::string &key,
@@ -361,9 +356,36 @@ std::unique_ptr<Viz> Viz::open(const std::string &url, const std::string &title,
                                int width, int height, bool windowDecorations,
                                const std::optional<std::string>& shareScene,
                                int windowMode, bool autoEvents, const InitialViewOptions &initial) {
+  return openImpl(nullptr, url, title, width, height, windowDecorations, shareScene,
+                  windowMode, autoEvents, initial);
+}
+
+std::unique_ptr<Viz> Viz::open(const Viz &source, const std::string &title, int width, int height,
+                               bool windowDecorations, int windowMode, bool autoEvents,
+                               const InitialViewOptions &initial) {
+  return openImpl(&source, "", title, width, height, windowDecorations, std::nullopt,
+                  windowMode, autoEvents, initial);
+}
+
+std::unique_ptr<Viz> Viz::openImpl(const Viz *source, const std::string &url, const std::string &title,
+                                   int width, int height, bool windowDecorations,
+                                   std::optional<std::string> shareScene, int windowMode, bool autoEvents,
+                                   const InitialViewOptions &initial) {
   const auto camera = initial.camera_view ? std::optional<json>(cameraArguments(*initial.camera_view)) : std::nullopt;
   std::string resolved_url = url;
-  auto client = connectRuntime(resolved_url, autoEvents, std::chrono::seconds(10));
+  std::unique_ptr<FrameVizClient> client;
+  json binding;
+  if (source) {
+    if (!source->m_client) throw std::runtime_error("Source Viz is closed");
+    binding = source->target();
+    shareScene = binding.at("scene_id").get<std::string>();
+    const auto session = source->m_client->captureSession();
+    resolved_url = session.first;
+    client.reset(new FrameVizClient(resolved_url, autoEvents, session.second));
+    client->connect(std::chrono::seconds(10));
+  } else {
+    client = connectRuntime(resolved_url, autoEvents, std::chrono::seconds(10));
+  }
 
   if (initial.camera_view || initial.camera_controls || initial.view_config) requireCameraV2(*client);
 
@@ -395,26 +417,30 @@ std::unique_ptr<Viz> Viz::open(const std::string &url, const std::string &title,
   if (initial.camera_controls) view_args["camera_controls"] = *initial.camera_controls;
   if (initial.view_config) view_args["view_config"] = *initial.view_config;
   view_args["sdk"] = true;
+  if (source) view_args["_target"] = binding;
   json view_result = client->sendCommand("create_view", view_args);
   std::string view_id = view_result.value("view_id", "");
   if (view_id.empty()) {
     throw std::runtime_error("Failed to create view");
   }
 
+  auto viz = std::unique_ptr<Viz>(new Viz(std::move(client), scene_id, view_id, false, true,
+                                          owns_scene, view_result.at("binding")));
   auto open_browser = [&]() {
+    if (!detail::isLocalWsUrl(resolved_url)) throw std::runtime_error("Viewer requires a local Host");
+    const auto endpoint = viz->m_client->sendCommand("get_render_endpoint", json::object());
     int ws_port = getWsPortFromUrl(resolved_url);
     std::string viewer_url =
-        buildViewerUrl(getViewerUrl(), view_id, ws_port, "balanced");
+        buildViewerUrl(endpoint.at("viewer_url").get<std::string>(), view_id, ws_port, "balanced");
 
     if (!std::regex_search(viewer_url, std::regex(R"(^https?://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?(/|$))"))) {
       throw std::runtime_error("Automatic authenticated Viewer opening requires a loopback URL");
     }
-    const char* explicit_token = std::getenv("FRAMEVIZ_AUTH_TOKEN");
-    auto token = explicit_token ? std::optional<std::string>(explicit_token) : getTokenFromDiscovery();
-    if (token) {
+    const auto token = viz->m_client->captureSession().second;
+    {
       static const char hex[] = "0123456789ABCDEF";
       std::string encoded;
-      for (unsigned char c : *token) { encoded += '%'; encoded += hex[c >> 4]; encoded += hex[c & 15]; }
+      for (unsigned char c : token) { encoded += '%'; encoded += hex[c >> 4]; encoded += hex[c & 15]; }
       viewer_url = viewer_url.substr(0, viewer_url.find('#')) + "#token=" + encoded;
     }
     if (!detail::hasDesktop()) {
@@ -441,7 +467,6 @@ std::unique_ptr<Viz> Viz::open(const std::string &url, const std::string &title,
   //   0: no auto-open
   //   1: browser only
   //   2: try tauri then browser
-  bool opened_via_tauri = false;
   bool opened_viewer = false;
   int normalized_window_mode = windowMode;
   if (normalized_window_mode < 0 || normalized_window_mode > 2) {
@@ -451,19 +476,24 @@ std::unique_ptr<Viz> Viz::open(const std::string &url, const std::string &title,
   if (normalized_window_mode == 1) {
     opened_viewer = open_browser();
   } else if (normalized_window_mode == 2) {
-    if (detail::hasDesktop() && tryOpenTauriWindow(view_id, title, width, height, std::nullopt,
-                          std::nullopt, "", scene_id, "balanced",
-                          windowDecorations)) {
-      opened_via_tauri = true;
+    int port = 0;
+    if (detail::hasDesktop() && detail::isLocalWsUrl(resolved_url)) {
+      port = viz->send("get_viewer_status", {{"view_id", view_id}}).value("control_port", 0);
+    }
+    json request = {{"action","open_view"}, {"view_id",view_id}, {"view_key",viz->target().at("view_key")},
+         {"scene_id",scene_id}, {"title",title}, {"width",width}, {"height",height},
+         {"decorations",windowDecorations}, {"performance_mode","balanced"}};
+    if (initial.x) request["x"] = *initial.x;
+    if (initial.y) request["y"] = *initial.y;
+    if (port && detail::requestNativeWindow(port, viz->m_client->captureSession().second,
+                                              std::move(request))) {
+      viz->m_openedViaTauri = true;
       opened_viewer = true;
     } else {
       opened_viewer = open_browser();
     }
   }
 
-  auto viz = std::unique_ptr<Viz>(
-      new Viz(std::move(client), scene_id, view_id, opened_via_tauri, true,
-              owns_scene, view_result.at("binding")));
   if (opened_viewer && !viz->waitForViewer(std::chrono::seconds(10))) {
     std::cerr << "[FrameViz] Viewer not ready within timeout. "
               << "Continuing without viewer readiness." << std::endl;
@@ -655,10 +685,12 @@ void Viz::close() {
     return;
   }
   if (m_ownsView) {
+    int controlPort = 0;
     bool destroySent = false;
     try {
       auto result = send("destroy_view", {{"view_id", m_viewId}});
       destroySent = result.at("viewer_online").get<bool>();
+      controlPort = result.value("control_port", 0);
     } catch (...) {
       // Best-effort teardown; ignore errors.
     }
@@ -676,8 +708,13 @@ void Viz::close() {
       } catch (...) {
       }
     }
-    if (m_openedViaTauri) {
-      tryCloseTauriWindow(m_viewId, target().at("view_key").get<std::string>());
+    if (m_openedViaTauri && controlPort) {
+      try {
+        detail::requestNativeWindow(controlPort, m_client->captureSession().second,
+            {{"action","close_view"}, {"view_id",m_viewId}, {"view_key",target().at("view_key")}});
+      } catch (...) {
+        // A disconnected client must never retry against a different Host.
+      }
     }
 
   }

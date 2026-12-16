@@ -943,6 +943,10 @@ viz->onEvent("picked", [boxes](const frameviz::json &e) {
 
 ## Browser page presentation
 
+Use `fv.open(share_scene=viz)` or `Viz::open(*source)` for another camera on the same runtime and Scene. The source must still be connected and bound. The Python Viz form rejects an explicit URL. The string Scene ID form still uses the separately resolved Host. By default Python opens shared Views on separate pages and reuses ordinary pages. A separate page does not enter the reuse pool.
+
+`reset_camera(mode="fit_object", fit_handle=h)` frames the visible geometry of h and its descendants. Empty, hidden or still-loading subtrees leave the current camera alone. Request a new fit explicitly after loading.
+
 `fv.open(..., reuse_browser=True)` reuses the browser page opened by this SDK process for the same authenticated runtime. Every call still creates its own scene/view unless `share_scene` was supplied; presentation does not delete old views, change their IDs or transfer Viz ownership. `reuse_browser=False` explicitly opens a separate page. Closing an old Viz must not clear the newly presented scene.
 
 The SDK labels its managed page with an opaque `browser_session` URL parameter. The standalone Viewer forwards this optional label in its WebSocket hello; native windows and embedded Vue viewers do not advertise it. Labels are 1–128 ASCII letters, digits, underscores or hyphens, and confer no authentication rights. Tokens remain in the link fragment/auth message.

@@ -67,10 +67,10 @@ using ControlSocket = int;
 constexpr ControlSocket invalidSocket = -1;
 #endif
 
-bool exchangeControlMessage(ControlSocket sock, const std::string &message) {
+bool exchangeControlMessage(ControlSocket sock, const std::string &message, int port) {
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
-  addr.sin_port = htons(getTauriControlPort());
+  addr.sin_port = htons(port);
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   if (connect(sock, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0) return false;
 
@@ -112,16 +112,18 @@ bool exchangeControlMessage(ControlSocket sock, const std::string &message) {
   return false;
 }
 
-bool requestWindow(json payload) {
+bool requestWindow(json payload, int port = getTauriControlPort()) {
   getWinsockInitializer();
-  if (const char *token = std::getenv("FRAMEVIZ_AUTH_TOKEN")) payload["token"] = token;
-  else if (auto token = getTokenFromDiscovery()) payload["token"] = *token;
+  if (!payload.contains("token")) {
+    if (const char *token = std::getenv("FRAMEVIZ_AUTH_TOKEN")) payload["token"] = token;
+    else if (auto token = getTokenFromDiscovery()) payload["token"] = *token;
+  }
   const auto sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (sock == invalidSocket) return false;
 
   bool ok = false;
   try {
-    ok = exchangeControlMessage(sock, payload.dump() + '\n');
+    ok = exchangeControlMessage(sock, payload.dump() + '\n', port);
   } catch (const json::exception &) {
     // Treat an invalid request or response as a failed operation.
   }
@@ -134,6 +136,14 @@ bool requestWindow(json payload) {
 }
 
 } // namespace
+
+namespace detail {
+bool requestNativeWindow(int port, const std::string &token, json payload) {
+  if (port <= 0 || port > 65535 || token.empty()) return false;
+  payload["token"] = token;
+  return requestWindow(std::move(payload), port);
+}
+} // namespace detail
 
 int32_t getTauriControlPort() {
   // Ensure Winsock is initialized

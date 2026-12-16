@@ -91,10 +91,17 @@ pub struct ServerDiagnostics {
     log_path: Option<PathBuf>,
     discovery_path: Option<PathBuf>,
     http_port: Option<u16>,
+    control_port: Option<u16>,
     owner_release: Option<watch::Receiver<bool>>,
 }
 
 impl ServerDiagnostics {
+    /// A loopback control listener already bound by this desktop process.
+    pub fn with_control_port(mut self, port: Option<u16>) -> Self {
+        self.control_port = port;
+        self
+    }
+
     pub fn with_owner_release(mut self, release: Option<watch::Receiver<bool>>) -> Self {
         self.owner_release = release;
         self
@@ -133,6 +140,7 @@ pub fn build_diagnostics(port: u16) -> ServerDiagnostics {
         log_path,
         discovery_path,
         http_port: None,
+        control_port: None,
         owner_release: None,
     }
 }
@@ -261,6 +269,7 @@ mod bindings;
 pub use bindings::{native_child_closed, native_view_key};
 
 struct ServerState {
+    control_port: Option<u16>,
     bindings: bindings::Bindings,
     host: Host,
     clients: HashMap<usize, ClientState>,
@@ -286,6 +295,7 @@ impl ServerState {
     fn new(host: Host, diagnostics: ServerDiagnostics, port: u16) -> Self {
         Self {
             host,
+            control_port: diagnostics.control_port,
             bindings: Default::default(),
             clients: HashMap::new(),
             next_client_id: 1,
@@ -1060,6 +1070,7 @@ fn rendering_endpoint(state: &ServerState) -> Option<String> {
 async fn handle_protocol_command(state: &SharedState, client_id: usize, mut command: CommandEnvelope) {
     let name = command.name.clone();
 
+    // handle_text_message holds DISPATCH through check_target, execution and binding registration.
     let scope = {
         let mut guard = state.lock().await;
         guard.check_target(client_id, &mut command).and_then(|_| {
@@ -1108,11 +1119,14 @@ async fn handle_protocol_command(state: &SharedState, client_id: usize, mut comm
     }
 
     if name == "get_viewer_status" {
-        let ready = {
+        let status = {
             let guard = state.lock().await;
-            command.args["view_id"].as_str().is_some_and(|view| guard.viewer_ready(view))
+            let ready = command.args["view_id"].as_str().is_some_and(|view| guard.viewer_ready(view));
+            let mut status = json!({"ready": ready, "notifications": true});
+            if let Some(port) = guard.control_port { status["control_port"] = json!(port); }
+            status
         };
-        send_ok_response(state, client_id, &command.id, json!({"ready": ready, "notifications": true})).await;
+        send_ok_response(state, client_id, &command.id, status).await;
         return;
     }
 
@@ -1845,6 +1859,7 @@ fn execute_protocol_command(
     let capture = command.name == "create_view" && command.args.get("capture_from").is_some();
     let mut result = state.host.handle_command(&command.name, &mut command.args)?;
     if command.name == "destroy_view" {
+        if let Some(port) = state.control_port { result["control_port"] = json!(port); }
         result["viewer_online"] = json!(command.args["view_id"].as_str().is_some_and(|v| state.viewer_ready(v)));
     }
     if capture {
@@ -2455,7 +2470,7 @@ mod backpressure_tests {
 
     async fn check_reconnect_on_full_queue(remove_first: bool) {
         let diagnostics = ServerDiagnostics {
-            log_writer: None, log_path: None, discovery_path: None, http_port: None, owner_release: None,
+            log_writer: None, log_path: None, discovery_path: None, http_port: None, control_port: None, owner_release: None,
         };
         let mut state = ServerState::new(Host::new(None), diagnostics, 0);
         let (sdk, mut events, _sdk_cancelled) = add_peer(&mut state, ClientType::Protocol, None);
@@ -2517,7 +2532,7 @@ mod backpressure_tests {
     #[tokio::test]
     async fn slow_lan_viewer_does_not_block_ordered_delivery() {
         let diagnostics = ServerDiagnostics {
-            log_writer: None, log_path: None, discovery_path: None, http_port: None, owner_release: None,
+            log_writer: None, log_path: None, discovery_path: None, http_port: None, control_port: None, owner_release: None,
         };
         let mut state = ServerState::new(Host::new(None), diagnostics, 0);
         state.view_to_scene.insert("view".into(), "scene".into());

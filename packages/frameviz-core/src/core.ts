@@ -832,11 +832,28 @@ export class FrameVizCore {
         const mode = (args.mode as string) || "fit_scene";
         if (mode === "fit_object") {
           const handle = args.fit_handle as string | undefined;
-          const obj = handle ? this.objects.get(handle) : undefined;
-          if (obj) {
-            this.cameraController?.fitToObjects([obj]);
-            return;
+          if (!handle) return;
+          const frame = this.frames.get(handle);
+          const drawable = this.objects.get(handle);
+          // The frame and its own geometry are siblings. Descendants attach to
+          // the frame and can be hidden by any ancestor outside this subtree.
+          const root = frame ?? drawable;
+          if (!root) return;
+          for (let p: THREE.Object3D | null = root; p; p = p.parent) {
+            if (!p.visible) return;
           }
+          let pending = false;
+          frame?.traverseVisible(node => {
+            const key = node.userData.sceneNodeHandle;
+            if (key && (this.pendingLoads.has(key) || this.pendingRenders.some(r => r.handle === key))) {
+              pending = true;
+            }
+          });
+          if (!pending) {
+            this.sceneManager.syncViewport();
+            this.cameraController?.fitToObjects([frame, drawable].filter((o): o is THREE.Object3D => !!o));
+          }
+          return;
         }
         this.cameraController?.resetView(this.objects);
         return;

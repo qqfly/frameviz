@@ -44,22 +44,14 @@ pub fn control_port_from_env() -> u16 {
         .unwrap_or(DEFAULT_CONTROL_PORT)
 }
 
-pub fn start_control_server(app: AppHandle, port: u16) {
-    let addr = format!("127.0.0.1:{}", port);
+pub fn bind_control(port: u16) -> Option<TcpListener> {
+    TcpListener::bind(("127.0.0.1", port)).map_err(|err| {
+        eprintln!("[FrameViz] Could not bind native control port {port}: {err}");
+    }).ok()
+}
+
+pub fn start_control_server(app: AppHandle, listener: TcpListener) {
     thread::spawn(move || {
-        let listener = match TcpListener::bind(&addr) {
-            Ok(listener) => listener,
-            Err(err) => {
-                eprintln!(
-                    "[FrameViz] Control server failed to bind {}: {}",
-                    addr, err
-                );
-                return;
-            }
-        };
-
-        println!("[FrameViz] Control server listening on {}", addr);
-
         for stream in listener.incoming() {
             match stream {
                 Ok(stream) => {
@@ -153,6 +145,7 @@ fn handle_request(app: &AppHandle, request: ControlRequest) -> Result<String, St
                 request.page,
                 request.performance_mode,
                 request.decorations,
+                request.view_key,
             )
         }
         "configure_view" => {
@@ -220,8 +213,12 @@ pub fn open_view_window(
     page: Option<String>,
     performance_mode: Option<String>,
     decorations: Option<bool>,
+    view_key: Option<String>,
 ) -> Result<String, String> {
     let label = current_window_label(app, &view_id);
+    if view_key.is_some_and(|key| label != format!("{}_{key}", window_label_for_view(&view_id))) {
+        return Err("View binding changed".into());
+    }
     let ws_port = app.state::<AppState>().ws_port;
     let init_script = build_view_init_script(&view_id, scene_id.as_deref(), ws_port, performance_mode.as_deref());
 

@@ -19,8 +19,18 @@ def context(monkeypatch,tmp_path):
     monkeypatch.setattr(host._host_install, '_runtime_root', lambda: tmp_path / 'installed')
     monkeypatch.setattr(host,'_desktop_available',lambda:True)
     monkeypatch.setattr(host,'_is_port_open',lambda *a,**k:False)
+    monkeypatch.setattr(implementation, '_BROWSER_SESSIONS', {})
     client=MagicMock()
     client.url='ws://127.0.0.1:9527'
+    client._auth_token = 'temporary-test-token'
+    client._active_session.return_value = (client.url, client._auth_token)
+    def endpoint():
+        from urllib.parse import urlsplit
+        record = json.loads((tmp_path/'host.json').read_text())
+        if record.get('ws_url') != client.url:
+            raise RuntimeError("Viewer unavailable")
+        return urlsplit(record['viewer_url']), 9527
+    client._local_viewer_endpoint.side_effect = endpoint
     client.send_command.side_effect=lambda name,args: {'scene_id':'s'} if name=='create_scene' else {'view_id':'v','binding':{'scene_id':'s','view_id':'v','epoch':'test'}}
     monkeypatch.setattr(implementation,'FrameVizClient',lambda **kwargs:client)
     monkeypatch.setattr(implementation,'_wait_for_viewer',lambda *a,**k:True)

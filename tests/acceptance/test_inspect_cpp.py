@@ -25,6 +25,33 @@ def probe(mode, *args):
                 child.kill()
 
 
+def test_cpp_shares_source_with_own_connection(lab, monkeypatch):
+    source = lab()
+    monkeypatch.delenv('FRAMEVIZ_AUTH_TOKEN')
+    with probe("share", source.view_id) as (_, handle):
+        assert source.is_object_alive(handle)
+
+
+def test_cpp_secondary_host_token_from_registry(lab, monkeypatch, tmp_path):
+    import json
+    import frameviz as fv
+    from test_standalone_viewer import standalone_runtime
+    second = tmp_path / "second"
+    second.mkdir()
+    with standalone_runtime(second) as (info, _, _, _):
+        registry = tmp_path / "state/host.hosts"
+        registry.mkdir(exist_ok=True)
+        (registry / f"{info['port']}.json").write_text(json.dumps(info))
+        monkeypatch.delenv("FRAMEVIZ_AUTH_TOKEN")
+        monkeypatch.setenv("FRAMEVIZ_HOST", info["ws_url"])
+        source = fv.open(url=info["ws_url"], window_mode=0)
+        try:
+            with probe("share", source.view_id) as (_, handle):
+                assert source.is_object_alive(handle)
+        finally:
+            source.close()
+
+
 def test_cpp_rejects_foreign_handles(lab):
     a, b = lab(), lab()
     obj = b.add_box()
