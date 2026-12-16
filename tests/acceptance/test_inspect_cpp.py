@@ -1,6 +1,8 @@
 """Drive the native SDK against the same private Host as the Python SDK."""
 from contextlib import contextmanager
+import json
 import os
+from pathlib import Path
 import subprocess
 
 import pytest
@@ -32,8 +34,43 @@ def test_cpp_shares_source_with_own_connection(lab, monkeypatch):
         assert source.is_object_alive(handle)
 
 
+@pytest.mark.parametrize("kind", ["shared", "independent"])
+def test_failed_cpp_open_releases_view_and_scene(lab, kind):
+    source = lab()
+    box = source.add_box()
+    before = lab.cmd("list_views", {})
+    record = Path(os.environ["FRAMEVIZ_DISCOVERY_PATH"])
+    for path in (record, record.with_suffix(".hosts") / f"{lab.info['port']}.json"):
+        data = json.loads(path.read_text())
+        data.pop("viewer_url")
+        path.write_text(json.dumps(data))
+    with probe("fail-open", source.view_id, kind) as (_, error):
+        assert "ERR_RENDERER_UNAVAILABLE" in error
+    assert lab.cmd("list_views", {}) == before
+    assert scenes(lab) == {source.scene_id: 1}
+    assert source.is_object_alive(box)
+    source.close()
+    eventually(lambda: not scenes(lab))
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows uses ShellExecute instead of PATH")
+def test_failed_browser_launcher_releases_cpp_view(lab, monkeypatch, tmp_path):
+    source = lab()
+    before = lab.cmd("list_views", {})
+    for program in ("open", "xdg-open"):
+        launcher = tmp_path / program
+        launcher.write_text("#!/bin/sh\nexit 1\n")
+        launcher.chmod(0o700)
+    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+    monkeypatch.setenv("DISPLAY", ":0")
+    with probe("fail-open", source.view_id, "shared") as (_, error):
+        assert "Unable to open Viewer" in error
+    assert lab.cmd("list_views", {}) == before
+    source.close()
+    eventually(lambda: not scenes(lab))
+
+
 def test_cpp_secondary_host_token_from_registry(lab, monkeypatch, tmp_path):
-    import json
     import frameviz as fv
     from test_standalone_viewer import standalone_runtime
     second = tmp_path / "second"

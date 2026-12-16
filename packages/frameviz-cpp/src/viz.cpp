@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <shellapi.h>
 #else
+#include <cerrno>
 #include <spawn.h>
 #include <sys/wait.h>
 extern char **environ;
@@ -449,7 +450,8 @@ std::unique_ptr<Viz> Viz::openImpl(const Viz *source, const std::string &url, co
       return false;
     }
 #if defined(_WIN32) || defined(_WIN64)
-    ShellExecuteA(nullptr, "open", viewer_url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    const auto result = ShellExecuteA(nullptr, "open", viewer_url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+    if (reinterpret_cast<INT_PTR>(result) <= 32) throw std::runtime_error("Unable to open Viewer");
 #else
 #if defined(__APPLE__)
     const char* program = "open";
@@ -459,7 +461,14 @@ std::unique_ptr<Viz> Viz::openImpl(const Viz *source, const std::string &url, co
     char* argv[] = {const_cast<char*>(program), const_cast<char*>(viewer_url.c_str()), nullptr};
     pid_t pid;
     if (posix_spawnp(&pid, program, nullptr, nullptr, argv, environ) != 0) throw std::runtime_error("Unable to open Viewer");
-    int status; waitpid(pid, &status, 0);
+    int status = 0;
+    pid_t waited;
+    do {
+      waited = waitpid(pid, &status, 0);
+    } while (waited == -1 && errno == EINTR);
+    if (waited != pid || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+      throw std::runtime_error("Unable to open Viewer");
+    }
 #endif
     return true;
   };
@@ -474,32 +483,43 @@ std::unique_ptr<Viz> Viz::openImpl(const Viz *source, const std::string &url, co
     normalized_window_mode = 2;
   }
 
-  if (normalized_window_mode == 1) {
-    opened_viewer = open_browser();
-  } else if (normalized_window_mode == 2) {
-    int port = 0;
-    if (detail::hasDesktop() && detail::isLocalWsUrl(resolved_url)) {
-      port = viz->send("get_viewer_status", {{"view_id", view_id}}).value("control_port", 0);
-    }
-    json request = {{"action","open_view"}, {"view_id",view_id}, {"view_key",viz->target().at("view_key")},
-         {"scene_id",scene_id}, {"title",title}, {"width",width}, {"height",height},
-         {"decorations",windowDecorations}, {"performance_mode","balanced"}};
-    if (initial.x) request["x"] = *initial.x;
-    if (initial.y) request["y"] = *initial.y;
-    if (port && detail::requestNativeWindow(port, viz->m_client->captureSession().second,
-                                              std::move(request))) {
-      viz->m_openedViaTauri = true;
-      opened_viewer = true;
-    } else {
+  try {
+    if (normalized_window_mode == 1) {
       opened_viewer = open_browser();
+    } else if (normalized_window_mode == 2) {
+      int port = 0;
+      if (detail::hasDesktop() && detail::isLocalWsUrl(resolved_url)) {
+        port = viz->send("get_viewer_status", {{"view_id", view_id}}).value("control_port", 0);
+      }
+      json request = {{"action","open_view"}, {"view_id",view_id}, {"view_key",viz->target().at("view_key")},
+           {"scene_id",scene_id}, {"title",title}, {"width",width}, {"height",height},
+           {"decorations",windowDecorations}, {"performance_mode","balanced"}};
+      if (initial.x) request["x"] = *initial.x;
+      if (initial.y) request["y"] = *initial.y;
+      if (port && detail::requestNativeWindow(port, viz->m_client->captureSession().second,
+                                                std::move(request))) {
+        viz->m_openedViaTauri = true;
+        opened_viewer = true;
+      } else {
+        opened_viewer = open_browser();
+      }
     }
-  }
 
-  if (opened_viewer && !viz->waitForViewer(std::chrono::seconds(10))) {
-    std::cerr << "[FrameViz] Viewer not ready within timeout. "
-              << "Continuing without viewer readiness." << std::endl;
+    if (opened_viewer && !viz->waitForViewer(std::chrono::seconds(10))) {
+      std::cerr << "[FrameViz] Viewer not ready within timeout. "
+                << "Continuing without viewer readiness." << std::endl;
+    }
+    return viz;
+  } catch (...) {
+    // A disconnected SDK may intentionally leave its View open. A failed
+    // open has no owner to close it later, so release this exact binding now.
+    try {
+      viz->close();
+    } catch (...) {
+      // Preserve the original launch error if the Host also went away.
+    }
+    throw;
   }
-  return viz;
 }
 
 std::unique_ptr<Viz> Viz::connect(const std::string &url,

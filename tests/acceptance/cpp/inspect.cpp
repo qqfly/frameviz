@@ -15,6 +15,20 @@ int main(int argc, char **argv) try {
     std::cout << observer->getModelStatus(handles).dump() << std::endl;
     return 0;
   }
+  if (mode == "fail-open") {
+    auto source = Viz::connect(url, argv[2]);
+    try {
+      auto other = std::string(argv[3]) == "shared"
+          ? Viz::open(*source, "Side", 640, 480, true, 1)
+          : Viz::open(url, "New", 640, 480, true, std::nullopt, 1);
+      other->close();
+      return 32;
+    } catch (const std::runtime_error &error) {
+      std::cout << error.what() << std::endl;
+    }
+    source->close();
+    return 0;
+  }
   if (mode == "share") {
     auto source = Viz::connect(url, argv[2]);
     auto other = Viz::open(*source, "Independent", 500, 400, true, 0);
