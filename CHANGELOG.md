@@ -2,19 +2,25 @@
 
 ## Unreleased
 
-- Load repeated parts from one mesh URL without hanging the Viewer or screenshots. Both SDKs now apply DAE file units before any extra scale.
-- Clean up the new View when C++ fails to open a window. Other windows keep their scene.
-- Check whether an STL or DAE loaded on an already open page with `get_model_status` / `getModelStatus`. A late connection can read the model’s world bounds or a short failure reason.
+### 0.6.0 · Inspect a running scene
 
-- Open another camera on a live scene with `fv.open(share_scene=viz)` or `Viz::open(*viz)`. Shared browser views open separately by default. Desktop and browser windows use the connected Host.
-- Fit a whole visible subtree, including a robot with an empty root. Hidden or still-loading targets leave the camera in place.
+- Open a second camera on the same Host with `fv.open(share_scene=viz)` or `Viz::open(*viz)`. Frame a robot and its visible descendants without moving the original camera.
+- Find out why a model is missing. `get_model_status` and `getModelStatus` report loading status, failure or world bounds on the original page, even if you connected later.
+- Replace a point cloud in place. Match a picked point or instance to its data batch, filter a subtree and compare poses from a single [display state](docs/INSPECT.md).
+- Try [three debugging examples](examples/python/07_debugging/README.md) in Python and C++. Connect Python to a running C++ scene or keep a rejected measurement in a separate scene.
 
-- Compare [three debugging examples](examples/python/07_debugging/README.md) in Python and C++. Inspect a live C++ scene from Python and keep a rejected measurement in a separate Scene.
+### Upgrading from 0.5
 
-- Upgrade Host, Viewer and SDKs together for the [Inspect development protocol](docs/COMPATIBILITY.md#inspect-development-protocol-06). Inputs follow a View by default. Explicitly enable shared input or external reattachment.
-- [Replace a point cloud in place and inspect the rendered batch](docs/INSPECT.md). Use one display state for subtree filtering and relative poses. Bounds are opt-in for summaries.
-- Keep each view’s picking settings when a viewer opens late or reloads.
-- Identify a picked instance by its zero-based `instance_index`. The reported surface normal now includes the instance’s rotation and scale.
+- Upgrade the SDKs, Host and Viewer together and rebuild C++ clients. [Protocol 0.6](docs/COMPATIBILITY.md#upgrading-to-06) rejects 0.5 peers.
+- Input callbacks now follow one View. Use `scope="scene"` or `EventScope::Scene` for cross-view input. The creator must opt in to let another client switch its active View to a different scene.
+- Shared browser Views open separately by default. Cameras are independent, but edits to 3D objects still affect all Views of the scene.
+- C++ `loadMesh` and explicit mesh scales in either SDK now respect COLLADA file units. Remove any extra `0.001` used to compensate for ignored millimetres. Python with `scale=None` and unitless STL files are unchanged.
+
+### Fixes
+
+- Repeated mesh URLs no longer block rendering, camera fitting or screenshots. Camera transitions can finish when animation frames pause but timers still run.
+- Clean up the new C++ View if its window fails to open.
+- Restore picking settings on reconnect and report the selected instance index and its transformed surface normal.
 
 ## 0.5.2
 

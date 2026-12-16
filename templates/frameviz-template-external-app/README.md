@@ -1,6 +1,8 @@
 # FrameViz external application example
 
-This example uses a Vue UI, a Python or C++ business backend, and FrameViz protocol 0.4.0. It demonstrates a slider-controlled scene. See the root installation guide for source builds and local SDK packages.
+This example uses a Vue UI, a Python or C++ business backend, and FrameViz protocol 0.6.0. It demonstrates a slider-controlled scene. See the root installation guide for source builds and local SDK packages.
+
+The packaged devkit includes the matching JavaScript tarballs. If you generated the app directly from a source checkout, first build the three SDK packages there and run `FRAMEVIZ_REPO=/path/to/FrameViz pnpm run setup:local-sdk` in the generated app. This links the local packages without requiring a public npm release.
 
 Set `FRAMEVIZ_BUSINESS_TOKEN` to a random token of at least 32 characters before starting the backend. Supply it to the UI in the URL fragment as `business_token=<value>`. The Host Viewer credential is separate: `#token=<Host session token>&business_token=<business token>`. Do not write either value into source, build output, or persistent logs.
 
@@ -12,4 +14,4 @@ Use `FRAMEVIZ_PYTHON` to select a Python interpreter, `FRAMEVIZ_HOME` for state,
 
 Run `python3 scripts/generate_samples.py` from the project root to reproduce the MIT synthetic data. User-supplied model roots must be explicit; model assets are never inferred from another project.
 
-Install the explicit local `frameviz-0.4.0-py3-none-any.whl` in your virtual environment before the third-party Python requirements. No public registry package is assumed. The app generator includes LICENSE, NOTICE and third-party license texts; generated app identifiers use `dev.qqfly.frameviz.<app-name>` until the application owner selects a production identity.
+Install the matching FrameViz 0.6.0 Python wheel before the third-party requirements. The generator includes LICENSE, NOTICE and third-party notices. Choose a production identifier before distributing an application.

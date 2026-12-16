@@ -2,7 +2,7 @@
 
 本目录包含 28 组配对的 Python／C++ 示例，以及 Vue 和应用案例。在 Apple 芯片 Mac 或 Ubuntu x86-64 上，安装 `frameviz` 后即可运行 Python 示例。`fv.open()` 会打开浏览器或已安装的同版本 App。无桌面 Ubuntu 会打印私有 Viewer 链接。[安装说明](../docs/INSTALLATION.md) · [Windows 试用](../docs/INSTALLATION.md#windows-x64-trial) · [故障排查](../docs/TROUBLESHOOTING.md)
 
-**先核对版本。** 当前源码示例使用协议 0.6.0，请配套使用同一提交构建的 SDK、Host 和 Viewer。已发布的 0.5.2 用户请使用对应版本的示例。[协议说明](../docs/COMPATIBILITY.md#inspect-development-protocol-06)
+**先核对版本。** 这里的示例使用 0.6.0 SDK、Host 和 Viewer。请在同一发行版中获取组件和示例。若仍在使用 0.5.2，请下载[对应版本示例](https://github.com/qqfly/frameviz/releases/tag/v0.5.2)。[升级说明](../docs/COMPATIBILITY.md#upgrading-to-06)
 
 可以从仓库运行，也可以下载[同版本示例 ZIP](DOWNLOAD.md)。使用 PyPI 安装的 SDK 时，可运行 `python -m frameviz download-examples --output ./frameviz-examples`，然后进入解压目录。
 

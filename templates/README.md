@@ -1,6 +1,6 @@
 # Application template
 
-The [external application template](frameviz-template-external-app/README.md) contains a Vue front end, Tauri shell, and Python/C++ backend examples for protocol 0.4.0.
+The [external application template](frameviz-template-external-app/README.md) contains a Vue front end, Tauri shell, and Python/C++ backend examples for protocol 0.6.0.
 
 Use the source-tree generator or the packaged devkit to create an application. The devkit includes local JavaScript SDK tarballs; Python and C++ use the explicit local wheel/install prefix. See the [installation guide](../docs/INSTALLATION.md) and the template README for business authentication and runtime configuration.
 

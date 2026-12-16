@@ -4,7 +4,7 @@ project(FrameVizCppExamples LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(frameviz 0.5.0 CONFIG QUIET)
+find_package(frameviz 0.6.0 CONFIG QUIET)
 if(NOT TARGET frameviz::cpp)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../packages/frameviz-cpp/CMakeLists.txt")
         add_subdirectory(../../packages/frameviz-cpp frameviz-cpp-build)

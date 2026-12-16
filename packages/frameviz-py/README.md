@@ -8,7 +8,7 @@ Watch a live Python session build the scene one command at a time. The commands 
 
 ## Install
 
-FrameViz requires Python 3.9 or newer. On Apple Silicon macOS and x86-64 Ubuntu 22.04 or 24.04, the 0.5.2 wheel includes the local Host and browser Viewer.
+FrameViz requires Python 3.9 or newer. On Apple Silicon macOS and x86-64 Ubuntu 22.04 or 24.04, the 0.6.0 wheel includes the local Host and browser Viewer.
 
 ```sh
 python -m pip install frameviz
@@ -50,6 +50,21 @@ The [SO-101 example](https://github.com/qqfly/frameviz/blob/main/examples/python
 ![A Vue slider sends a move through a C++ backend. Python attaches to the same view and moves the same box.](https://raw.githubusercontent.com/qqfly/frameviz/main/docs/media/vue-cpp-python-attach.webp)
 
 The Vue slider moves a box in a scene created by C++. Python then attaches to the running view with `fv.connect()` and moves the same box again. The embedded viewport shows both updates. [Vue and C++ example](https://github.com/qqfly/frameviz/blob/main/examples/apps/simple_slider/README.md)
+
+## Inspect a running scene
+
+A second Python session can inspect a View created by Python or C++. Run `fv.list_views()`, choose the intended View and substitute its ID below.
+
+```python
+import frameviz as fv
+source = fv.connect(view_id="v_1")
+print(source.describe_scene(include_bounds=True))
+side = fv.open(share_scene=source, title="Inspection")
+```
+
+Rotate the new camera without disturbing the first one. Both Views share 3D edits. When finished, call `side.close()` and `source.close()`. If a mesh is missing, use `source.get_model_status([handle])` to check its original page. [See the debugging examples](https://github.com/qqfly/frameviz/tree/main/examples/python/07_debugging).
+
+Upgrade the SDK, Host and Viewer together. Version 0.6 cannot connect to a 0.5 runtime.
 
 ## Share a scene
 

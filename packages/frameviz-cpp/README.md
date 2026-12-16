@@ -1,10 +1,10 @@
 # FrameViz C++ SDK
 
-Release: `0.5.2`. Wire protocol: `0.5.0`. The SDK is C++17, uses IXWebSocket for transport, and includes nlohmann/json. First-party source is MIT, copyright qqfly; preserve bundled third-party notices.
+FrameViz 0.6.0 uses protocol 0.6.0. Recompile your C++17 application against the matching SDK. The SDK includes nlohmann/json and uses IXWebSocket for transport. First-party code is MIT licensed, copyright qqfly. Preserve the third-party notices.
 
 See [prebuilt SDK downloads](../../docs/INSTALLATION.md#c-sdk) and [source installation](../../docs/INSTALLATION.md#source-and-standalone-installations). Configure consumers with `-DCMAKE_PREFIX_PATH=/your/frameviz-sdk`, `find_package(frameviz CONFIG REQUIRED)`, and `target_link_libraries(app PRIVATE frameviz::cpp)`.
 
-The client obtains a token only from explicit configuration or a matching discovery endpoint. `FRAMEVIZ_AUTH_TOKEN` provides a session token and `FRAMEVIZ_DISCOVERY_PATH` selects an explicit discovery record. Use the matching runtime release. Wire compatibility follows the [0.5 protocol series](../../docs/COMPATIBILITY.md). Camera/pick queries require a live viewer and return errors when unavailable. Ordinary event subscriptions need consumption; synchronous query replies do not require a hidden polling loop.
+The client obtains a token only from explicit configuration or a matching discovery endpoint. `FRAMEVIZ_AUTH_TOKEN` provides a session token and `FRAMEVIZ_DISCOVERY_PATH` selects an explicit discovery record. Use the matching runtime release. Wire compatibility follows the [0.6 protocol series](../../docs/COMPATIBILITY.md). Camera/pick queries require a live viewer and return errors when unavailable. Ordinary event subscriptions need consumption; synchronous query replies do not require a hidden polling loop.
 
 The public headers are under `include/frameviz`. Use a dedicated Host and synthetic data for integration tests; regular gtest counts include skipped and disabled cases, which must be reported separately. See [validation](../../docs/VALIDATION.md) and [API](../../docs/API_Definition.md).
 

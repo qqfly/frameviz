@@ -49,6 +49,19 @@ edit('packages/frameviz-server/src/websocket.rs',[[/const PROTOCOL_VERSION: &str
 edit('packages/frameviz-cpp/include/frameviz/types.hpp',[[/constexpr const char \*PROTOCOL_VERSION = "[\d.]+";/,`constexpr const char *PROTOCOL_VERSION = "${version}";`],[/constexpr const char \*MIN_COMPATIBLE_VERSION = "[\d.]+";/,`constexpr const char *MIN_COMPATIBLE_VERSION = "${min}";`]])
 edit('packages/frameviz-cpp/CMakeLists.txt',[[/project\(frameviz-cpp VERSION [\d.]+ LANGUAGES CXX\)/,`project(frameviz-cpp VERSION ${releaseBase} LANGUAGES CXX)`]])
 edit('packages/frameviz-web-viewer/index.html',[[/const PROTOCOL_VERSION = '[\d.]+';/,`const PROTOCOL_VERSION = '${version}';`]])
+// Keep standalone consumers in sync even when the source-tree fallback
+// lets an obsolete find_package() constraint pass a local build.
+for (const file of [
+ 'examples/cpp/CMakeLists.txt',
+ 'examples/apps/simple_slider/cpp/CMakeLists.txt',
+ 'examples/apps/urdf_robot/cpp/CMakeLists.txt',
+ 'templates/frameviz-template-external-app/cpp/CMakeLists.txt',
+]) {
+ edit(file,[[/find_package\(frameviz [\d.]+(?= )/, 'find_package(frameviz '+releaseBase]])
+}
+edit('templates/frameviz-template-external-app/package.json',[
+ [/"@frameviz\/vue": "[^"]+"/, '"@frameviz/vue": "' + release + '"'],
+])
 function walk(dir) {
  for(const entry of fs.readdirSync(dir,{withFileTypes:true})) {
   if(entry.isSymbolicLink() || ['node_modules','.cache','.venv','.local','target','build','dist','dist-acceptance','.git'].includes(entry.name))continue

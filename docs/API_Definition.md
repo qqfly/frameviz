@@ -1,4 +1,4 @@
-# FrameViz API Definition · 0.6 development
+# FrameViz API Definition · 0.6.0
 
 Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中的 0.5 协议号需要随客户端一起升级。
 
@@ -9,6 +9,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 本文档定义 **Client** 与 **Host** 之间通过 **WebSocket** 传输的协议。
 
 ## 0. 核心变更 Decision Record
+- **v0.6.0** 新增显示批次、独立视图输入与模型状态查询。
 - **v0.3.2 (Minor)**:
   - 新增 **Embedded Viewer Registration** (`register_viewer`, `get_viewer_by_name`, `list_registered_viewers`)。
   - 支持嵌入式 UI 场景，前端 Viewer 可通过名称注册，Python SDK 可按名称获取 Viewer。
@@ -24,10 +25,10 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 ---
 
 ## 1. 通用协议包络
-**保持 v0.2.x 结构不变**。
+示例使用 0.6.0 协议。
 
 ### 1.1 基础约定 (@MUST)
-- **Protocol Version**: `"0.5.0"`
+- **Protocol Version**: `"0.6.0"`
 - **Compatibility**: 同一 `major.minor` 内的补丁版本互通；缺失、格式错误或不同主/次版本在执行命令前以 `ERR_PROTOCOL_VERSION` 拒绝，并说明应升级运行环境还是 SDK/Viewer。精确格式及发现文件规则见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 - **Coordinate System**: 右手系 Z-up，单位：米。
 - **Colors**: 
@@ -45,7 +46,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 **Command (Client -> Host)**
 ```json
 {
-  "protocol_version": "0.5.0",
+  "protocol_version": "0.6.0",
   "type": "cmd",
   "id": "c_1",
   "name": "command_name",
@@ -56,7 +57,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 **Response (Host -> Client)**
 ```json
 {
-  "protocol_version": "0.5.0",
+  "protocol_version": "0.6.0",
   "type": "resp",
   "id": "c_1",
   "ok": true,
@@ -68,7 +69,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 **Error Response (ok=false)**
 ```json
 {
-  "protocol_version": "0.5.0",
+  "protocol_version": "0.6.0",
   "type": "resp",
   "id": "c_1",
   "ok": false,
@@ -91,7 +92,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 **Event (Host -> Client)**
 ```json
 {
-  "protocol_version": "0.5.0",
+  "protocol_version": "0.6.0",
   "type": "event",
   "name": "event_name",
   "data": {}
@@ -290,7 +291,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 
 #### 3.2.2 `add_points`
 
-开发协议支持 `update_points`。传入 scene_id、handle 和完整的 positions 或 chunks，也可传入 size、统一 color 或每点 colors。成功返回同一 handle 和递增的 data_seq。创建及替换细节见 [动态几何](INSPECT.md#动态几何)。
+0.6 协议支持 `update_points`。传入 scene_id、handle 和完整的 positions 或 chunks，也可传入 size、统一 color 或每点 colors。成功返回同一 handle 和递增的 data_seq。创建及替换细节见 [动态几何](INSPECT.md#动态几何)。
 
 - args:
 ```json
@@ -762,7 +763,7 @@ Mask 位定义:
 ### 3.7 拾取配置 (Picking) @NEW
 
 #### 3.7.1 `set_pick_config`
-配置当前 View 的拾取行为。未指定的字段保持原值。开发分支的 Host 会保留配置，配套 Viewer 初次打开、刷新和重连时从该 View 恢复。0.5.2 的运行时需要在 Viewer 就绪后重新设置。拾取配置不包含上一次的命中结果。
+配置当前 View 的拾取行为。未指定的字段保持原值。0.6 Host 会保留配置，配套 Viewer 初次打开、刷新和重连时从该 View 恢复。0.5.2 的运行时需要在 Viewer 就绪后重新设置。拾取配置不包含上一次的命中结果。
 - args:
 ```json
 {
