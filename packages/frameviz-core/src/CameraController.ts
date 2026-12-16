@@ -39,6 +39,7 @@ export class CameraController {
   private orbit: OrbitControls;
   private readonly orbitUp: THREE.Vector3;
   private animationFrame: number | undefined;
+  private animationDeadline: number | undefined;
 
   get controls(): OrbitControls { return this.orbit; }
   private camera: RenderCamera;
@@ -147,7 +148,9 @@ export class CameraController {
 
   private cancelAnimation(): void {
     if (this.animationFrame !== undefined) cancelAnimationFrame(this.animationFrame);
+    if (this.animationDeadline !== undefined) window.clearTimeout(this.animationDeadline);
     this.animationFrame = undefined;
+    this.animationDeadline = undefined;
   }
 
   /**
@@ -215,18 +218,20 @@ export class CameraController {
     this.cancelAnimation();
     const startTime = Date.now();
 
-    const animate = () => {
-      const elapsed = Date.now() - startTime;
-      const t = Math.min(elapsed / duration, 1);
+    const animate = (finish = false) => {
+      const t = finish ? 1 : Math.min((Date.now() - startTime) / duration, 1);
+      if (t < 1) this.animationFrame = requestAnimationFrame(() => animate());
+      else this.cancelAnimation();
       const eased = 1 - Math.pow(1 - t, 3); // Ease out cubic
 
       this.camera.position.lerpVectors(startPos, endPos, eased);
       this.controls.target.lerpVectors(startTarget, endTarget, eased);
       this.controls.update();
-
-      this.animationFrame = t < 1 ? requestAnimationFrame(animate) : undefined;
     };
 
+    // An occluded View can still answer SDK queries while frames are paused.
+    // Finish the existing transition without waiting for a repaint.
+    this.animationDeadline = window.setTimeout(() => animate(true), duration);
     animate();
   }
 
