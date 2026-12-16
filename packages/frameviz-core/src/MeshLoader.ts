@@ -18,9 +18,15 @@ export class MeshLoader {
       manager.onLoad = resolve;
       manager.onError = () => reject(new Error("A model resource failed to load"));
     });
+    // FileLoader shares in-flight downloads by URL. Only the first caller's
+    // manager sees that download. Count each handle's own parse so even a
+    // coalesced request completes, after any textures registered during parsing.
+    const parse = "frameviz:parse";
+    manager.itemStart(parse);
     const model = ext === "dae" ? this.loadCollada(url, options, manager)
                                : this.loadStl(url, options, manager);
-    return Promise.all([model, resources]).then(([object]) => object);
+    const [object] = await Promise.all([model.finally(() => manager.itemEnd(parse)), resources]);
+    return object;
   }
 
   private loadCollada(url: string, options: MeshLoadOptions,

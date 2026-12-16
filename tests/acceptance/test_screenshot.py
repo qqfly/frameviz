@@ -92,7 +92,10 @@ def test_screenshot_waits_for_delayed_mesh_and_reports_missing_model(tree_viz):
         url = f"http://127.0.0.1:{server.server_port}"
         viz.set_view_config(show_axes=False, background="white")
         viz.set_camera_view(eye=[.8, -.8, .7], target=[0, 0, 0], fov=35)
+        # The capture page replays two handles in one snapshot. Three.js
+        # coalesces their HTTP fetch, but both loads must finish.
         viz.load_mesh(url + "/ready.stl", color="red", scale=[2, 2, 2])
+        viz.load_mesh(url + "/ready.stl", pos=[.2, 0, 0], color="blue")
         with ThreadPoolExecutor(max_workers=1) as pool:
             pending = pool.submit(viz.screenshot, width=480, height=320)
             try:

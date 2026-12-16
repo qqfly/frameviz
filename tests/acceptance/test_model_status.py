@@ -86,11 +86,7 @@ def test_late_observer_original_page_and_model_bounds(browser_runtime, standalon
         source.close()
 
 
-def test_dae_internal_transform_and_reloaded_page(browser_runtime):
-    _, opened, _ = browser_runtime
-    source = fv.open(window_mode=1, timeout=4)
-    page = opened[0]
-    dae = """<COLLADA version="1.4.1">
+TRIANGLE_DAE = """<COLLADA version="1.4.1">
       <asset><unit meter="1"/><up_axis>Y_UP</up_axis></asset>
       <library_geometries><geometry id="triangle"><mesh>
         <source id="xyz"><float_array id="coords" count="9">0 0 0 1 0 0 0 2 0</float_array>
@@ -103,6 +99,83 @@ def test_dae_internal_transform_and_reloaded_page(browser_runtime):
       </node></visual_scene></library_visual_scenes>
       <scene><instance_visual_scene url="#scene"/></scene>
     </COLLADA>"""
+
+
+@pytest.mark.parametrize('status', [200, 404])
+def test_concurrent_mesh_handles_and_snapshot_replay(browser_runtime, status):
+    _, opened, errors = browser_runtime
+    viz = fv.open(window_mode=1)
+    page = opened[0]
+    requests = []
+    page.route('**/finger.stl', lambda route: requests.append(route))
+    try:
+        root = viz.add_node(position=[5, 0, 0])
+        fingers = [viz.load_mesh('/finger.stl', pos=[x, 0, 0], parent=root) for x in (-1, 1)]
+        for replay in (False, True):
+            if replay:
+                page.reload()
+            # Hold the HTTP response until both handles are awaiting this one URL.
+            page.wait_for_function("""hs => hs.every(h =>
+                window.__FRAMEVIZ_CORE__?.pendingLoads.has(h))""", arg=fingers, timeout=5000)
+            assert len(requests) == 1
+            requests.pop().fulfill(status=status, body=TRIANGLE, content_type='model/stl')
+            page.wait_for_function("""hs => hs.every(h =>
+                !window.__FRAMEVIZ_CORE__.pendingLoads.has(h))""", arg=fingers, timeout=5000)
+            rows = viz.get_model_status(fingers)
+            assert [rows[h]['load_status'] for h in fingers] == ['ready' if status == 200 else 'failed'] * 2
+            if status == 200:
+                assert [rows[h]['world_bounds']['min'][0] for h in fingers] == [4, 6]
+        if status == 200:
+            viz.reset_camera('fit_object', root)
+            page.wait_for_function("""() => Math.abs(
+                window.__FRAMEVIZ_CORE__.cameraController.controls.target.x - 5.5) < 1e-5""",
+                timeout=4000)
+        assert not errors
+    finally:
+        viz.close()
+
+
+def test_coalesced_collada_still_waits_for_texture(browser_runtime):
+    _, opened, _ = browser_runtime
+    viz = fv.open(window_mode=1)
+    page = opened[0]
+    # A texture registered during parsing must keep each handle pending even
+    # if the two loaders share the top-level FileLoader request.
+    dae = TRIANGLE_DAE.replace('<library_geometries>', """
+      <library_images><image id="img"><init_from>missing.png</init_from></image></library_images>
+      <library_effects><effect id="paint"><profile_COMMON>
+        <newparam sid="surface"><surface type="2D"><init_from>img</init_from></surface></newparam>
+        <newparam sid="sampler"><sampler2D><source>surface</source></sampler2D></newparam>
+        <technique sid="std"><phong><diffuse><texture texture="sampler" texcoord="uv"/>
+        </diffuse></phong></technique>
+      </profile_COMMON></effect></library_effects>
+      <library_materials><material id="coat"><instance_effect url="#paint"/></material></library_materials>
+      <library_geometries>""")
+    models, textures = [], []
+    page.route('**/coated.dae', lambda route: models.append(route))
+    page.route('**/missing.png', lambda route: textures.append(route))
+    try:
+        handles = [viz.load_mesh('/coated.dae') for _ in range(2)]
+        page.wait_for_function('() => window.__FRAMEVIZ_CORE__.pendingLoads.size === 2', timeout=5000)
+        assert len(models) == 1
+        with page.expect_request('**/missing.png', timeout=5000):
+            models[0].fulfill(body=dae, content_type='model/vnd.collada+xml')
+        page.wait_for_function("() => document.readyState === 'complete'")
+        assert {row['load_status'] for row in viz.get_model_status(handles).values()} == {'loading'}
+        assert textures
+        for route in textures:
+            route.fulfill(status=404)
+        page.wait_for_function('() => window.__FRAMEVIZ_CORE__.pendingLoads.size === 0', timeout=5000)
+        assert {row['load_status'] for row in viz.get_model_status(handles).values()} == {'failed'}
+    finally:
+        viz.close()
+
+
+def test_dae_internal_transform_and_reloaded_page(browser_runtime):
+    _, opened, _ = browser_runtime
+    source = fv.open(window_mode=1, timeout=4)
+    page = opened[0]
+    dae = TRIANGLE_DAE
     page.route('**/triangle.dae', lambda route: route.fulfill(body=dae, content_type='model/vnd.collada+xml'))
     try:
         root = source.add_node(position=[3,0,0])
