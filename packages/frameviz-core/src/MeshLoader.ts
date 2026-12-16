@@ -71,7 +71,14 @@ export class MeshLoader {
             }
             mesh.material = Array.isArray(mesh.material) ? converted : converted[0];
           });
-          resolve(model);
+          // The synthetic COLLADA scene root carries the file's unit and,
+          // for Z_UP, Three.js's conversion to Y-up. Keep FrameViz's existing
+          // file axes and all authored node transforms. The outer group owns
+          // the public pose and geometry scale, separate from asset units.
+          model.quaternion.identity();
+          const drawable = new THREE.Group();
+          drawable.add(model);
+          resolve(drawable);
         },
         undefined,
         (err) => reject(err ?? new Error(`Failed to load DAE: ${url}`))

@@ -197,6 +197,64 @@ def test_dae_internal_transform_and_reloaded_page(browser_runtime):
         source.close()
 
 
+@pytest.mark.parametrize('sdk', ['python', 'cpp'])
+def test_millimetre_collada_preserves_file_axes_and_applies_scale_once(browser_runtime, standalone, sdk):
+    binary = os.environ.get('FRAMEVIZ_CPP_INSPECT')
+    if sdk == 'cpp' and not binary:
+        pytest.skip('Set FRAMEVIZ_CPP_INSPECT to the compiled inspect harness')
+    _, opened, errors = browser_runtime
+    viz = fv.open(window_mode=1, timeout=4)
+    page = opened[0]
+    dae = (TRIANGLE_DAE.replace('meter="1"', 'meter="0.001"').replace('Y_UP', 'Z_UP')
+           .replace('0 0 0 1 0 0 0 2 0', '0 0 0 1000 0 0 0 2000 0')
+           .replace('<translate>1 2 3', '<translate>100 200 300'))
+    url = '/millimetres.dae'
+    page.route('**' + url, lambda route: route.fulfill(body=dae, content_type='model/vnd.collada+xml'))
+
+    def check(handle, low, high):
+        row = viz.get_model_status([handle])[handle]
+        assert row['load_status'] == 'ready'
+        assert row['world_bounds']['min'] == pytest.approx(low)
+        assert row['world_bounds']['max'] == pytest.approx(high)
+
+    try:
+        if sdk == 'cpp':
+            result = subprocess.run([binary, 'load-dae', viz.view_id, url],
+                env=dict(os.environ, FRAMEVIZ_HOST=standalone[0]['ws_url']),
+                text=True, capture_output=True, timeout=10, check=True)
+            normal, scaled = json.loads(result.stdout)
+        else:
+            normal = viz.load_mesh(url)
+            scaled = viz.load_mesh(url, scale=[2, 3, 4])
+        child = viz.add_node(parent=scaled, position=[1, 0, 0])
+        for reload in (False, True):
+            if reload:
+                page.reload()
+            page.wait_for_function('hs=>hs.every(h=>window.__FRAMEVIZ_CORE__?.objects.has(h))',
+                                   arg=[normal, scaled], timeout=5000)
+            check(normal, [.1, .2, .3], [1.1, 2.2, .3])
+            check(scaled, [.2, .6, 1.2], [2.2, 6.6, 1.2])
+            # Cross-check actual transformed vertices independently of the status cache.
+            vertices = page.evaluate("""h => {
+              const obj = window.__FRAMEVIZ_CORE__.objects.get(h);
+              const mesh = obj.getObjectByProperty('isMesh', true);
+              const pos = mesh.geometry.getAttribute('position');
+              return Array.from({length: pos.count}, (_, i) =>
+                mesh.localToWorld(mesh.position.clone().fromBufferAttribute(pos, i)).toArray());
+            }""", scaled)
+            for vertex, expected in zip(sorted(vertices), [[.2,.6,1.2], [.2,6.6,1.2], [2.2,.6,1.2]]):
+                assert vertex == pytest.approx(expected)
+            assert len(vertices) == 3
+        viz.set_geometry_scale(scaled, [3, 4, 5])
+        half = 0.5 ** 0.5
+        viz.set_transform(scaled, position=[2, 1, 0], quaternion=[half, 0, 0, half])
+        check(scaled, [2.3, -.5, .8], [5.3, -.5, 8.8])
+        assert viz.get_transform(child, space='world')['position'] == pytest.approx([3,1,0])
+        assert not errors
+    finally:
+        viz.close()
+
+
 def test_model_query_errors_are_distinct(lab):
     v = lab()
     m = v.load_mesh('/example.stl')

@@ -9,6 +9,14 @@ using namespace frameviz;
 int main(int argc, char **argv) try {
   const std::string url = std::getenv("FRAMEVIZ_HOST"), mode = argv[1];
   std::string line;
+  if (mode == "load-dae") {
+    auto source = Viz::connect(url, argv[2]);
+    auto normal = source->loadMesh(argv[3]);
+    auto scaled = source->loadMesh(argv[3], {0, 0, 0}, {0, 0, 0, 1}, {2, 3, 4});
+    std::cout << json::array({normal, scaled}).dump() << std::endl;
+    source->close();
+    return 0;
+  }
   if (mode == "models") {
     auto observer = Viz::connect(url, argv[2]);
     std::vector<Handle> handles(argv + 3, argv + argc);
