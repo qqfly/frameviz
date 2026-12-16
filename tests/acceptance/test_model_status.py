@@ -1,0 +1,196 @@
+"""Read an existing page's model state. Never open a replacement renderer."""
+from concurrent.futures import ThreadPoolExecutor
+import json
+import os
+import subprocess
+
+import pytest
+import frameviz as fv
+from test_browser_reuse import browser_runtime, standalone
+from test_inspect import lab, receive, send
+from test_lan_viewer import lan_host, remote_auth
+
+TRIANGLE = """solid example
+facet normal 0 0 1
+outer loop
+vertex 0 0 0
+vertex 1 0 0
+vertex 0 1 0
+endloop
+endfacet
+endsolid example
+"""
+
+
+def test_late_observer_original_page_and_model_bounds(browser_runtime, standalone):
+    context, opened, errors = browser_runtime
+    source = fv.open(window_mode=1, timeout=4)
+    page = opened[0]
+    routes = []
+    page.route('**/example.stl', lambda route: routes.append(route))
+    page.route('**/absent.stl*', lambda route: route.fulfill(status=404))
+    parent = source.add_node(position=[2, 0, 0])
+    source.add_box(position=[10,0,0], parent=parent)
+    model = source.load_mesh('/example.stl', scale=[2,3,1], parent=parent)
+    source.add_box(parent=model, position=[90,0,0])
+    bad = source.load_mesh('/absent.stl?key=test-credential#private')
+    unknown = source.load_mesh('/example.obj?signature=test-credential')
+    try:
+        page.wait_for_function('h=>window.__FRAMEVIZ_CORE__.getRenderStatus().failed.includes(h)', arg=bad)
+        assert routes
+        late = fv.connect(view_id=source.view_id)
+        try:
+            rows = late.get_model_status([model, bad, unknown])
+            assert rows[model] == dict(load_status='loading', error=None, world_bounds=None)
+            assert rows[bad]['load_status'] == 'failed' and rows[bad]['error']
+            assert rows[unknown]['error'] == 'Unsupported mesh format'
+            assert 'test-credential' not in json.dumps(rows)
+            initial = source.get_camera_pose()
+            source.reset_camera('fit_object', parent)
+            page.wait_for_timeout(450)
+            for field, value in source.get_camera_pose().items():
+                assert value == pytest.approx(initial[field], abs=1e-10)
+            routes.pop().fulfill(body=TRIANGLE, content_type='model/stl')
+            page.wait_for_function('h=>window.__FRAMEVIZ_CORE__.objects.has(h)', arg=model)
+            page.wait_for_timeout(420)
+            for field, value in source.get_camera_pose().items():
+                assert value == pytest.approx(initial[field], abs=1e-10)
+            ready = late.get_model_status([model])[model]
+            assert ready == dict(load_status='ready', error=None,
+                                 world_bounds=dict(min=[2,0,0], max=[4,3,0]))
+            source.set_visible(model, False)
+            source.set_transform(parent, position=[4, 1, 2])
+            moved = late.get_model_status([model, bad])
+            assert moved[model]['world_bounds'] == dict(min=[4,1,2], max=[6,4,2])
+            assert page.evaluate('h=>{const c=window.__FRAMEVIZ_CORE__; return c.modelBounds.has(c.objects.get(h))}',model)
+            binary = os.environ.get('FRAMEVIZ_CPP_INSPECT')
+            if binary:
+                child = subprocess.run([binary, 'models', source.view_id, model, bad],
+                    env=dict(os.environ, FRAMEVIZ_HOST=standalone[0]['ws_url']),
+                    capture_output=True, text=True, timeout=10, check=True)
+                assert json.loads(child.stdout) == moved
+            second = context.new_page()
+            second.goto(source.get_viewer_url())
+            second.wait_for_function('h=>window.__FRAMEVIZ_CORE__.frames.has(h)', arg=model)
+            with pytest.raises(RuntimeError, match='ERR_VIEWER_AMBIGUOUS'):
+                late.get_model_status([model])
+            second.close()
+            source.remove(bad)
+            page.wait_for_function('h=>!window.__FRAMEVIZ_CORE__.getRenderStatus().failed.includes(h)', arg=bad)
+            with pytest.raises(RuntimeError, match='ERR_NOT_FOUND'):
+                late.get_model_status([model,bad])
+            assert not errors
+        finally:
+            late.close()
+    finally:
+        source.close()
+
+
+def test_dae_internal_transform_and_reloaded_page(browser_runtime):
+    _, opened, _ = browser_runtime
+    source = fv.open(window_mode=1, timeout=4)
+    page = opened[0]
+    dae = """<COLLADA version="1.4.1">
+      <asset><unit meter="1"/><up_axis>Y_UP</up_axis></asset>
+      <library_geometries><geometry id="triangle"><mesh>
+        <source id="xyz"><float_array id="coords" count="9">0 0 0 1 0 0 0 2 0</float_array>
+          <technique_common><accessor source="#coords" count="3" stride="3"/></technique_common></source>
+        <vertices id="vertices"><input semantic="POSITION" source="#xyz"/></vertices>
+        <triangles count="1"><input semantic="VERTEX" source="#vertices" offset="0"/><p>0 1 2</p></triangles>
+      </mesh></geometry></library_geometries>
+      <library_visual_scenes><visual_scene id="scene"><node id="part">
+        <translate>1 2 3</translate><instance_geometry url="#triangle"/>
+      </node></visual_scene></library_visual_scenes>
+      <scene><instance_visual_scene url="#scene"/></scene>
+    </COLLADA>"""
+    page.route('**/triangle.dae', lambda route: route.fulfill(body=dae, content_type='model/vnd.collada+xml'))
+    try:
+        root = source.add_node(position=[3,0,0])
+        h = source.load_mesh('/triangle.dae', parent=root)
+        for reload in (False, True):
+            if reload:
+                page.reload()
+            page.wait_for_function('h=>window.__FRAMEVIZ_CORE__?.objects.has(h)', arg=h, timeout=4000)
+            assert source.get_model_status([h])[h]['world_bounds'] == {'min':[4,2,3], 'max':[5,4,3]}
+        half = 0.5 ** 0.5
+        source.set_transform(root, position=[0,0,1], quaternion=[0,0,half,half])
+        box = source.get_model_status([h])[h]['world_bounds']
+        assert box['min'] == pytest.approx([-4,1,4])
+        assert box['max'] == pytest.approx([-2,2,4])
+        source.clear()
+        with pytest.raises(RuntimeError, match='ERR_NOT_FOUND'):
+            source.get_model_status([h])
+    finally:
+        source.close()
+
+
+def test_model_query_errors_are_distinct(lab):
+    v = lab()
+    m = v.load_mesh('/example.stl')
+    for invalid in (m, [], [m,m], [None], [''], [str(i) for i in range(129)]):
+        with pytest.raises(ValueError):
+            v.get_model_status(invalid)
+    for h, code in ((m, 'ERR_VIEWER_UNAVAILABLE'), (v.add_box(), 'ERR_INVALID_TYPE'),
+                    ('missing', 'ERR_NOT_FOUND'), (lab().load_mesh('x.stl'), 'ERR_INVALID_SCOPE')):
+        with pytest.raises(RuntimeError, match=code):
+            v.get_model_status([h])
+    lab.page(v.view_id)
+    with pytest.raises(RuntimeError, match='ERR_UNSUPPORTED'):
+        v.get_model_status([m])
+
+
+@pytest.mark.parametrize('change', ['none', 'remove', 'rebind', 'disconnect', 'switch', 'timeout', 'ambiguous', 'invalid'])
+def test_correlated_model_reply(lab, change):
+    source, other = lab(), lab()
+    h = source.load_mesh('x.stl')
+    viewer, snapshot = lab.page(source.view_id, session='status', model_status=True)
+    wrong, wrong_snapshot = lab.page(other.view_id, model_status=True)
+    observer = lab(view=source.view_id)
+    with ThreadPoolExecutor(1) as pool:
+        pending = pool.submit(observer.get_model_status, [h])
+        request = receive(viewer, 'sync')
+        assert request['command'] == 'get_model_status'
+        reply = dict(request_id=request['args']['request_id'], view_id=source.view_id,
+                     models={h:dict(load_status='failed',error='https://local/?secret=test')})
+        send(wrong, wrong_snapshot, 'model_status_response', reply)
+        assert other.is_object_alive(other.add_box())
+        assert not pending.done()
+        expected = 'ERR_VIEWER_UNAVAILABLE|ERR_VIEW_REBOUND'
+        if change == 'remove':
+            source.remove(h)
+            expected = 'ERR_NOT_FOUND'
+        if change == 'rebind':
+            source.attach_scene(other.scene_id)
+        if change == 'switch':
+            for target in (other, source):
+                lab.cmd('present_view', dict(view_id=target.view_id, browser_session='status'))
+        if change == 'disconnect':
+            viewer.close()
+        if change == 'timeout':
+            expected = 'ERR_VIEWER_TIMEOUT'
+        if change == 'ambiguous':
+            lab.page(source.view_id, model_status=True)
+            expected = 'ERR_VIEWER_AMBIGUOUS'
+        if change == 'invalid':
+            reply['models'][h] = dict(load_status='ready',world_bounds={'min':[1], 'max':[0]})
+            expected = 'ERR_INVALID_RESPONSE'
+        if change not in ('timeout','disconnect'):
+            send(viewer, snapshot, 'model_status_response', reply)
+        if change == 'none':
+            assert pending.result(4) == {h:dict(load_status='failed', error='Model loading failed',world_bounds=None)}
+            assert source._client.wait_for_event('model_status_response',timeout=.15) is None
+        else:
+            with pytest.raises(RuntimeError, match=expected):
+                pending.result(5)
+
+
+def test_lan_cannot_answer_model_queries(tmp_path):
+    with lan_host(tmp_path) as (viz, _, _):
+        h = viz.load_mesh('/example.stl')
+        ws, auth = remote_auth(viz.get_lan_view_link())
+        with ws:
+            assert auth['ok']
+            receive(ws,'scene_snapshot')
+            assert viz.is_viewer_ready()
+            with pytest.raises(RuntimeError, match='ERR_VIEWER_UNAVAILABLE'):
+                viz.get_model_status([h])

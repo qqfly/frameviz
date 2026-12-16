@@ -74,6 +74,7 @@ impl ServerState {
 
     pub(super) fn forget_view(&mut self, view: &str) {
         self.bindings.views.remove(view);
+        self.invalidate_model_queries(view);
         self.bindings.observers.retain(|_, t| t["view_id"] != view);
     }
 

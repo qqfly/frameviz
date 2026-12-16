@@ -603,7 +603,7 @@
         if (connectionStopped) { ws.close(); return; }
         const token = window.__FRAMEVIZ_AUTH_TOKEN__ || new URLSearchParams(location.hash.slice(1)).get('token');
         if (!token) { statusEl.textContent = 'Authentication token required'; ws.close(); return; }
-        ws.send(JSON.stringify({ type: 'auth', token, camera_view_v2: true }));
+        ws.send(JSON.stringify({ type: 'auth', token, camera_view_v2: true, model_status: true }));
         statusEl.textContent = `🟢 ${viewId} (waiting...)`;
         statusEl.className = 'connected';
         if (window.parent !== window) {

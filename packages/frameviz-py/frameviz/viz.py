@@ -2214,6 +2214,20 @@ class Viz:
         """Clear the current pick highlight effect."""
         self._send_command("clear_pick_highlight", {"view_id": self._view_id})
 
+    def get_model_status(self, handles: Sequence[str]) -> Dict[str, Dict[str, Any]]:
+        """Query 1–128 distinct load_mesh handles on this View's sole interactive page.
+
+        Each row has load_status, error and world_bounds. A ready mesh may have
+        no finite geometry or be hidden. Unavailable/ambiguous pages and timeouts
+        raise a protocol error and never imply a failed load.
+        """
+        if (isinstance(handles, (str, bytes)) or not isinstance(handles, Sequence)
+                or not 1 <= len(handles) <= 128
+                or not all(isinstance(h, str) and h for h in handles)
+                or len(set(handles)) != len(handles)):
+            raise ValueError("Expected 1 to 128 distinct model handles")
+        return self._send_command("get_model_status", {"view_id": self._view_id, "handles": list(handles)})
+
     def get_picked_info(self) -> Dict[str, Any]:
         """Get information about the last picked point/object.
 

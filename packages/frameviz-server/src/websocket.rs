@@ -249,6 +249,7 @@ struct ClientState {
     authenticated: bool,  // P0-2: Track authentication status
     viewer_initialized: bool,
     camera_v2: bool,
+    model_status: bool,
     camera_input_since: u64,
     read_only: bool,
 }
@@ -266,11 +267,13 @@ struct LanGrant {
 }
 
 mod bindings;
+mod model_status;
 pub use bindings::{native_child_closed, native_view_key};
 
 struct ServerState {
     control_port: Option<u16>,
     bindings: bindings::Bindings,
+    model_queries: HashMap<String, model_status::Query>,
     host: Host,
     clients: HashMap<usize, ClientState>,
     next_client_id: usize,
@@ -297,6 +300,7 @@ impl ServerState {
             host,
             control_port: diagnostics.control_port,
             bindings: Default::default(),
+            model_queries: HashMap::new(),
             clients: HashMap::new(),
             next_client_id: 1,
             closing: false,
@@ -327,6 +331,7 @@ impl ServerState {
 
     fn remove_client(&mut self, id: usize) {
         if let Some(client) = self.clients.remove(&id) {
+            self.model_queries.retain(|_, query| query.requester != id);
             if let Some(view) = client.view_id.as_deref().filter(|_| client.viewer_initialized) {
                 self.publish_viewer_status(view, client.scene_id.as_deref());
             }
@@ -381,6 +386,7 @@ impl ServerState {
     }
 
     fn publish_viewer_status(&mut self, view: &str, former_scene: Option<&str>) {
+        self.invalidate_model_queries(view);
         let ready = self.viewer_ready(view);
         let changed = if ready {
             self.ready_views.insert(view.to_owned())
@@ -679,7 +685,7 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
                 sender: sender.clone(),
                 pending_upload: None,
                 authenticated: false,
-                viewer_initialized: false, camera_v2: false, camera_input_since: 0,
+                viewer_initialized: false, camera_v2: false, model_status: false, camera_input_since: 0,
                 read_only,
             },
         );
@@ -816,6 +822,7 @@ async fn handle_text_message(state: &SharedState, client_id: usize, text: String
                             if let Some(client) = state_guard.clients.get_mut(&client_id) {
                                 client.authenticated = true;
                                 client.camera_v2 = parsed["camera_view_v2"].as_bool() == Some(true);
+                                client.model_status = parsed["model_status"].as_bool() == Some(true);
                             }
                         }
                         // Send success response
@@ -891,6 +898,10 @@ async fn handle_text_message(state: &SharedState, client_id: usize, text: String
                         let guard = state.lock().await;
                         if guard.bindings.presentations.get(&client_id).map(String::as_str)
                             .is_none_or(|p| Some(p) != parsed["presentation"].as_str()) { return; }
+                    }
+                    if name == "model_status_response" {
+                        state.lock().await.answer_model_query(client_id, &data);
+                        return;
                     }
                     if name == "camera_view_changed" {
                         let mut guard = state.lock().await;
@@ -1100,6 +1111,14 @@ async fn handle_protocol_command(state: &SharedState, client_id: usize, mut comm
         match result {
             Ok(link) => send_ok_response(state, client_id, &command.id, link).await,
             Err(error) => send_error_response(state, client_id, &command.id, &error.code, &error.message).await,
+        }
+        return;
+    }
+
+    if name == "get_model_status" {
+        let result = state.lock().await.request_model_status(state, client_id, &command);
+        if let Err(e) = result {
+            send_error_response(state, client_id, &command.id, &e.code, &e.message).await;
         }
         return;
     }
@@ -1962,6 +1981,10 @@ async fn send_error_response(
     code: &str,
     message: &str,
 ) {
+    send_to_client(state, client_id, error_response(id, code, message)).await;
+}
+
+fn error_response(id: &str, code: &str, message: &str) -> Message {
     let payload = json!({
         "protocol_version": PROTOCOL_VERSION,
         "type": "resp",
@@ -1970,7 +1993,7 @@ async fn send_error_response(
         "result": null,
         "error": { "code": code, "message": message }
     });
-    send_to_client(state, client_id, Message::Text(payload.to_string())).await;
+    Message::Text(payload.to_string())
 }
 
 // P0-2: Send authentication response
@@ -2463,7 +2486,7 @@ mod backpressure_tests {
             client_type, view_id: view.map(str::to_owned), browser_session: view.map(str::to_owned),
             scene_id: view.map(|_| "original".into()), scene_refs: HashSet::new(),
             sender: ClientSender { queue, cancel, budget: Arc::new(Semaphore::new(CLIENT_QUEUE_BYTES)) },
-            pending_upload: None, authenticated: true, viewer_initialized: false, camera_v2: false, camera_input_since: 0, read_only: false,
+            pending_upload: None, authenticated: true, viewer_initialized: false, camera_v2: false, model_status: false, camera_input_since: 0, read_only: false,
         });
         (id, receiver, cancelled)
     }
@@ -2547,7 +2570,7 @@ mod backpressure_tests {
                 scene_id: Some("scene".into()), scene_refs: HashSet::new(),
                 sender: ClientSender { queue, cancel, budget: Arc::new(Semaphore::new(CLIENT_QUEUE_BYTES)) },
                 pending_upload: None,
-                authenticated: true, viewer_initialized: true, camera_v2: false, camera_input_since: 0, read_only,
+                authenticated: true, viewer_initialized: true, camera_v2: false, model_status: false, camera_input_since: 0, read_only,
             });
             receivers.push((receiver, cancelled));
         }

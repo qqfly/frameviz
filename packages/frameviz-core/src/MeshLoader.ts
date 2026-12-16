@@ -7,7 +7,8 @@ export interface MeshLoadOptions {
 }
 
 export class MeshLoader {
-  load(url: string, options: MeshLoadOptions = {}): Promise<THREE.Object3D> {
+  // Invalid URLs must reject through the same path as asynchronous load errors.
+  async load(url: string, options: MeshLoadOptions = {}): Promise<THREE.Object3D> {
     const ext = new URL(url, document.baseURI).pathname.split(".").pop()?.toLowerCase();
     if (ext !== "dae" && ext !== "stl") {
       return Promise.reject(new Error(`Unsupported mesh format: ${ext}`));

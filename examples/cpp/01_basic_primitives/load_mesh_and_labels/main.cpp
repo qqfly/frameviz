@@ -36,9 +36,14 @@ int main(int argc, char **argv) {
         viz->close();
         return 1;
     }
+    // Query the page again after moving. The 3D label is a separate child.
+    std::cout << "Model bounds before moving: "
+              << viz->getModelStatus({model}).at(model).at("world_bounds") << '\n';
     std::cout << "The blue model is ready. Press Enter to move it and its 3D label.\n";
     if (!interrupt.waitForEnter(*viz)) return 130;
     viz->setTransform(model, {0.9f, 0, 0}, {0, 0, 0, 1});
+    std::cout << "Model bounds after moving: "
+              << viz->getModelStatus({model}).at(model).at("world_bounds") << '\n';
     std::cout << "The screen label stays fixed. Enter to exit.\n";
     if (!interrupt.waitForEnter(*viz)) return 130;
     viz->close();

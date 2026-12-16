@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check whether an STL or DAE loaded on an already open page with `get_model_status` / `getModelStatus`. A late connection can read the model’s world bounds or a short failure reason.
+
 - Open another camera on a live scene with `fv.open(share_scene=viz)` or `Viz::open(*viz)`. Shared browser views open separately by default. Desktop and browser windows use the connected Host.
 - Fit a whole visible subtree, including a robot with an empty root. Hidden or still-loading targets leave the camera in place.
 

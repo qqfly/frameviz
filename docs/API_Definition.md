@@ -805,6 +805,21 @@ Mask 位定义:
 
 ---
 
+#### 3.7.4 `get_model_status`
+
+查询现有 View 里 `load_mesh` 模型的页面状态。SDK 发送 `{"view_id":"v_1","handles":["h_1"]}`，成功时直接收到按句柄索引的命令结果。
+
+```json
+{"h_1":{"load_status":"ready","world_bounds":{"min":[0,0,0],"max":[1,1,1]},"error":null}}
+```
+
+- 限 1–128 个不同句柄。整批校验。不存在、跨场景、非外部模型分别返回 `ERR_NOT_FOUND`、`ERR_INVALID_SCOPE`、`ERR_INVALID_TYPE`。
+- `loading`、`failed`、`unknown` 的包围盒为空。只有 `failed` 带脱敏错误分类。`ready` 也可能没有有限几何。详见[调试示例](INSPECT.md#刚加的物体在哪里)。
+- Host 只向唯一已初始化、非只读、非截图的交互 Viewer 发送带 `request_id` 的 `sync`。Viewer 在认证时声明 `model_status: true`，使用当前 presentation 回传 `model_status_response`，数据包含 `view_id`、`request_id` 和 `models`。结果只返回原请求方，页面或绑定切换后旧回复失效。
+- 没有可用页面、多个来源、旧页面缺少能力和等待三秒无响应分别报告 `ERR_VIEWER_UNAVAILABLE`、`ERR_VIEWER_AMBIGUOUS`、`ERR_UNSUPPORTED` 和 `ERR_VIEWER_TIMEOUT`。
+
+---
+
 ### 3.8 嵌入式视图注册 (Embedded Viewer Registration) @NEW
 
 用于支持嵌入式 UI 场景，允许前端 Viewer 组件向 Host 注册，并让 Python SDK 通过名称获取已注册的 Viewer。

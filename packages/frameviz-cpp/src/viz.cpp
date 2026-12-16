@@ -1,4 +1,5 @@
 #include <regex>
+#include <unordered_set>
 #include <mutex>
 #if defined(_WIN32) || defined(_WIN64)
 #include <windows.h>
@@ -1523,6 +1524,15 @@ void Viz::setPickConfig(const json &config) {
     args[key] = value;
   }
   send("set_pick_config", args);
+}
+
+json Viz::getModelStatus(const std::vector<Handle> &handles) {
+  if (handles.empty() || handles.size() > 128 ||
+      std::any_of(handles.begin(), handles.end(), [](const auto &h) { return h.empty(); }) ||
+      std::unordered_set<Handle>(handles.begin(), handles.end()).size() != handles.size()) {
+    throw std::invalid_argument("Expected 1 to 128 distinct model handles");
+  }
+  return send("get_model_status", {{"view_id", m_viewId}, {"handles", handles}});
 }
 
 json Viz::getPickedInfo() {

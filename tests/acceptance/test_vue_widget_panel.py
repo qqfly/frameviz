@@ -45,6 +45,11 @@ def test_vue_panel_can_opt_in_without_changing_default_read_write(tree_viz):
                 page = browser.new_page()
                 page.goto(f"{endpoint}?view_id={viz.view_id}&ws_port={info['port']}#token={info['token']}")
                 expect(page.get_by_text("Registered", exact=True)).to_be_visible(timeout=10000)
+                model = viz.load_mesh('/fixture.unsupported?credential=hidden')
+                page.wait_for_function('h=>window.fixtureCore.getRenderStatus().failed.includes(h)', arg=model)
+                assert viz.get_model_status([model])[model] == {
+                    'load_status': 'failed', 'error': 'Unsupported mesh format', 'world_bounds': None}
+                viz.remove(model)
                 visibility = """() => {
                     const env = window.fixtureCore.getSceneManager().getEnvironment();
                     return [env.showGrid, env.showAxes];

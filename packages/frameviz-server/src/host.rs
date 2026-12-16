@@ -344,6 +344,18 @@ impl Host {
         Ok(())
     }
 
+    pub(crate) fn check_loaded_mesh(&self, scene: &str, handle: &str) -> Result<(), HostError> {
+        let object = self.objects.get(handle)
+            .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "Unknown model handle"))?;
+        if object.scene_id != scene {
+            return Err(HostError::new("ERR_INVALID_SCOPE", "Model belongs to another scene"));
+        }
+        if object.object_type != "loaded_mesh" {
+            return Err(HostError::new("ERR_INVALID_TYPE", "Expected a load_mesh handle"));
+        }
+        Ok(())
+    }
+
     pub fn get_buffer_data(&self, buffer_id: &str) -> Option<Vec<u8>> {
         self.shared_buffer_data(buffer_id).map(|data| data.as_ref().clone())
     }

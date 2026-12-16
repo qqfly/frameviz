@@ -412,6 +412,10 @@ public:
   json getPickConfig();
   json getPickedInfo();
 
+  /// Map 1..128 distinct loadMesh handles to loading status, error and world bounds.
+  /// Requires exactly one interactive Viewer on this View.
+  json getModelStatus(const std::vector<Handle> &handles);
+
   // ─────────────────────────────────────────────────────────────────────────
   // Text
   // ─────────────────────────────────────────────────────────────────────────

@@ -7,6 +7,7 @@
 | `add_points` | `addPoints` | 整云一个句柄，初始 data_seq 为 1 |
 | `update_points(h, xyz, colors=None, size=None, color=None)` | `updatePoints(h, xyz, colors, size, uniformColor)` | 新批次。C++ 的 xyz 是扁平 float 数组。两端可传空数组 |
 | `update_instances` | `updateInstances` | 位置、四元数、缩放更新批次，纯颜色和透明度返回原批次 |
+| `get_model_status([h])` | `getModelStatus({h})` | 查询当前 View 的唯一交互页面，按句柄返回外部模型加载状态及世界包围盒 |
 | `get_picked_info()` | `getPickedInfo()` | 请求在线 Viewer 的最近一次命中，离线或超时报错 |
 | `list_objects()` | `listObjects()` | 场景对象列表 |
 | `describe_scene(include_bounds=False)` | `describeScene(false)` | 文字树、位姿、标签、可见性、批次、相机、控件和本 View 的二维标注 |
@@ -34,6 +35,24 @@ for (const auto &row : samples) {
 先在原 View 做只读检查。用 `get_display_state(include_bounds=True)` 查看句柄、父子关系、有效可见性、世界位姿和可用的包围盒。若一个预计长 1 m 的物体只占 1 mm，回到应用检查模型单位和几何缩放。确认相机深度与裁剪范围后再判断，物体边长本身不决定近裁剪。需要时在独立机位显式指定 `clipping=[near, far]`。
 
 世界轴对齐盒由局部盒变换而来，旋转后可能偏大。Host 记录的窗口尺寸也可能与实时画布不同。它们适合排查数量级以及明显出画的问题，无法证明某个像素可见或物体一定被遮挡。
+
+对于 `load_mesh` 的 STL 或 DAE，在**原页面**上查询加载结果。新开 View 或后台截图会重新请求资源，无法说明原页面当时发生了什么。即使后来才接入、错过了加载事件，也可以查询。
+
+```python
+# h 是 load_mesh 返回的句柄。接入已有窗口时可从 list_objects() 中找到它。
+row = viz.get_model_status([h])[h]
+print(row["load_status"], row["error"], row["world_bounds"])
+```
+
+```cpp
+auto row = viz->getModelStatus({h}).at(h);
+std::cout << row.dump(2) << '\n';
+```
+
+- `loading` 表示仍在加载，可稍后重查。`failed` 附带简短的错误分类，浏览器有时无法区分跨域限制、网络故障和资源丢失。`unknown` 表示页面缺少可用的加载记录。
+- `ready` 表示资源加载完成。隐藏模型仍可能有包围盒，无有效几何时为 `null`。模型自身的世界包围盒包括文件内部变换，不包括通过场景树挂上的其他对象。
+- 每次查询传 1 到 128 个不同的模型句柄。多个页面打开同一个 View 时，保留希望诊断的那个页面。不同 View 共享同一 Scene 不会产生歧义。离线、超时、不支持或绑定失效时，原页面加载结论仍然未知。
+- 记录查询的 View、场景绑定和采样时段。场景运动期间，两次查询可能看到不同姿态。参考[模型与文字案例](../examples/README.md#模型与文字)。
 
 用户想换角度检查时，可在旁边新开一个独立机位。以下假设已取得原来的 `viz` 和目标节点 `root`。
 

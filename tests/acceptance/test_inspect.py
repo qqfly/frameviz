@@ -31,12 +31,12 @@ def lab(tmp_path, monkeypatch):
             stack.callback(viz._client.close)
             return viz
 
-        def page(view, session=''):
+        def page(view, session='', model_status=False):
             url = info['ws_url'] + '?type=viewer&view_id=' + view
             if session:
                 url += '&browser_session=' + session
             ws = stack.enter_context(connect(url, origin='http://localhost:8888'))
-            ws.send(json.dumps(dict(type='auth', token=info['token'], camera_view_v2=True)))
+            ws.send(json.dumps(dict(type='auth', token=info['token'], camera_view_v2=True, model_status=model_status)))
             assert receive(ws, 'auth_resp')['ok']
             return ws, receive(ws, 'scene_snapshot')
 

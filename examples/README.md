@@ -58,7 +58,7 @@ python examples/python/01_basic_primitives/serve_sample_mesh.py --run \
   .cache/cpp-examples/bin/01_basic_primitives/load_mesh_and_labels
 ```
 
-按 Enter 移动模型。三维文字随模型移动，屏幕文字保持原位。两种语言也都可以给模型案例直接传入自己的 STL 或 DAE URL。
+按 Enter 移动模型。三维文字随模型移动，屏幕文字保持原位。终端打印移动前后模型自身的世界包围盒，X 方向的两个边界都应增加 0.9。两种语言也都可以给模型案例直接传入自己的 STL 或 DAE URL。
 
 ## 机械臂末端相机
 

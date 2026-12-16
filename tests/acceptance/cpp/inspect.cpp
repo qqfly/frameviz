@@ -9,6 +9,12 @@ using namespace frameviz;
 int main(int argc, char **argv) try {
   const std::string url = std::getenv("FRAMEVIZ_HOST"), mode = argv[1];
   std::string line;
+  if (mode == "models") {
+    auto observer = Viz::connect(url, argv[2]);
+    std::vector<Handle> handles(argv + 3, argv + argc);
+    std::cout << observer->getModelStatus(handles).dump() << std::endl;
+    return 0;
+  }
   if (mode == "share") {
     auto source = Viz::connect(url, argv[2]);
     auto other = Viz::open(*source, "Independent", 500, 400, true, 0);
