@@ -67,20 +67,24 @@ using ControlSocket = int;
 constexpr ControlSocket invalidSocket = -1;
 #endif
 
-bool exchangeControlMessage(ControlSocket sock, const std::string &message) {
+bool exchangeControlMessage(ControlSocket sock, const std::string &message, int port,
+                            [[maybe_unused]] bool opening) {
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
-  addr.sin_port = htons(getTauriControlPort());
+  addr.sin_port = htons(port);
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   if (connect(sock, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0) return false;
 
-  // Creating or closing a native WebView can take longer than one UI frame.
+  // WebView2 profile initialization can take several seconds on a cold start.
+  // A premature fallback opens a browser even though the App accepted the request.
 #ifdef _WIN32
   const DWORD timeout = 2000;
+  const DWORD receiveTimeout = opening ? 12000 : timeout;
 #else
   const timeval timeout{2, 0};
+  const auto &receiveTimeout = timeout;
 #endif
-  setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char *>(&timeout), sizeof(timeout));
+  setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char *>(&receiveTimeout), sizeof(receiveTimeout));
   setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char *>(&timeout), sizeof(timeout));
 #if defined(SO_NOSIGPIPE)
   const int enabled = 1;
@@ -112,16 +116,18 @@ bool exchangeControlMessage(ControlSocket sock, const std::string &message) {
   return false;
 }
 
-bool requestWindow(json payload) {
+bool requestWindow(json payload, int port = getTauriControlPort()) {
   getWinsockInitializer();
-  if (const char *token = std::getenv("FRAMEVIZ_AUTH_TOKEN")) payload["token"] = token;
-  else if (auto token = getTokenFromDiscovery()) payload["token"] = *token;
+  if (!payload.contains("token")) {
+    if (const char *token = std::getenv("FRAMEVIZ_AUTH_TOKEN")) payload["token"] = token;
+    else if (auto token = getTokenFromDiscovery()) payload["token"] = *token;
+  }
   const auto sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (sock == invalidSocket) return false;
 
   bool ok = false;
   try {
-    ok = exchangeControlMessage(sock, payload.dump() + '\n');
+    ok = exchangeControlMessage(sock, payload.dump() + '\n', port, payload.at("action") == "open_view");
   } catch (const json::exception &) {
     // Treat an invalid request or response as a failed operation.
   }
@@ -134,6 +140,14 @@ bool requestWindow(json payload) {
 }
 
 } // namespace
+
+namespace detail {
+bool requestNativeWindow(int port, const std::string &token, json payload) {
+  if (port <= 0 || port > 65535 || token.empty()) return false;
+  payload["token"] = token;
+  return requestWindow(std::move(payload), port);
+}
+} // namespace detail
 
 int32_t getTauriControlPort() {
   // Ensure Winsock is initialized

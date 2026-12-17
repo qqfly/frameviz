@@ -48,6 +48,80 @@ def browser_runtime(standalone, monkeypatch):
             browser.close()
 
 
+def test_share_preserves_original_page_and_fit_uses_visible_subtree(browser_runtime, monkeypatch):
+    context, pages, errors = browser_runtime
+    source = fv.open(window_mode=1, timeout=3)
+    root = source.add_node(position=[4, 0, 0])
+    parent = source.add_box(size=[1,1,1], parent=root)
+    source.add_box(size=[1,1,1], parent=parent, position=[2,0,0])
+    hidden = source.add_box(position=[100,0,0], parent=root)
+    source.set_visible(hidden, False)
+    source.add_box(position=[200,0,0])
+    view = fv.open(share_scene=source, window_mode=1, timeout=3)
+    try:
+        assert len(context.pages) == 2
+        assert source.wait_for_viewer(2)
+        page = pages[1]
+        page.set_viewport_size(dict(width=320, height=800))
+        for handle in (root, parent):
+            view.set_camera_view(eye=[0,-15,3], target=[0,0,0], up=[0,0,1], fov=24)
+            page.wait_for_function('Math.abs(window.__FRAMEVIZ_CORE__.cameraController.controls.target.x) < 1e-6')
+            view.reset_camera("fit_object", handle)
+            page.wait_for_function('''() => {
+              const c = window.__FRAMEVIZ_CORE__.cameraController;
+              return Math.abs(c.controls.target.x - 5) < 1e-5
+            }''', timeout=3500)
+            projection = page.evaluate('''() => {
+              const c = window.__FRAMEVIZ_CORE__.cameraController;
+              return [3.5,6.5].map(x=>c.controls.target.clone().set(x,0,0).project(c.camera).x)
+            }''')
+            assert max(map(abs, projection)) < 1, projection
+        source.set_visible(root, False)
+        view.reset_camera('fit_object', parent)
+        view.reset_camera('fit_object', source.add_node())
+        page.wait_for_timeout(600)
+        assert page.evaluate('window.__FRAMEVIZ_CORE__.cameraController.controls.target.x') == pytest.approx(5)
+        assert source.wait_for_viewer(2)
+        assert not errors
+    finally:
+        view.close()
+        source.close()
+
+
+def test_secondary_host_does_not_reuse_primary_endpoint_or_native_control(
+        browser_runtime, standalone, tmp_path, monkeypatch):
+    from test_standalone_viewer import standalone_runtime
+    primary, _, _, path = standalone
+    other = tmp_path / 'other'
+    other.mkdir()
+    with standalone_runtime(other) as (second, _, _, _):
+        registry = path.with_suffix('.hosts')
+        registry.mkdir(exist_ok=True)
+        (registry / f"{second['port']}.json").write_text(json.dumps(second))
+        monkeypatch.setattr(implementation, '_try_open_tauri_window',
+                            lambda *a, **kw: implementation._native_request(kw['client'], kw['port'], {}))
+        main = fv.open(url=second['ws_url'], window_mode=2, timeout=3)
+        side = fv.open(share_scene=main, window_mode=1, timeout=3)
+        by_id = fv.open(url=second['ws_url'], share_scene=main.scene_id, window_mode=1, timeout=3)
+        try:
+            pages = browser_runtime[1]
+            assert len(pages) == 3
+            assert all(urlsplit(p.url).port == second['http_port'] for p in pages)
+            assert all(v.wait_for_viewer(2) for v in (main, side, by_id))
+            assert all('browser_session' not in urlsplit(p.url).query for p in pages[1:])
+            assert not fv.list_views(url=primary['ws_url'])
+            new = fv.open(url=second['ws_url'], window_mode=1, timeout=3)
+            try:
+                assert len(pages) == 3 and new.wait_for_viewer(2)
+                assert side.wait_for_viewer(2) and by_id.wait_for_viewer(2)
+            finally:
+                new.close()
+        finally:
+            by_id.close()
+            side.close()
+            main.close()
+
+
 def test_three_opens_reuse_one_page_without_destroying_old_scenes(browser_runtime):
     context, opened, errors = browser_runtime
     views, handles = [], []

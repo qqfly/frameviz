@@ -4,11 +4,67 @@
 #include <atomic>
 #include <iostream>
 #include <stdexcept>
+#if defined(_WIN32) && defined(_M_X64)
+#include <windows.h>
+#include <shellapi.h>
+// Only the x64 MSVC test executable links this failing ShellExecuteA double.
+// The installed static SDK must handle the failure and release the remote View.
+static bool browserLaunchAttempted = false;
+static HINSTANCE WINAPI rejectBrowser(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT) {
+  browserLaunchAttempted = true;
+  return reinterpret_cast<HINSTANCE>(SE_ERR_NOASSOC);
+}
+extern "C" {
+decltype(&ShellExecuteA) __imp_ShellExecuteA = rejectBrowser;
+}
+#endif
 using namespace frameviz;
 
 int main(int argc, char **argv) try {
   const std::string url = std::getenv("FRAMEVIZ_HOST"), mode = argv[1];
   std::string line;
+  if (mode == "load-dae") {
+    auto source = Viz::connect(url, argv[2]);
+    auto normal = source->loadMesh(argv[3]);
+    auto scaled = source->loadMesh(argv[3], {0, 0, 0}, {0, 0, 0, 1}, {2, 3, 4});
+    std::cout << json::array({normal, scaled}).dump() << std::endl;
+    source->close();
+    return 0;
+  }
+  if (mode == "models") {
+    auto observer = Viz::connect(url, argv[2]);
+    std::vector<Handle> handles(argv + 3, argv + argc);
+    std::cout << observer->getModelStatus(handles).dump() << std::endl;
+    return 0;
+  }
+  if (mode == "fail-open") {
+    auto source = Viz::connect(url, argv[2]);
+    try {
+      auto other = std::string(argv[3]) == "shared"
+          ? Viz::open(*source, "Side", 640, 480, true, 1)
+          : Viz::open(url, "New", 640, 480, true, std::nullopt, 1);
+      other->close();
+      return 32;
+    } catch (const std::runtime_error &error) {
+#if defined(_WIN32) && defined(_M_X64)
+      if (mode == "fail-open" && argc > 4 && !browserLaunchAttempted) return 33;
+#endif
+      std::cout << error.what() << std::endl;
+    }
+    source->close();
+    return 0;
+  }
+  if (mode == "share") {
+    auto source = Viz::connect(url, argv[2]);
+    auto other = Viz::open(*source, "Independent", 500, 400, true, 0);
+    if (source->sceneId() != other->sceneId() || source->viewId() == other->viewId()) return 30;
+    source->close();
+    try { Viz::open(*source, "Closed", 500, 400, true, 0); return 31; }
+    catch (const std::runtime_error &) {}
+    std::cout << other->addBox({1,2,3}) << std::endl;
+    std::getline(std::cin, line);
+    return 0;
+  }
   if (mode == "wait" || mode == "filter" || mode == "stale-wait") {
     auto viz = Viz::connect(url, argv[2]);
     std::cout << "ready" << std::endl;

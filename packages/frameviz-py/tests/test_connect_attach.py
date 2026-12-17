@@ -147,7 +147,7 @@ def test_destroy_view_also_tries_to_close_tauri_window():
     fake_client.connect.assert_called_once()
     fake_client.send_command.assert_called_once_with("destroy_view", {"view_id": "v_1"})
     fake_client.wait_for_event.assert_called_once()
-    mock_close_tauri.assert_called_once_with("v_1", "a" * 32)
+    mock_close_tauri.assert_called_once_with("v_1", "a" * 32, fake_client, None)
     fake_client.close.assert_called_once()
 
 
@@ -275,9 +275,7 @@ def test_open_uses_connection_url_resolver_when_url_omitted():
         fv_viz, "_resolve_connection_url", return_value="ws://127.0.0.1:11011"
     ) as mock_resolve, patch.object(
         fv_viz, "FrameVizClient", return_value=fake_client
-    ) as mock_client_cls, patch.object(
-        fv_viz, "_get_viewer_url", return_value="http://127.0.0.1:8080/packages/frameviz-web-viewer/"
-    ):
+    ) as mock_client_cls:
         viz = fv_viz.open(url=None, timeout=2.0, window_mode=0)
 
     mock_resolve.assert_called_once_with(None)

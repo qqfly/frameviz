@@ -10,7 +10,7 @@ def build(independent=False, *, app=False):
     left = fv.open(title="Front View", window_mode=window_mode, reuse_browser=False)
     try:
         right = fv.open(title="Top View", window_mode=window_mode, reuse_browser=False,
-                        share_scene=None if independent else left.scene_id)
+                        share_scene=None if independent else left)
     except BaseException:
         left.close()
         raise

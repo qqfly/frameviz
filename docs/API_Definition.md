@@ -1,17 +1,18 @@
-# FrameViz API Definition · 0.6 development
+# FrameViz API Definition · 0.6.0
 
 Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中的 0.5 协议号需要随客户端一起升级。
 
-后续场景树、控件和显示输出的契约见 [FrameViz 显示场景契约](SCENE_TREE.md)。每项能力的实现状态以发布版本及接口表为准。
+场景树、控件和显示输出的行为见 [FrameViz 显示场景契约](SCENE_TREE.md)。每项能力的实现状态以发布版本及接口表为准。
 
 > 当前兼容约定见 [COMPATIBILITY.md](COMPATIBILITY.md)，包括认证、上传、查询错误、共享内存和生命周期。接口示例需配合实际验收记录使用。
 
 本文档定义 **Client** 与 **Host** 之间通过 **WebSocket** 传输的协议。
 
 ## 0. 核心变更 Decision Record
+- **v0.6.0** 新增显示批次、独立视图输入与模型状态查询。
 - **v0.3.2 (Minor)**:
-  - 新增 **Embedded Viewer Registration** (`register_viewer`, `get_viewer_by_name`, `list_registered_viewers`)。
-  - 支持嵌入式 UI 场景，前端 Viewer 可通过名称注册，Python SDK 可按名称获取 Viewer。
+  - 新增 **Embedded Viewer Registration** (`register_viewer`, `get_viewer_by_name`, `list_viewers`)。
+  - 支持嵌入式 UI 场景，前端 Viewer 可通过名称注册，协议客户端可按名称查询 Viewer。
 - **v0.3.1 (Patch)**:
   - 补全 **Buffer Upload Protocol** (create/upload)。
   - 补全 **Gizmo Commands** (attach/detach)。
@@ -24,10 +25,10 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 ---
 
 ## 1. 通用协议包络
-**保持 v0.2.x 结构不变**。
+示例使用 0.6.0 协议。
 
 ### 1.1 基础约定 (@MUST)
-- **Protocol Version**: `"0.5.0"`
+- **Protocol Version**: `"0.6.0"`
 - **Compatibility**: 同一 `major.minor` 内的补丁版本互通；缺失、格式错误或不同主/次版本在执行命令前以 `ERR_PROTOCOL_VERSION` 拒绝，并说明应升级运行环境还是 SDK/Viewer。精确格式及发现文件规则见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 - **Coordinate System**: 右手系 Z-up，单位：米。
 - **Colors**: 
@@ -38,14 +39,14 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
   - Alpha 通道默认 1.0。
 - **Handles**: `string` 类型，由 Host 分配（建议自增 ID 的字符串形式 `"1", "101"`）。**Session 级全局唯一**（@MUST），Client 应将其视为不透明标识符。
 - **WebSocket Port**: 默认端口 `9527`，绑定 `127.0.0.1`。
-- **Multi-Client**: Host **支持**多个 Client 同时连接。所有 Client 共享同一 Session 的 Scene/View/Object 状态。事件（如 `picked`、`transformed`）广播给**所有已连接的 Client**。
+- **Multi-Client**：Host 向已认证的协议连接广播 `picked`、`transformed` 和 `key_down`，Python 与 C++ 的 `Viz` 回调默认只接收本 View 的输入。选择 `scope="scene"` 或 `frameviz::EventScope::Scene` 可接收同场景其他 View 的输入。控件变化跟随场景。回调过滤不限制已认证客户端的写入能力。
 - **Multi-View**: 多个 View 可绑定同一 Scene。View 级操作（相机、Gizmo、Overlay、Picking）互相独立。
 
 ### 1.2 Protocol Envelope
 **Command (Client -> Host)**
 ```json
 {
-  "protocol_version": "0.5.0",
+  "protocol_version": "0.6.0",
   "type": "cmd",
   "id": "c_1",
   "name": "command_name",
@@ -56,7 +57,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 **Response (Host -> Client)**
 ```json
 {
-  "protocol_version": "0.5.0",
+  "protocol_version": "0.6.0",
   "type": "resp",
   "id": "c_1",
   "ok": true,
@@ -68,7 +69,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 **Error Response (ok=false)**
 ```json
 {
-  "protocol_version": "0.5.0",
+  "protocol_version": "0.6.0",
   "type": "resp",
   "id": "c_1",
   "ok": false,
@@ -91,7 +92,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 **Event (Host -> Client)**
 ```json
 {
-  "protocol_version": "0.5.0",
+  "protocol_version": "0.6.0",
   "type": "event",
   "name": "event_name",
   "data": {}
@@ -290,7 +291,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 
 #### 3.2.2 `add_points`
 
-开发协议支持 `update_points`。传入 scene_id、handle 和完整的 positions 或 chunks，也可传入 size、统一 color 或每点 colors。成功返回同一 handle 和递增的 data_seq。创建及替换细节见 [动态几何](INSPECT.md#动态几何)。
+0.6 协议支持 `update_points`。传入 scene_id、handle 和完整的 positions 或 chunks，也可传入 size、统一 color 或每点 colors。成功返回同一 handle 和递增的 data_seq。创建及替换细节见 [动态几何](INSPECT.md#动态几何)。
 
 - args:
 ```json
@@ -535,7 +536,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 
 #### 3.4.1 `set_camera_view`
 
-`camera_view` 可包含一组完整的 `eye`、`target`、`up`，也可包含透视投影的 FOV，两组参数可以同时提交。省略的那组保留原值。
+世界机位使用 `eye`、`target`、`up`。挂载机位使用 `reference_frame` 和相对位姿。可单独更新投影和裁剪范围，详见[相机挂载、透视、正交和针孔内参](SCENE_TREE.md#6-显示状态查询截图与教程-html-导出)。
 
 ```json
 {
@@ -549,7 +550,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 }
 ```
 
-SDK 公共入口为 Python `set_camera_view` 和 C++ `setCameraView`。`set_camera_pose` 是 0.5 协议内部使用的命令。
+设置机位使用 Python `set_camera_view` 或 C++ `setCameraView`。查询 Host 中保存的相机设置使用 `get_camera_view` 或 `getCameraView`。实时页面位姿查询见下一节。
 
 #### 3.4.2 `get_camera_pose` @NEW
 获取当前相机姿态（由 Viewer 返回）。
@@ -562,7 +563,7 @@ SDK 公共入口为 Python `set_camera_view` 和 C++ `setCameraView`。`set_came
 { "view_id": "...", "eye": [x,y,z], "target": [tx,ty,tz], "up": [0,0,1] }
 ```
 > 若 Viewer 未连接或请求超时，SDK 返回错误。不依赖 Viewer 的相机状态查询使用 `get_camera_view`。
-> SDK 建议流程：等待 `viewer_ready`（如 `waitForViewer()` / `wait_for_viewer()`）后再查询。
+> 用 `waitForViewer()` 或 `wait_for_viewer()` 检查当前是否有可用的 Viewer。先前收到的 `viewer_ready` 事件不能证明页面仍在线。
 
 #### 3.4.3 `reset_camera`
 - args: 
@@ -762,7 +763,7 @@ Mask 位定义:
 ### 3.7 拾取配置 (Picking) @NEW
 
 #### 3.7.1 `set_pick_config`
-配置当前 View 的拾取行为。未指定的字段保持原值。开发分支的 Host 会保留配置，配套 Viewer 初次打开、刷新和重连时从该 View 恢复。0.5.2 的运行时需要在 Viewer 就绪后重新设置。拾取配置不包含上一次的命中结果。
+配置当前 View 的拾取行为。未指定的字段保持原值。0.6 Host 会保留配置，配套 Viewer 初次打开、刷新和重连时从该 View 恢复。0.5.2 的运行时需要在 Viewer 就绪后重新设置。拾取配置不包含上一次的命中结果。
 - args:
 ```json
 {
@@ -805,56 +806,42 @@ Mask 位定义:
 
 ---
 
+#### 3.7.4 `get_model_status`
+
+查询现有 View 里 `load_mesh` 模型的页面状态。SDK 发送 `{"view_id":"v_1","handles":["h_1"]}`，成功时直接收到按句柄索引的命令结果。
+
+```json
+{"h_1":{"load_status":"ready","world_bounds":{"min":[0,0,0],"max":[1,1,1]},"error":null}}
+```
+
+- 限 1–128 个不同句柄。整批校验。不存在、跨场景、非外部模型分别返回 `ERR_NOT_FOUND`、`ERR_INVALID_SCOPE`、`ERR_INVALID_TYPE`。
+- `loading`、`failed`、`unknown` 的包围盒为空。只有 `failed` 带脱敏错误分类。`ready` 也可能没有有限几何。详见[调试示例](INSPECT.md#刚加的物体在哪里)。
+- Host 只向唯一已初始化、非只读、非截图的交互 Viewer 发送带 `request_id` 的 `sync`。Viewer 在认证时声明 `model_status: true`，使用当前 presentation 回传 `model_status_response`，数据包含 `view_id`、`request_id` 和 `models`。结果只返回原请求方，页面或绑定切换后旧回复失效。
+- 没有可用页面、多个来源、旧页面缺少能力和等待三秒无响应分别报告 `ERR_VIEWER_UNAVAILABLE`、`ERR_VIEWER_AMBIGUOUS`、`ERR_UNSUPPORTED` 和 `ERR_VIEWER_TIMEOUT`。
+
+---
+
 ### 3.8 嵌入式视图注册 (Embedded Viewer Registration) @NEW
 
-用于支持嵌入式 UI 场景，允许前端 Viewer 组件向 Host 注册，并让 Python SDK 通过名称获取已注册的 Viewer。
+用于支持嵌入式 UI 场景，允许前端 Viewer 组件向 Host 注册，并让协议客户端通过名称获取已注册的 Viewer。
 
 #### 3.8.1 `register_viewer`
-前端 Viewer 组件向 Host 注册自己。
-- args:
+
+嵌入页面提供非空的 `viewer_name`，可指定 `view_id` 和 `scene_id`。成功时返回名称和实际绑定的两个 ID。
+
 ```json
-{
-  "viewer_name": "main_viewer",  // @MUST: 唯一名称标识符
-  "scene_id": "string"           // Optional: 绑定的场景 ID，缺省则创建新场景
-}
+{"viewer_name":"main_viewer","view_id":"v_1","scene_id":"s_1"}
 ```
-- **Behavior**:
-  - 若 `viewer_name` 已存在，返回 `ERR_INVALID_ARGS`（名称冲突）。
-  - 若 `scene_id` 不存在，自动创建该场景。
-- result:
-```json
-{
-  "viewer_name": "main_viewer",
-  "view_id": "v_1",
-  "scene_id": "s_1"
-}
-```
+
+- 全新名称未指定已有 View 时，Host 创建 View。未指定场景时创建新场景。
+- 同名重连沿用当前绑定。若应用曾调用 `attach_scene`，旧的 `scene_id` 不会让页面退回原场景。
+- 已登记的名称指向另一个 View，或新名称试图用冲突的场景覆盖已绑定 View 时，返回 `ERR_INVALID_SCOPE`。
 
 #### 3.8.2 `get_viewer_by_name`
-通过名称获取已注册的 Viewer 信息。
-- args:
-```json
-{
-  "viewer_name": "main_viewer"
-}
-```
-- result (若存在):
-```json
-{
-  "found": true,
-  "viewer_name": "main_viewer",
-  "view_id": "v_1",
-  "scene_id": "s_1"
-}
-```
-- result (若不存在):
-```json
-{
-  "found": false
-}
-```
 
-#### 3.8.3 `list_registered_viewers`
+发送 `{"viewer_name":"main_viewer"}`。成功结果与上面的三个字段一致。名称未登记时返回 `ERR_NOT_FOUND`。
+
+#### 3.8.3 `list_viewers`
 列出所有已注册的 Viewer。
 - args: `{}`
 - result:
@@ -905,6 +892,8 @@ viz->onEvent("picked", [boxes](const frameviz::json &e) {
   "normal_world": [nx, ny, nz], // 法向量 (或 null)
   "point_index": null,        // 点云点索引 (或 null)
   "instance_index": 0,        // 第一个实例，非实例命中时为空
+  "data_seq": 2,              // 点击时显示的实例批次
+  "geometry_stale": false,    // Host 处理时该对象仍是同一批次
   "modifiers": {              // 键盘修饰键状态
     "ctrl": false,
     "shift": false,
@@ -942,6 +931,10 @@ viz->onEvent("picked", [boxes](const frameviz::json &e) {
 - `import_mesh` (Extension)
 
 ## Browser page presentation
+
+Use `fv.open(share_scene=viz)` or `Viz::open(*source)` for another camera on the same runtime and Scene. The source must still be connected and bound. The Python Viz form rejects an explicit URL. The string Scene ID form still uses the separately resolved Host. By default Python opens shared Views on separate pages and reuses ordinary pages. A separate page does not enter the reuse pool.
+
+`reset_camera(mode="fit_object", fit_handle=h)` frames the visible geometry of h and its descendants. Empty, hidden or still-loading subtrees leave the current camera alone. Request a new fit explicitly after loading.
 
 `fv.open(..., reuse_browser=True)` reuses the browser page opened by this SDK process for the same authenticated runtime. Every call still creates its own scene/view unless `share_scene` was supplied; presentation does not delete old views, change their IDs or transfer Viz ownership. `reuse_browser=False` explicitly opens a separate page. Closing an old Viz must not clear the newly presented scene.
 

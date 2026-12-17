@@ -23,8 +23,14 @@ def test_can_stamp_a_release_candidate_without_changing_the_protocol(tmp_path):
     if not shutil.which('node'):
         pytest.skip('Node.js is required for the version tool')
     repo = Path(__file__).resolve().parents[2]
-    files = [
-        'version.json', 'scripts/sync-version.mjs',
+    consumers = [
+        'examples/cpp/CMakeLists.txt',
+        'examples/apps/simple_slider/cpp/CMakeLists.txt',
+        'examples/apps/urdf_robot/cpp/CMakeLists.txt',
+        'templates/frameviz-template-external-app/cpp/CMakeLists.txt',
+    ]
+    files = consumers + [
+        'version.json', 'scripts/sync-version.mjs', 'templates/frameviz-template-external-app/package.json',
         'packages/frameviz-protocol/src/constants.ts',
         'packages/frameviz-py/frameviz/client.py', 'packages/frameviz-py/pyproject.toml',
         'packages/frameviz-server/src/websocket.rs',
@@ -46,6 +52,14 @@ def test_can_stamp_a_release_candidate_without_changing_the_protocol(tmp_path):
     assert 'version = "0.5.0rc1"' in (tmp_path / 'packages/frameviz-py/pyproject.toml').read_text()
     protocol = json.loads((repo / 'version.json').read_text())['protocol_version']
     assert f'PROTOCOL_VERSION = "{protocol}"' in (tmp_path / 'packages/frameviz-py/frameviz/client.py').read_text()
+    template = json.loads((tmp_path / 'templates/frameviz-template-external-app/package.json').read_text())
+    assert template['dependencies']['@frameviz/vue'] == '0.5.0-rc.1'
+    for path in consumers:
+        assert 'find_package(frameviz 0.5.0 ' in (tmp_path / path).read_text()
+    stale = tmp_path / consumers[-1]
+    stale.write_text(stale.read_text().replace('find_package(frameviz 0.5.0 ', 'find_package(frameviz 0.4.0 '))
+    mismatch = subprocess.run([*sync, '--check'], cwd=tmp_path, text=True, capture_output=True)
+    assert mismatch.returncode != 0 and consumers[-1] in mismatch.stdout
     host = tmp_path / 'packages/frameviz-host-tauri/src-tauri'
     assert '"version": "0.5.0-rc.1"' in (host / 'tauri.conf.json').read_text()
     assert 'name = "frameviz-server"\nversion = "0.5.0-rc.1"' in (host / 'Cargo.lock').read_text()

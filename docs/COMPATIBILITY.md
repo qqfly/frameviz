@@ -1,10 +1,10 @@
 # Compatibility
 
-Host, SDK and Viewer are compatible within one **major.minor** protocol series: for example, `0.5.0` and `0.5.9` interoperate. Patch releases must preserve commands and their semantics. A different major or minor is rejected before a command can change state. The error identifies which side to upgrade: an older Host requires a runtime upgrade, and an older SDK/Viewer requires a client upgrade.
+Host, SDK and Viewer are compatible within one **major.minor** protocol series: for example, `0.6.0` and `0.6.1` interoperate. Patch releases must preserve commands and their semantics. A different major or minor is rejected before a command can change state. The error identifies which side to upgrade: an older Host requires a runtime upgrade, and an older SDK/Viewer requires a client upgrade.
 
-Versions use canonical `major.minor.patch` numeric strings, with each component at most nine digits. Missing values, leading zeroes, prerelease/build suffixes and malformed values are rejected. The discovery record keeps the exact Host version, while discovery reuse and authentication use the same series rule. A live but incompatible Host's discovery file is preserved; it is not stale merely because its version differs.
+Wire protocol versions use canonical `major.minor.patch` numeric strings, with each component at most nine digits. Missing values, leading zeroes, prerelease/build suffixes and malformed values are rejected. The discovery record keeps the exact Host protocol version, while discovery reuse and authentication use the same series rule. A live but incompatible Host's discovery file is preserved; it is not stale merely because its version differs.
 
-Package version fields follow `version.json`; the minimum compatible version is the start of the current series (`major.minor.0`). Public Python/npm package names and a remote repository URL are not reserved by this source tree.
+Package version fields follow `version.json`; the minimum compatible version is the start of the current series (`major.minor.0`). Use the release number to match the downloadable packages and the protocol number to check the connection.
 
 ## Before 1.0
 
@@ -39,11 +39,11 @@ A Python callback exception writes its complete traceback to standard error and 
 
 `viz.keep_running()` keeps a standalone Python script alive until the connection closes or Ctrl+C is pressed, then closes that Viz and its connection. Automatic callbacks stay on the dispatcher; `auto_events=False` uses manual dispatch in the calling thread. A native window opened for that Viz closes with it. A browser tab can stay open for reuse, clears the former scene and its controls, and reports that the View is closed. Refreshing an active browser View restores its binding from the same Host. A link to a deleted View reports that it is unavailable. Closing a browser tab does not itself terminate the Host session. `spin()` remains available for applications managing their own cleanup.
 
-## Inspect development protocol 0.6
+## Upgrading to 0.6
 
-Update the Host, Viewer, Python SDK and C++ SDK together. The 0.5 command
-series lacks creation, binding and presentation identifiers. The package
-release number is still undecided. Rebuild C++ consumers against matching headers.
+FrameViz 0.6.0 uses protocol 0.6.0. A 0.5 Host cannot serve a 0.6 SDK or Viewer, and the reverse also fails. Finish any work in live scenes before restarting the Host. Upgrade the Host and SDKs together, reload browser tabs, rebuild embedded Viewers and recompile C++ consumers against the matching headers.
+
+Check non-metre COLLADA assets. The file unit now applies before the caller's geometry scale in C++ and when either SDK specifies a scale. Remove manual unit compensation. Python's omitted scale and STL units are unchanged.
 
 * Input handlers follow their View by default. Opt in to sibling inputs with
   Python `scope="scene"` or C++ `EventScope::Scene`. Widget values follow the Scene.
@@ -57,8 +57,10 @@ release number is still undecided. Rebuild C++ consumers against matching header
   for raw 3D text updates and removal. A camera can fit objects in its
   current Scene. Wrong scopes return `ERR_INVALID_SCOPE` and using a 3D
   text operation on another 3D object type returns `ERR_INVALID_TYPE`.
-* For an independent camera, use `open(share_scene=...)`. Connecting to the same
-  View observes the existing window. Only its creator can rebind it while
+* For an independent camera on a live connection, use `fv.open(share_scene=viz)`
+  or `frameviz::Viz::open(*viz)`. Omit `url` when passing a Python Viz. Shared
+  browser Views open separately by default. Both cameras see the same 3D edits.
+  Connecting to the same View observes the existing window. Only its creator can rebind it while
   connected, unless it calls `allow_external_attach(True)` or
   `allowExternalAttach(true)`. A rejected change returns `ERR_VIEW_PROTECTED`.
   After another client rebinds it, reconnect on `ERR_VIEW_REBOUND`. A live

@@ -1,26 +1,39 @@
 # FrameViz
 
-FrameViz gives Python and C++ programs an interactive 3D interface. Open a desktop window from IPython to inspect your data, or embed the viewer in your own Vue app. Both use the same scene API and support point picking and pose editing.
+FrameViz brings interactive 3D visualization to Python scripts and IPython. Plot point clouds, meshes, coordinate frames and trajectories as you work.
 
-![A Python terminal opens a FrameViz view, draws axes, points, and a box, then changes the box color and position.](https://raw.githubusercontent.com/qqfly/frameviz/main/docs/media/python-terminal-and-view.webp)
+Leave your program running and connect from another terminal to inspect a pose or mark a point in the same scene. A coding agent can use the same Python API. FrameViz also works with C++ programs through a separate SDK.
 
-Watch a live Python session build the scene one command at a time. The commands are in the quick start below.
+[Interactive tutorials](https://frameviz.qqfly.net/docs/) · [Python and C++ examples](https://github.com/qqfly/frameviz/tree/main/examples) · [Upgrading from 0.5](https://github.com/qqfly/frameviz/blob/main/docs/COMPATIBILITY.md#upgrading-to-06)
+
+## Try a debugging example
+
+Select an image or title to try the demo in your browser. No installation required.
+
+| [Why does one arm miss the table?](https://frameviz.qqfly.net/docs/coordinate_mismatch/#live) | [Why is the gap blocked?](https://frameviz.qqfly.net/docs/collision_geometry/#live) | [Where is the largest tracking error?](https://frameviz.qqfly.net/docs/trajectory_error/#live) |
+| --- | --- | --- |
+| [![Table outlines in two coordinate frames](https://frameviz.qqfly.net/results/debug-coordinate_mismatch.png)](https://frameviz.qqfly.net/docs/coordinate_mismatch/#live) | [![A test sphere under a basket handle](https://frameviz.qqfly.net/results/debug-collision_geometry.png)](https://frameviz.qqfly.net/docs/collision_geometry/#live) | [![Planned and measured paths](https://frameviz.qqfly.net/results/debug-trajectory_error.png)](https://frameviz.qqfly.net/docs/trajectory_error/#live) |
+| [Python source](https://github.com/qqfly/frameviz/blob/main/examples/python/07_debugging/use_coordinate_mismatch.py) | [Python source](https://github.com/qqfly/frameviz/blob/main/examples/python/07_debugging/use_collision_geometry.py) | [Python source](https://github.com/qqfly/frameviz/blob/main/examples/python/07_debugging/use_trajectory_error.py) |
 
 ## Install
 
-FrameViz requires Python 3.9 or newer. On Apple Silicon macOS and x86-64 Ubuntu 22.04 or 24.04, the 0.5.2 wheel includes the local Host and browser Viewer.
+Use Python 3.9 or newer on Apple Silicon macOS or x86-64 Ubuntu 22.04 or 24.04.
 
 ```sh
 python -m pip install frameviz
 ```
 
-`fv.open()` uses a matching FrameViz App when available and otherwise opens the browser. On a headless machine it prints a private Viewer URL. The bundled Host starts offline.
+The wheel includes the Python SDK, local Host and browser Viewer. You can start offline after installation. `fv.open()` uses a matching desktop app if available. Otherwise it opens a browser or prints a private Viewer URL on headless Linux.
 
-For a standalone desktop window, run `python -m frameviz install-host` once with a desktop session, or call `frameviz.install_host()` from a notebook in that session. The installer verifies the matching runtime archive. See the [installation guide](https://github.com/qqfly/frameviz/blob/main/docs/INSTALLATION.md) for offline setup and [GitHub Releases](https://github.com/qqfly/frameviz/releases) for C++ SDK archives.
+- **Optional native window:** run `python -m frameviz install-host` once to download and verify the matching desktop app ([offline setup](https://github.com/qqfly/frameviz/blob/main/docs/INSTALLATION.md#optional-desktop-app)).
+- **C++ interop:** install the companion [C++ SDK](https://github.com/qqfly/frameviz/releases) to share the same Host and live scenes with Python.
+- **Upgrading from 0.5:** protocol 0.6 is incompatible with 0.5—upgrade the SDKs, Host, and Viewer together and rebuild C++ clients.
 
-Native Ubuntu GPU and physical-pointer validation is pending.
+Testing on Ubuntu hardware with a physical mouse and GPU is still pending.
 
 ## Start in Python or IPython
+
+![A Python terminal opens a FrameViz view, draws axes, points, and a box, then changes the box color and position.](https://raw.githubusercontent.com/qqfly/frameviz/main/docs/media/python-terminal-and-view.webp)
 
 ```python
 import frameviz as fv
@@ -34,16 +47,60 @@ viz.set_color(box, "#f59e0b")
 viz.set_transform(box, position=[1.7, 0.7, 0.5])
 ```
 
-Run these lines in IPython and keep adding or moving objects. In a standalone script, add `viz.keep_running()` at the end and press Ctrl+C to finish. [Python and C++ example index](https://github.com/qqfly/frameviz/blob/main/examples/INVENTORY.md)
+In IPython you can keep updating objects interactively. In a standalone script, finish with `viz.keep_running()` and press Ctrl+C to exit.
+
+## Inspect a running scene
+
+Keep the first session open and print `viz.view_id`. From a second Python terminal, connect to the same Host using that ID. You can also use a view ID printed by a C++ program.
+
+```python
+import frameviz as fv
+
+source = fv.connect(view_id=input("View ID: ").strip())
+print(source.describe_scene(include_bounds=True))
+```
+
+This returns object names, world poses, and available bounds without disturbing the original window. For a missing STL or DAE asset, query `source.get_model_status([handle])` in the original view. A second view loads the file again.
+
+Need a different camera angle without moving the main viewport? Open a second view on the same scene:
+
+```python
+side = fv.open(share_scene=source, title="Inspection")
+side.set_camera_view(eye=[0, 0, 6], target=[0, 0, 0], up=[0, 1, 0])
+```
+
+Cameras stay independent while 3D objects stay shared across both views. Call `side.close()` and `source.close()` when you're done—the original program keeps its window.
+
+### Working with a coding agent
+
+In a [recorded UR5e simulation](https://github.com/qqfly/frameviz#working-with-a-coding-agent), MuJoCo reported 2.5 mm of overlap. The developer asked Codex to point out the contact. Codex checked the displayed pose, moved the camera and drew an arrow in the same FrameViz window. It then removed only the arrow so the developer could check the next pose from the same angle.
+
+For a read-only first step, ask the agent to check the box from the example above.
+
+> Does the box rest on the ground? Check its world position and bounds. Leave the camera, objects and files unchanged.
+
+Give the agent the view ID, scene ID and box handle from `print(viz.view_id, viz.scene_id, box)`. Keep the authenticated Viewer URL private. `fv.connect()` allows writes, so agree on any edits or camera changes first.
+
+## Run the examples locally
+
+Download the matching [Python and C++ examples](https://github.com/qqfly/frameviz/blob/main/examples/INVENTORY.md) into a fresh folder and run the two-arm coordinate example:
+
+```sh
+python -m frameviz download-examples --output ./frameviz-examples
+python frameviz-examples/examples/python/07_debugging/use_coordinate_mismatch.py
+```
+
+Follow the [two-terminal guide](https://github.com/qqfly/frameviz/blob/main/examples/python/07_debugging/README.md) to read both arms' table poses from another Python prompt before and after fixing the transform.
 
 ## Work with your own geometry
 
 ![FrameViz drawables and their Python and C++ APIs](https://raw.githubusercontent.com/qqfly/frameviz/138945679667a8361a3dcac35152da68482049e7/docs/media/drawables-overview.png)
 
-- **Inspect your data in context.** Draw points, lines, meshes, coordinate frames, and labels together. Attach geometry to a sensor or robot link so it follows the parent pose. Open a second view for an independent camera. [Scene tree](https://github.com/qqfly/frameviz/blob/main/examples/python/05_scene/use_scene_tree.py) · [Multiple views](https://github.com/qqfly/frameviz/blob/main/examples/python/02_camera_views/use_multi_view.py)
-- **Make the viewer an input to your program.** Click a point to look up its input array index. Drag a goal pose to recompute and redraw a path with your own code. Add sliders for interactive tuning. [Point picking](https://github.com/qqfly/frameviz/blob/main/examples/python/03_interaction/use_picking.py) · [Interactive trajectory](https://github.com/qqfly/frameviz/blob/main/examples/python/03_interaction/use_target_trajectory.py) · [Widgets](https://github.com/qqfly/frameviz/blob/main/examples/python/03_interaction/use_widget_panel.py)
+- **Keep geometry organized in frames:** combine points, lines, meshes, axes, and labels in one scene tree, mount child objects to a sensor or robot link, and open extra cameras when needed ([scene tree](https://github.com/qqfly/frameviz/blob/main/examples/python/05_scene/use_scene_tree.py) · [multiple views](https://github.com/qqfly/frameviz/blob/main/examples/python/02_camera_views/use_multi_view.py)).
+- **Stream point clouds in place:** call `batch = viz.update_points(cloud, next_positions)` with the next N×3 array; pick events carry both `data_seq` and `point_index` so you can look up the right batch reliably.
+- **Turn the viewport into an interactive input:** click a point to recover its array index, drag a goal handle to recompute a trajectory in Python, or add sliders for live parameter tuning ([picking](https://github.com/qqfly/frameviz/blob/main/examples/python/03_interaction/use_picking.py) · [trajectory](https://github.com/qqfly/frameviz/blob/main/examples/python/03_interaction/use_target_trajectory.py) · [widgets](https://github.com/qqfly/frameviz/blob/main/examples/python/03_interaction/use_widget_panel.py)).
 
-The [SO-101 example](https://github.com/qqfly/frameviz/blob/main/examples/python/04_robotics/extra/README.md) combines mesh geometry, parent-relative poses, and joint sliders in one scene. The [robot wrist camera example](https://github.com/qqfly/frameviz/blob/main/examples/python/04_robotics/use_robot_wrist_camera.py) pairs the arm overview with a tool-mounted camera in two native windows.
+For larger scenes, see the [SO-101 arm demo](https://github.com/qqfly/frameviz/blob/main/examples/python/04_robotics/extra/README.md) (meshes, parent frames, and joint sliders) and the [robot wrist camera example](https://github.com/qqfly/frameviz/blob/main/examples/python/04_robotics/use_robot_wrist_camera.py) (overview + wrist-mounted camera in two native windows).
 
 ## Embed the viewer in a Vue app
 
@@ -51,8 +108,8 @@ The [SO-101 example](https://github.com/qqfly/frameviz/blob/main/examples/python
 
 The Vue slider moves a box in a scene created by C++. Python then attaches to the running view with `fv.connect()` and moves the same box again. The embedded viewport shows both updates. [Vue and C++ example](https://github.com/qqfly/frameviz/blob/main/examples/apps/simple_slider/README.md)
 
-## Share a scene
+## Share a PNG or interactive HTML
 
-Create a PNG from a temporary camera, even with no viewer window open. For a tutorial, export a standalone HTML scene with an optional precomputed pose animation. Readers can orbit the scene, play or seek the animation, and open the page offline in their browser. Export requires `python -m pip install 'frameviz[capture]'` and `python -m playwright install chromium`. [PNG example](https://github.com/qqfly/frameviz/blob/main/examples/python/06_scene_output/save_png.py) · [Offline HTML example](https://github.com/qqfly/frameviz/blob/main/examples/python/06_scene_output/export_html.py)
+Create a PNG from a temporary camera, even with no viewer window open. For a tutorial, export a standalone HTML scene with an optional precomputed pose animation. Readers can orbit the scene, play or seek the animation, and open the page offline in their browser. Both require `python -m pip install 'frameviz[capture]'` and `python -m playwright install chromium`. [PNG example](https://github.com/qqfly/frameviz/blob/main/examples/python/06_scene_output/save_png.py) · [Offline HTML example](https://github.com/qqfly/frameviz/blob/main/examples/python/06_scene_output/export_html.py)
 
 [Python API reference](https://github.com/qqfly/frameviz/blob/main/docs/API_Definition.md) · [Distribution guide](https://github.com/qqfly/frameviz/blob/main/docs/PYTHON_DISTRIBUTION.md)

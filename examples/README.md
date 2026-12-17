@@ -2,6 +2,8 @@
 
 本目录包含 28 组配对的 Python／C++ 示例，以及 Vue 和应用案例。在 Apple 芯片 Mac 或 Ubuntu x86-64 上，安装 `frameviz` 后即可运行 Python 示例。`fv.open()` 会打开浏览器或已安装的同版本 App。无桌面 Ubuntu 会打印私有 Viewer 链接。[安装说明](../docs/INSTALLATION.md) · [Windows 试用](../docs/INSTALLATION.md#windows-x64-trial) · [故障排查](../docs/TROUBLESHOOTING.md)
 
+**先核对版本。** 这里的示例使用 0.6.0 SDK、Host 和 Viewer。请在同一发行版中获取组件和示例。若仍在使用 0.5.2，请下载[对应版本示例](https://github.com/qqfly/frameviz/releases/tag/v0.5.2)。[升级说明](../docs/COMPATIBILITY.md#upgrading-to-06)
+
 可以从仓库运行，也可以下载[同版本示例 ZIP](DOWNLOAD.md)。使用 PyPI 安装的 SDK 时，可运行 `python -m frameviz download-examples --output ./frameviz-examples`，然后进入解压目录。
 
 [Python／C++ 案例清单](INVENTORY.md)列出 Python 和 C++ 的成对案例和运行入口，以及 Vue 和完整应用的运行路线。
@@ -25,10 +27,11 @@ viz.set_transform(box, position=[1, 0, 0])
 | 基础图元、颜色与文字 | [基础图元一览](python/01_basic_primitives/hello_world.py) | 场景中同时出现坐标轴、几何体和三维文字。 |
 | 点云、线和网格 | [点云与网格](python/01_basic_primitives/use_pointcloud_mesh.py) · [索引线段](python/01_basic_primitives/use_lines_indices.py) | 用坐标数组绘制点和面，用索引控制哪些顶点相连。 |
 | 一次绘制或更新大量重复对象 | [实例化](python/01_basic_primitives/use_instancing.py) | 多个盒子使用同一实例对象，随后可以批量更新。 |
-| 点选和拖动 | [物体拾取](python/03_interaction/use_picking.py) · [Gizmo](python/03_interaction/use_gizmo.py)（加 `--points` 观察点云索引） | 选择物体、拖动手柄，或在终端读到单点索引与世界坐标。 |
+| 点选和拖动 | [物体拾取](python/03_interaction/use_picking.py)（加 `--points` 观察点云索引） · [Gizmo](python/03_interaction/use_gizmo.py) | 选择物体、拖动手柄，或在终端读到单点索引与世界坐标。 |
 | 滑条、精确输入和重置 | [滑条](python/03_interaction/use_scene_slider.py) · [完整面板](python/03_interaction/use_widget_panel.py) | 拖动或输入方块的位置。用 `--mode commit` 对比松手后更新。 |
 | 相机和多个 View | [相机适配物体](python/02_camera_views/use_camera_controls_fit_object.py) · [共享场景](python/02_camera_views/use_multi_view.py)（加 `--app` 优先打开桌面窗口，加 `--independent` 使用独立场景） | 比较共享场景的不同视角与各自拥有对象的独立场景。 |
 | 场景树和局部关节位姿 | [场景树](python/05_scene/use_scene_tree.py) · [三连杆](python/04_robotics/use_robot_arm.py) · [父子节点与改挂用法](../docs/SCENE_TREE.md#3-通用场景树与独立-camera-view) | 更新父节点后，子连杆跟随移动。 |
+| 找不到刚加载的模型 | [模型与文字](python/01_basic_primitives/use_load_mesh_and_labels.py) · [检查原页面](../docs/INSPECT.md#刚加的物体在哪里) | 查询模型的加载状态和世界包围盒，区分加载失败与位置、尺寸问题。 |
 | 查询显示状态 | [场景与相机查询](../docs/SCENE_TREE.md#6-显示状态查询截图与教程-html-导出) | 查看对象层级、位姿和相机参数。 |
 | 排查三维算法 | [双臂桌面错位、碰撞几何与轨迹偏差](python/07_debugging/README.md) | 用 Python 接入运行中的 C++ 示例，核对同一块桌面在两侧的位姿和检测结果。 |
 | 无窗口截图 | [生成 PNG](python/06_scene_output/save_png.py) | 从临时视角保存 `scene.png`，不打开交互窗口。 |
@@ -58,13 +61,13 @@ python examples/python/01_basic_primitives/serve_sample_mesh.py --run \
   .cache/cpp-examples/bin/01_basic_primitives/load_mesh_and_labels
 ```
 
-按 Enter 移动模型。三维文字随模型移动，屏幕文字保持原位。两种语言也都可以给模型案例直接传入自己的 STL 或 DAE URL。
+按 Enter 移动模型。三维文字随模型移动，屏幕文字保持原位。终端打印移动前后模型自身的世界包围盒，X 方向的两个边界都应增加 0.9。两种语言也都可以给模型案例直接传入自己的 STL 或 DAE URL。DAE 会按文件声明的单位换算，额外的 `scale` 在换算后生效。排查模型大小或加载失败时，参见[刚加的物体在哪里](../docs/INSPECT.md#刚加的物体在哪里)。
 
 ## 机械臂末端相机
 
 [Python](python/04_robotics/use_robot_wrist_camera.py) 和 [C++](cpp/04_robotics/robot_wrist_camera/main.cpp) 示例使用同一场景的两个 FrameViz 原生窗口。拖动 **Robot overview** 中的 Shoulder、Elbow 和 Wrist 滑条，观察末端镜头如何扫过桌上的彩色标记。末端相机跟随关节移动，俯视窗口显示相机画面。回终端按 Enter 关闭两个窗口。
 
-需要配套的 FrameViz 0.5.2 桌面 App。macOS 上要让两个 SDK 自动发现 App，可将 `FrameViz.app` 放在 `~/Applications` 或 `/Applications`。Python SDK 也支持通过 `python -m frameviz install-host` 安装的托管 App。Ubuntu 可通过发行版的 `.deb` 安装。安装后直接运行示例即可。[安装说明](../docs/INSTALLATION.md)
+运行这个双窗口示例需要与 SDK 配套的 FrameViz 桌面 App。macOS 上要让两个 SDK 自动发现 App，可将 `FrameViz.app` 放在 `~/Applications` 或 `/Applications`。Python SDK 也支持通过 `python -m frameviz install-host` 安装的托管 App。Ubuntu 可通过发行版的 `.deb` 安装。安装后直接运行示例即可。[安装说明](../docs/INSTALLATION.md)
 
 从仓库根目录运行 Python。C++ 先按下文配置 CMake，再构建相机示例。
 

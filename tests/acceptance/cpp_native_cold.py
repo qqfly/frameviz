@@ -37,11 +37,14 @@ def read_scene(info, control):
         view_id = view["view_id"]
         viz = Viz(client, view["scene_id"], view_id, owns_view=False)
         assert viz.is_viewer_ready()
+        status = client.send_command("get_viewer_status", {"view_id": view_id})
+        assert status.get("control_port") == control, "Host advertised a different control port"
         # This operation cannot open a window. It fails if the native View is absent.
         with socket.create_connection(("127.0.0.1", control), timeout=5) as sock:
             sock.sendall(json.dumps(dict(action="configure_view", view_id=view_id,
                                          token=info["token"])).encode() + b"\n")
-            assert json.loads(sock.makefile().readline())["ok"]
+            reply = json.loads(sock.makefile().readline())
+            assert reply.get("ok") and reply.get("status") == "configured", reply.get("error")
         state = viz.get_display_state()
         assert state["scene_id"] == view["scene_id"]
         objects = state["objects"]

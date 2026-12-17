@@ -7,7 +7,8 @@ export interface MeshLoadOptions {
 }
 
 export class MeshLoader {
-  load(url: string, options: MeshLoadOptions = {}): Promise<THREE.Object3D> {
+  // Invalid URLs must reject through the same path as asynchronous load errors.
+  async load(url: string, options: MeshLoadOptions = {}): Promise<THREE.Object3D> {
     const ext = new URL(url, document.baseURI).pathname.split(".").pop()?.toLowerCase();
     if (ext !== "dae" && ext !== "stl") {
       return Promise.reject(new Error(`Unsupported mesh format: ${ext}`));
@@ -17,9 +18,15 @@ export class MeshLoader {
       manager.onLoad = resolve;
       manager.onError = () => reject(new Error("A model resource failed to load"));
     });
+    // FileLoader shares in-flight downloads by URL. Only the first caller's
+    // manager sees that download. Count each handle's own parse so even a
+    // coalesced request completes, after any textures registered during parsing.
+    const parse = "frameviz:parse";
+    manager.itemStart(parse);
     const model = ext === "dae" ? this.loadCollada(url, options, manager)
                                : this.loadStl(url, options, manager);
-    return Promise.all([model, resources]).then(([object]) => object);
+    const [object] = await Promise.all([model.finally(() => manager.itemEnd(parse)), resources]);
+    return object;
   }
 
   private loadCollada(url: string, options: MeshLoadOptions,
@@ -64,7 +71,14 @@ export class MeshLoader {
             }
             mesh.material = Array.isArray(mesh.material) ? converted : converted[0];
           });
-          resolve(model);
+          // The synthetic COLLADA scene root carries the file's unit and,
+          // for Z_UP, Three.js's conversion to Y-up. Keep FrameViz's existing
+          // file axes and all authored node transforms. The outer group owns
+          // the public pose and geometry scale, separate from asset units.
+          model.quaternion.identity();
+          const drawable = new THREE.Group();
+          drawable.add(model);
+          resolve(drawable);
         },
         undefined,
         (err) => reject(err ?? new Error(`Failed to load DAE: ${url}`))

@@ -1,5 +1,7 @@
 # FrameViz 0.5.0 Python release plan
 
+**Historical plan for 0.5.0.** For 0.6.0 use the [platform wheel workflow](RELEASING.md#browser-wheel-and-c-sdk-artifacts) and [installation guide](INSTALLATION.md). The SDK-only wheel is now an intermediate packaging input.
+
 Apple Silicon macOS and Ubuntu 22.04 or 24.04 x86-64 use the same setup. `python -m pip install frameviz` installs the Python SDK. `python -m frameviz install-host` installs the matching native runtime into the user's account. Ubuntu without a desktop uses the standalone Host. The installed runtime can start offline.
 
 ## Publication sequence

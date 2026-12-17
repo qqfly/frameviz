@@ -1,17 +1,17 @@
 # Python 安装与分发
 
-## macOS 和 Ubuntu 0.5.2 安装
+## macOS 和 Ubuntu 0.6.0 安装
 
-Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64 使用 Python 3.9 或更高版本。在虚拟环境中安装后即可启动：
+Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64 使用 Python 3.9 或更高版本。以下命令用于 0.6.0 正式上架后。在此之前，使用对应平台的本地候选 wheel 或按[源码说明](INSTALLATION.md#source-and-standalone-installations)构建。
 
 ```sh
-python -m pip install frameviz
+python -m pip install frameviz==0.6.0
 python -c 'import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()'
 ```
 
 wheel 已包含本机 Host 和浏览器 Viewer。已有同版本桌面 App 时，`fv.open()` 优先打开原生窗口，否则打开浏览器。无桌面 Ubuntu 会打印私有 Viewer 地址。运行时无需联网。
 
-如果想用原生窗口，可运行 `python -m frameviz install-host`，也可在 Notebook 中调用 `fv.install_host()`。安装器会校验并安装当前版本的 App。提前下载的配套归档可通过 `install-host --path ARCHIVE` 离线安装。Ubuntu 容器已验证桌面及无桌面流程，实体机显卡与原生交互待验收。
+如果想用原生窗口，可运行 `python -m frameviz install-host`，也可在 Notebook 中调用 `fv.install_host()`。安装器会校验并安装当前版本的 App。提前下载的配套归档可通过 `install-host --path ARCHIVE` 离线安装。Ubuntu 实体机显卡与原生交互待验收。
 
 源码开发使用 `pip install -e ./packages/frameviz-py` 和当前源码目录的本地构建。自定义目录里的运行时可通过 `install-host --path PATH` 注册。[完整安装说明](INSTALLATION.md)
 
@@ -19,7 +19,7 @@ wheel 已包含本机 Host 和浏览器 Viewer。已有同版本桌面 App 时�
 
 | 用法 | 安装入口 |
 | --- | --- |
-| Apple 芯片 Mac、Ubuntu x86-64 Python | [PyPI 0.5.2 平台 wheel](https://pypi.org/project/frameviz/0.5.2/) |
+| Apple 芯片 Mac、Ubuntu x86-64 Python | [PyPI](https://pypi.org/project/frameviz/) 的 0.6.0 平台 wheel，发布前请使用配套本地文件 |
 | Mac 和 Ubuntu 原生窗口 | [配套 App](INSTALLATION.md#optional-desktop-app)，Ubuntu 还可使用 Release 的 `.deb` |
 | 无桌面 Ubuntu | 平台 wheel 内的 Host，可通过 [SSH 转发](INSTALLATION.md#standalone-host-and-browser)查看 |
 | C++ | [Mac 或 Ubuntu 的预编译 SDK](INSTALLATION.md#c-sdk) |
@@ -33,7 +33,7 @@ wheel 已包含本机 Host 和浏览器 Viewer。已有同版本桌面 App 时�
 python -m frameviz download-examples --output ./frameviz-examples
 ```
 
-命令只请求当前 SDK 版本的 ZIP，核对归档和清单中的 SHA-256，再解压到新目录。也可以从 [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.2) 手动下载。构建验收可用 `--asset-base` 指定提供两个文件的 HTTPS 或本机 HTTP 目录。[运行示例](../examples/DOWNLOAD.md)。
+命令只请求当前 SDK 版本的 ZIP，核对归档和清单中的 SHA-256，再解压到新目录。也可以从 [GitHub Release](https://github.com/qqfly/frameviz/releases) 手动下载。构建验收可用 `--asset-base` 指定提供两个文件的 HTTPS 或本机 HTTP 目录。[运行示例](../examples/DOWNLOAD.md)。
 
 ## 可选依赖和公开发行
 

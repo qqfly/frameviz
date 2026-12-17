@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/build/bin)
 
-find_package(frameviz 0.4.0 EXACT QUIET)
+find_package(frameviz 0.6.0 EXACT QUIET)
 if(NOT frameviz_FOUND)
   # Monorepo fallback for local verification; external usage should rely on installed SDK.
   set(FRAMEVIZ_CPP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../packages/frameviz-cpp")

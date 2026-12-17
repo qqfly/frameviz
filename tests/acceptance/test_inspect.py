@@ -31,12 +31,12 @@ def lab(tmp_path, monkeypatch):
             stack.callback(viz._client.close)
             return viz
 
-        def page(view, session=''):
+        def page(view, session='', model_status=False):
             url = info['ws_url'] + '?type=viewer&view_id=' + view
             if session:
                 url += '&browser_session=' + session
             ws = stack.enter_context(connect(url, origin='http://localhost:8888'))
-            ws.send(json.dumps(dict(type='auth', token=info['token'], camera_view_v2=True)))
+            ws.send(json.dumps(dict(type='auth', token=info['token'], camera_view_v2=True, model_status=model_status)))
             assert receive(ws, 'auth_resp')['ok']
             return ws, receive(ws, 'scene_snapshot')
 
@@ -158,6 +158,8 @@ def test_stale_creation(lab, recreate):
         lab.cmd('create_view', {'scene_id': s, 'view_id': v})
     with pytest.raises(RuntimeError, match='ERR_(NOT_FOUND|VIEW_REBOUND)'):
         a.add_box()
+    with pytest.raises(RuntimeError, match='ERR_VIEW_REBOUND'):
+        lab(share=a)
     a.close()
     if recreate:
         assert scenes(lab)[s] == 0
@@ -515,8 +517,18 @@ def test_three_real_views(lab):
                 remaining_ms = (deadline - time.monotonic()) * 1000
                 assert remaining_ms > 0, "Viewer navigation exceeded six seconds"
                 page.wait_for_load_state("load", timeout=remaining_ms)
-            for page in pages:
-                page.wait_for_function('()=>window.__FRAMEVIZ_CORE__?.objects.size>0')
+            for page, viz in zip(pages, clients):
+                # Background animation frames can be suspended on Windows. Observe
+                # each page while foregrounded and poll independently of rAF.
+                page.bring_to_front()
+                try:
+                    page.wait_for_function('()=>window.__FRAMEVIZ_CORE__?.objects.size>0', polling=100)
+                except Exception:
+                    print("Viewer readiness", viz.view_id, viz.is_viewer_ready(),
+                          page.evaluate("""()=>({core:!!window.__FRAMEVIZ_CORE__,
+                              objects:window.__FRAMEVIZ_CORE__?.objects.size,
+                              ready:document.documentElement.dataset.sceneReady})"""))
+                    raise
             p=pages[1]
             p.bring_to_front()
             b.set_camera_view(eye=[0,-7,4],target=[0,0,0],up=[0,0,1])
@@ -571,7 +583,7 @@ def test_explicit_native_close_identity(lab, monkeypatch):
     first = a._binding['view_key']
     vid = a.view_id
     calls = []
-    def delayed(view, key=None):
+    def delayed(view, key=None, *_):
         lab.cmd("create_view", dict(view_id=view, scene_id=a.scene_id))
         calls.append((view, key))
         return True
@@ -579,6 +591,27 @@ def test_explicit_native_close_identity(lab, monkeypatch):
     fv.destroy_view(vid)
     assert calls == [(vid, first)]
     assert lab(view=vid)._binding['view_key'] != first
+
+
+def test_shared_source_checks_session_and_binding(lab, monkeypatch):
+    owner, other = lab(), lab()
+    observer = lab(view=owner.view_id)
+    with pytest.raises(ValueError, match='url'):
+        lab(share=owner, url=lab.info['ws_url'])
+    owner.attach_scene(other.scene_id)
+    with pytest.raises(RuntimeError, match='ERR_VIEW_REBOUND'):
+        lab(share=observer)
+    observer.close()
+    current = lab(view=owner.view_id)
+    current.close()
+    with pytest.raises(RuntimeError, match='active'):
+        lab(share=current)
+    monkeypatch.setenv('FRAMEVIZ_HOST', 'ws://127.0.0.1:1')
+    monkeypatch.setenv('FRAMEVIZ_AUTH_TOKEN', 'invalid')
+    sibling = lab(share=owner)
+    assert sibling.scene_id == other.scene_id and sibling.view_id != owner.view_id
+    owner.close()
+    assert other.is_object_alive(sibling.add_box())
 
 
 @pytest.mark.parametrize("name", ["pick_info_response", "pick_config_response", "camera_pose_response"])

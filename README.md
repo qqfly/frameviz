@@ -1,14 +1,32 @@
 # FrameViz
 
-[中文](README.zh-CN.md) · [Examples](examples/README.md) · [API contract](docs/API_Definition.md) · [Changelog](CHANGELOG.md)
+[中文](README.zh-CN.md) · [Website](https://frameviz.qqfly.net/) · [Tutorials](https://frameviz.qqfly.net/docs/) · [Examples](examples/README.md) · [API contract](docs/API_Definition.md) · [Changelog](CHANGELOG.md)
 
-Draw and interact with 3D data from **Python or C++**, in a desktop window, browser, or your **Vue** application. FrameViz provides object handles, NumPy/array input, instancing, camera control, picking events, and transform handles. A local Rust Host keeps scene state; a Three.js viewer renders it.
+FrameViz is a 3D visualization and debugging library for Python and C++.
 
-**FrameViz 0.5.2** · [Python on PyPI](https://pypi.org/project/frameviz/0.5.2/) · [Desktop runtime, C++ SDK, and examples](https://github.com/qqfly/frameviz/releases/tag/v0.5.2)
+**Multiple programs can inspect and update the same 3D scene.** Leave your program running and [connect from another terminal](#inspect-a-running-scene) to read world coordinates, move objects or add annotations.
 
-Copyright **qqfly**, [MIT](LICENSE). See [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) for third-party attribution.
+A coding agent can use the same APIs to compare the scene with your code and help verify a fix.
+
+[Quick start](#python-quick-start-on-macos-and-ubuntu) · [Working with a coding agent](#working-with-a-coding-agent) · [Point cloud picking](https://frameviz.qqfly.net/docs/picking/#live) · [Trajectory editing in two views](https://frameviz.qqfly.net/docs/target_trajectory/#live)
+
+## Interactive debugging examples
+
+Select an image or title to try the demo in your browser. No installation required.
+
+| [Why does one arm miss the table?](https://frameviz.qqfly.net/docs/coordinate_mismatch/#live) | [Why is the gap blocked?](https://frameviz.qqfly.net/docs/collision_geometry/#live) | [Where is the largest tracking error?](https://frameviz.qqfly.net/docs/trajectory_error/#live) |
+| --- | --- | --- |
+| [![The blue outline matches the table, but the orange outline is offset](docs/media/debug-coordinate_mismatch.png)](https://frameviz.qqfly.net/docs/coordinate_mismatch/#live) | [![A red sphere inside the gap beneath the basket handle](docs/media/debug-collision_geometry.png)](https://frameviz.qqfly.net/docs/collision_geometry/#live) | [![Planned and measured paths diverge in the middle](docs/media/debug-trajectory_error.png)](https://frameviz.qqfly.net/docs/trajectory_error/#live) |
+| Switch coordinate frames to align the orange outline with the table. | Toggle the collision model above point 18. | Compare planned and measured heights with the slider. |
+| [Python](examples/python/07_debugging/use_coordinate_mismatch.py) · [C++](examples/cpp/07_debugging/coordinate_mismatch/main.cpp) | [Python](examples/python/07_debugging/use_collision_geometry.py) · [C++](examples/cpp/07_debugging/collision_geometry/main.cpp) | [Python](examples/python/07_debugging/use_trajectory_error.py) · [C++](examples/cpp/07_debugging/trajectory_error/main.cpp) |
+
+[Two-terminal walkthrough](examples/python/07_debugging/README.md): keep the C++ program running and attach from Python to measure both arms' table poses and toggle the transform live.
 
 ## Python quick start on macOS and Ubuntu
+
+**FrameViz 0.6.0 source** · [PyPI](https://pypi.org/project/frameviz/) · [Published runtimes, C++ SDKs and examples](https://github.com/qqfly/frameviz/releases)
+
+Use the examples from your installed release. The 0.6 examples require the matching Host and SDK. [Upgrading from 0.5](docs/COMPATIBILITY.md#upgrading-to-06)
 
 ![Python commands on the left build and update the FrameViz scene on the right](docs/media/python-terminal-and-view.webp)
 
@@ -22,20 +40,22 @@ python3 -m venv .venv
 .venv/bin/python -c 'import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()'
 ```
 
-`pip install frameviz` includes the local Host and browser Viewer. `fv.open()` prefers a desktop App from the same FrameViz release and otherwise opens the browser. On headless Ubuntu it prints a private Viewer link. The installed wheel can start the browser workflow offline.
+`pip install frameviz` includes the local Host and browser Viewer. `fv.open()` prefers a desktop app from the same FrameViz release and otherwise opens the browser. On headless Ubuntu it prints a private Viewer link. The installed wheel can start the browser workflow offline.
 
-For a native window, optionally run `.venv/bin/python -m frameviz install-host` and rerun the example. The command downloads and verifies the matching App when needed. See [installation](docs/INSTALLATION.md#optional-desktop-app).
+For a native window, optionally run `.venv/bin/python -m frameviz install-host` and rerun the example. The command downloads and verifies the matching app when needed. See [installation](docs/INSTALLATION.md#optional-desktop-app).
 
 Press Ctrl+C in the terminal to finish. Try [Hello World](examples/python/01_basic_primitives/hello_world.py) or browse the [example index](examples/README.md). See [Installation](docs/INSTALLATION.md) for Windows, C++, and source builds.
 
 ## What can I draw?
+
+Explore point clouds, meshes, coordinate frames and trajectories in a desktop window, a browser or a Vue app.
 
 ![Drawable objects and their Python/C++ API names](docs/media/drawables-overview.png)
 
 | Data or object | Python | C++ | Input |
 |---|---|---|---|
 | Coordinate frames | `add_axes` | `addAxes` | Length, radius, pose |
-| Point clouds | `add_points` | `addPoints` | N×3 positions, optional RGB colors |
+| Point clouds | `add_points` / `update_points` | `addPoints` / `updatePoints` | N×3 positions, optional RGB colors |
 | Lines | `add_lines` | `addLines` | Positions, optional segment indices |
 | Box, sphere, cylinder, cone, arrow, plane | `add_box`, `add_sphere`, … | `addBox`, `addSphere`, … | Dimensions, pose, color |
 | Indexed meshes | `add_mesh` | `addMesh` | Vertices, triangle/polygon faces, optional normals and vertex/face colors |
@@ -45,19 +65,54 @@ Press Ctrl+C in the terminal to finish. Try [Hello World](examples/python/01_bas
 
 Coordinates and dimensions come from your application. Quaternions use **`[x, y, z, w]`**. See the [API contract](docs/API_Definition.md), [Python signatures](packages/frameviz-py/frameviz/viz.py), and [C++ signatures](packages/frameviz-cpp/include/frameviz/viz.hpp).
 
-## Using FrameViz
+## Inspect a running scene
 
-In IPython or a Python session:
+Start `.venv/bin/python` or IPython in one terminal, draw a blue box and leave the session open.
 
 ```python
 import frameviz as fv
+
 viz = fv.open()
-viz.add_box()
+box = viz.add_box(position=[0, 0, 0.5], color="#2563eb")
+print(viz.view_id, viz.scene_id, box)
 ```
 
-A running compatible runtime is reused. Python can start a known macOS or Linux installation automatically. For a Windows cold start, set `FRAMEVIZ_TAURI_APP` to the installed executable in the current PowerShell session. The C++ SDK can discover the installed Windows App automatically. In a standalone Python script, end with `viz.keep_running()`. Ctrl+C closes the view and connection. Use `fv.open(window_mode=1)` to open a browser or `window_mode=0` to manage pages yourself. Without a Linux desktop, FrameViz prints the private link automatically. Browser mode reuses the managed page and keeps scenes independent. Use `reuse_browser=False` to keep separate pages.
+Save the following as `inspect_box.py`. In a second terminal, run `.venv/bin/python inspect_box.py` against the same local Host. Paste the three IDs when prompted. This reads a single snapshot and disconnects, leaving the original window open.
 
-See [Python distribution](docs/PYTHON_DISTRIBUTION.md), [macOS packaging](docs/MACOS.md), and [troubleshooting](docs/TROUBLESHOOTING.md).
+```python
+from contextlib import closing
+import frameviz as fv
+
+view_id, scene_id, handle = input("View ID, scene ID, handle: ").split()
+with closing(fv.connect(view_id=view_id)) as source:
+    state = source.get_display_state(include_bounds=True)
+    if state["scene_id"] != scene_id:
+        raise RuntimeError("The View has switched scenes")
+    obj = next(o for o in state["objects"] if o["handle"] == handle)
+    print(obj["world_transform"]["position"], obj["world_bounds"])
+```
+
+The snapshot reports center `[0, 0, 0.5]` with the bottom face sitting right on `z = 0`. Move the cube in terminal 1 (`viz.set_transform(box, position=[1, 0, 0.5])`) and run `inspect_box.py` again—the same handle now reports `[1, 0, 0.5]`. The same pattern works when [inspecting a running C++ program from Python](examples/python/07_debugging/README.md).
+
+In a standalone script, end with `viz.keep_running()` and press Ctrl+C to exit. IPython dispatches callbacks while you type. Use `viz.close()` when done. In browser mode, a new view can reuse the current page. If it shares an existing scene, it opens on a separate page by default. See [window modes](docs/INSTALLATION.md#python-on-macos-and-ubuntu) and [troubleshooting](docs/TROUBLESHOOTING.md).
+
+### Working with a coding agent
+
+> The program reports a collision, but I can’t see it from here. Can you point it out in this window?
+
+| Grasp pose displayed from IPython | Contact marked by Codex in the same window |
+| --- | --- |
+| ![UR5e gripper above the orange workpiece, close to the fixture](docs/media/ur5e-cell.png) | ![A red arrow points to the contact between a gripper finger and the stop](docs/media/ur5e-contact.png) |
+
+In a UR5e grasp simulation, MuJoCo reported **2.5 mm** of lateral overlap between a finger and a stop. The contact was hard to see from the overview. The developer asked Codex to join the scene, zoom in and mark the contact with a red arrow.
+
+Codex removed just the arrow. The developer raised the grasp height by 10 mm in IPython and saw **4 mm** of vertical clearance from the same angle. [Recording and model credits](docs/media/README.md#ur5e-contact)
+
+Give a coding agent that can run Python locally the view ID, scene ID and handle printed by the box example. Keep the authenticated Viewer URL private. Ask the agent to check the position first.
+
+> Does the box rest on the ground? Check its world position and bounds. Leave the camera, objects and files unchanged.
+
+`fv.connect()` allows writes. Tell the agent when it may add a marker or move your camera. To keep the current camera in place, [open a second view](#shared-scene-independent-cameras). If a model fails to appear, [check its load status on the original page](docs/INSPECT.md#刚加的物体在哪里).
 
 ## Developer examples
 
@@ -65,7 +120,7 @@ These are real SDK → Host → viewer captures. Origin helper axes are hidden; 
 
 ### Color, transparency, visibility, and pose
 
-Keep an object handle and update it:
+Hold onto the handle returned when creating an object to update its appearance, visibility, or pose in place:
 
 ```python
 viz.set_color(box, (0.9, 0.25, 0.35))
@@ -113,14 +168,15 @@ Try the [instancing example](examples/python/01_basic_primitives/use_instancing.
 
 Register callbacks, enable picking, and attach transform handles to a selected object. Python dispatches callbacks automatically on a dedicated background thread. Synchronous SDK calls are supported inside callbacks; protect state shared with your own threads. In IPython no lifetime call is needed. In a standalone script, use `keep_running()`. Set `auto_events=False` when your application needs to dispatch callbacks itself with `poll_events()`.
 
+By default, input callbacks receive events from this view. To receive picks from other views of the same scene, replace the registration below with `viz.on_pick(picked, scope="scene")`. For changing point clouds, [match the picked index to its batch](docs/INSPECT.md#动态几何).
+
 ```python
-viz.set_pick_config(enabled=True, mode="object", button=0)
+viz.set_pick_config(enabled=True, mode="object", button=0, ctrl_modifier=False)
 def picked(event):
     if event.get("handle"):
         viz.attach_gizmo(event["handle"], mask=0x07)  # Translation axes
 viz.on_pick(picked)
 viz.on_transform(lambda event: print(event))
-viz.keep_running()
 ```
 
 ![Actual pointer picking and Gizmo dragging](docs/media/picking-gizmo.webp)
@@ -129,10 +185,10 @@ Try the [Gizmo example](examples/python/03_interaction/use_gizmo.py) and [object
 
 ### Shared scene, independent cameras
 
-Object updates appear in every view bound to a scene; each view keeps its own camera. Separate scenes have independent object sets.
+Pass a connected `viz` to open a top view on the same Host. Orbit one camera, then move the box from the first terminal. Both views show the move, but the cameras stay independent. Call `second.close()` when done.
 
 ```python
-second = fv.open(title="Top view", share_scene=viz.scene_id)
+second = fv.open(title="Top view", share_scene=viz)
 second.set_view_config(show_axes=False)
 second.set_camera_view(eye=(0.01, 0, 8), target=(0, 0, 0.4), up=(0, 1, 0))
 ```
@@ -143,7 +199,7 @@ Examples: [multiple views](examples/python/02_camera_views/use_multi_view.py) (u
 
 ### Model URLs and text labels
 
-Load **STL or DAE** from a served URL. The browser loads the model: an arbitrary path on the Python machine is not a model URL. Cross-origin servers must allow the viewer's request. World labels use 3D positions; overlays use screen pixels.
+Load **STL or DAE** meshes over HTTP. Because the viewer loads the asset directly, serve the file over a reachable URL (arbitrary local paths on the Python host won't work, and cross-origin servers must allow the viewer's request). World labels follow 3D coordinates; 2D overlays use screen pixels.
 
 ```python
 model = viz.load_mesh("http://127.0.0.1:8000/model.stl", color=(0.2, 0.55, 0.8))
@@ -169,7 +225,7 @@ The panel sends `set_box_pose` to the authenticated Python business backend, whi
 
 ![Vue sliders moving and rotating an object through the Python backend](docs/media/vue-sliders.webp)
 
-After source dependencies, the Python SDK and matching App/Host are available:
+After source dependencies, the Python SDK and matching app/Host are available:
 
 ```sh
 python -m pip install -r examples/apps/simple_slider/python/requirements.txt
@@ -179,29 +235,27 @@ python examples/apps/simple_slider/python/run_browser_demo.py
 
 The launcher opens the local page with fresh temporary credentials; press Enter in its terminal to stop the demo. See [startup details and dataflow](examples/apps/simple_slider/README.md), [control panel](examples/apps/simple_slider/src/components/ControlPanel.vue), [Python backend](examples/apps/simple_slider/python/backend_simple_slider.py), and [Vue SDK](packages/frameviz-vue/README.md). The [minimal component example](examples/vue/README.md) remains available for initial embedding. The robot joint-control application is another integration example; its shipped public meshes are placeholder fixtures, not a physical robot model.
 
-
 ### SO-101 robot model and joint controls
 
-Use an articulated robot model with the same viewer and object-pose APIs. This recording shows **five SO-101 arm joints plus its gripper**, operated from Vue controls, with reset to the initial pose. SO-101 is an officially supported [LeRobot platform](https://huggingface.co/docs/lerobot/so101).
+Move **five SO-101 arm joints and the gripper** with FrameViz’s built-in sliders, then reset the pose. SO-101 is an officially supported [LeRobot platform](https://huggingface.co/docs/lerobot/so101).
 
 ![SO-101 arm joint sliders and gripper control in FrameViz](docs/media/so101-joint-controls.webp)
 
 Model: [MuJoCo Menagerie SO-101](https://github.com/google-deepmind/mujoco_menagerie/tree/98a70c569c4c1b6da467a20012f766ee1f8dc521/robotstudio_so101), fixed revision `98a70c569c4c1b6da467a20012f766ee1f8dc521`, [Apache-2.0 license](docs/media/LICENSE-so101-model.txt). The [Python demo](examples/python/04_robotics/extra/README.md) downloads the pinned model into a local cache on first use. The repository includes the demo code, recording and attribution.
 
-The recording runs the [SO-101 teaching example](examples/python/04_robotics/extra/README.md) with its native joint controls.
+The [SO-101 teaching example](examples/python/04_robotics/extra/README.md) runs without MuJoCo.
 
 ## C++ and further examples
 
-C++ uses the same Host, protocol, and object handles, with APIs such as `addMesh`, `updateInstances`, `setCameraView`, and `attachGizmo`. Download the [Apple Silicon SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-cpp-sdk-macos-arm64.tar.gz) or [Ubuntu x86-64 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-cpp-sdk-linux-x86_64.tar.gz) and follow the [CMake setup](docs/INSTALLATION.md#c-sdk). Both SDKs use the [same examples ZIP](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-examples.zip).
+C++ uses the same Host and object handles. Use `auto side = frameviz::Viz::open(*viz);` for an independent camera. Get the C++ SDK and examples ZIP from the [same release](https://github.com/qqfly/frameviz/releases) and follow the [CMake setup](docs/INSTALLATION.md#c-sdk).
 
 Application examples include a [generated robot arm](examples/python/04_robotics/use_robot_arm.py), [instanced occupancy boxes](examples/python/01_basic_primitives/use_instancing.py), and [standalone applications](examples/apps/README.md).
 
-### Developer tutorials
+### Explore more
 
-- [Draggable target and trajectory](examples/python/03_interaction/use_target_trajectory.py). Use a Gizmo event to redraw an application-computed path.
-
-
-See the [paired Python and C++ examples](examples/INVENTORY.md) for scene trees, controls, PNG, and offline HTML.
+- [Drag a target and redraw its path](examples/python/03_interaction/use_target_trajectory.py) or [mount a camera on the robot wrist](examples/python/04_robotics/use_robot_wrist_camera.py).
+- [Save a PNG](examples/python/06_scene_output/save_png.py) or [export a standalone HTML scene](examples/python/06_scene_output/export_html.py) with orbit controls and animation playback. Both require the [capture extra and Chromium](docs/PYTHON_DISTRIBUTION.md#可选依赖和公开发行).
+- Browse [28 paired Python and C++ examples](examples/INVENTORY.md) covering geometry, scene trees, interaction and 3D debugging.
 
 ## Build from source
 
@@ -222,8 +276,10 @@ For source development, start `cargo run --manifest-path packages/frameviz-serve
 
 ## Scope and support
 
-FrameViz 0.5.2 uses wire protocol **0.5.0**. Use the App and SDK from the same release. Python wheels and C++ SDK archives are available for Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64. On Ubuntu, browser and container desktop workflows were exercised. Physical GPU desktop validation is pending.
+FrameViz 0.6.0 uses **protocol 0.6.0**. Upgrade all components together and rebuild C++ clients. The targets are Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64. Physical Ubuntu GPU validation is pending.
 
 FrameViz targets local, single-user use.
 
 [Architecture](docs/ARCHITECTURE.md) · [Compatibility](docs/COMPATIBILITY.md) · [Validation](docs/VALIDATION.md) · [Release checks](docs/RELEASING.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
+Copyright **qqfly**, [MIT](LICENSE). See [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) for third-party attribution.

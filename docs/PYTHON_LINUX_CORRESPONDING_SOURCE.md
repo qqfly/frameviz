@@ -1,5 +1,7 @@
 # Corresponding source for the FrameViz Linux wheel
 
+The combined wheel below was used for the Linux desktop experiment. For 0.6.0 record the actual [platform wheel and desktop archive](RELEASING.md) separately and match each distributed binary to its own sources and build inputs.
+
 The Linux wheel is delivered with a separate source archive. Its `BUILD-RECORD.txt` identifies the wheel hash, SDK revision, native revision and exact build inputs. Keep the source archive available from the same download page as the wheel. Retain copies for each binary revision that is distributed.
 
 The archive contains these directories and records.

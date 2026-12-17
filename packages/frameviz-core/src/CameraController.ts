@@ -39,6 +39,7 @@ export class CameraController {
   private orbit: OrbitControls;
   private readonly orbitUp: THREE.Vector3;
   private animationFrame: number | undefined;
+  private animationDeadline: number | undefined;
 
   get controls(): OrbitControls { return this.orbit; }
   private camera: RenderCamera;
@@ -147,7 +148,9 @@ export class CameraController {
 
   private cancelAnimation(): void {
     if (this.animationFrame !== undefined) cancelAnimationFrame(this.animationFrame);
+    if (this.animationDeadline !== undefined) window.clearTimeout(this.animationDeadline);
     this.animationFrame = undefined;
+    this.animationDeadline = undefined;
   }
 
   /**
@@ -215,18 +218,20 @@ export class CameraController {
     this.cancelAnimation();
     const startTime = Date.now();
 
-    const animate = () => {
-      const elapsed = Date.now() - startTime;
-      const t = Math.min(elapsed / duration, 1);
+    const animate = (finish = false) => {
+      const t = finish ? 1 : Math.min((Date.now() - startTime) / duration, 1);
+      if (t < 1) this.animationFrame = requestAnimationFrame(() => animate());
+      else this.cancelAnimation();
       const eased = 1 - Math.pow(1 - t, 3); // Ease out cubic
 
       this.camera.position.lerpVectors(startPos, endPos, eased);
       this.controls.target.lerpVectors(startTarget, endTarget, eased);
       this.controls.update();
-
-      this.animationFrame = t < 1 ? requestAnimationFrame(animate) : undefined;
     };
 
+    // An occluded View can still answer SDK queries while frames are paused.
+    // Finish the existing transition without waiting for a repaint.
+    this.animationDeadline = window.setTimeout(() => animate(true), duration);
     animate();
   }
 
@@ -550,7 +555,7 @@ export class CameraController {
   fitToObjects(objects: THREE.Object3D[]): void {
     if (this.locked || objects.length === 0) return;
 
-    const box = this.computeFiniteBounds(objects);
+    const box = this.computeFiniteBounds(objects, true);
     if (!box || box.isEmpty()) return;
 
     const center = new THREE.Vector3();
@@ -558,11 +563,19 @@ export class CameraController {
 
     const size = new THREE.Vector3();
     box.getSize(size);
-    const maxDim = Math.max(size.x, size.y, size.z);
-    if (!Number.isFinite(maxDim) || maxDim <= 0) return;
-    const distance = maxDim * 2.5;
-
-    this.fitOrthographic(size.length());
+    const radius = size.length() / 2;
+    if (!Number.isFinite(radius)) return;
+    let distance = this.camera.position.distanceTo(this.controls.target);
+    if (radius > 0 && this.camera instanceof THREE.PerspectiveCamera) {
+      // A sphere enclosing the visible bounds must fit both pairs of frustum planes.
+      const e = this.camera.projectionMatrix.elements;
+      const tangent = Math.min((1 - Math.abs(e[8])) / e[0], (1 - Math.abs(e[9])) / e[5]);
+      if (!(tangent > 0)) return;
+      distance = Math.max(radius + 0.0011, 1.1 * radius / Math.sin(Math.atan(tangent)));
+    } else if (radius > 0) {
+      this.fitOrthographic(2 * radius);
+      distance = Math.max(distance, radius + 0.0011);
+    }
 
     // Get current view direction
     const currentDir = this.camera.position.clone().sub(this.controls.target).normalize();
@@ -585,7 +598,7 @@ export class CameraController {
     this.controls.dispatchEvent({ type: 'change' });
   }
 
-  private computeFiniteBounds(objects: Iterable<THREE.Object3D>): THREE.Box3 | null {
+  private computeFiniteBounds(objects: Iterable<THREE.Object3D>, visibleOnly = false): THREE.Box3 | null {
     let hasBounds = false;
     const worldBox = new THREE.Box3();
     const localBox = this.tempBox;
@@ -594,7 +607,8 @@ export class CameraController {
     for (const obj of objects) {
       if (!obj || !obj.isObject3D) continue;
       obj.updateWorldMatrix(true, true);
-      obj.traverse((child) => {
+      const traverse = visibleOnly ? obj.traverseVisible : obj.traverse;
+      traverse.call(obj, (child: THREE.Object3D) => {
         const geometry = (child as THREE.Object3D & { geometry?: THREE.BufferGeometry }).geometry;
         const position = geometry?.attributes?.position as THREE.BufferAttribute | undefined;
         if (!position || typeof position.getX !== 'function') return;

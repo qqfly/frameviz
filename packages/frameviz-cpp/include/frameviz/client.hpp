@@ -148,6 +148,7 @@ public:
 
 private:
   friend class Viz;
+  FrameVizClient(const std::string &url, bool autoEvents, const std::string &token);
   std::pair<std::string, std::string> captureSession() const;
   class Impl;
   std::shared_ptr<Impl> m_impl;

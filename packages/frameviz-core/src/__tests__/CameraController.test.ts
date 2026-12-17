@@ -50,6 +50,46 @@ describe('CameraController', () => {
     expect(bounds.max.toArray()).toEqual([1011,21,31]);
   });
 
+  describe('fit while animation frames are suspended', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.stubGlobal('requestAnimationFrame', vi.fn(() => 123));
+      vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    });
+
+    function fitBox() {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), new THREE.MeshBasicMaterial());
+      box.position.set(5, 2, 1);
+      controller.fitToObjects([box]);
+      box.geometry.dispose();
+      box.material.dispose();
+    }
+
+    it('finishes a fit even if the next frame never arrives', () => {
+      fitBox();
+      expect(controller.controls.target.toArray()).toEqual([0, 0, 0]);
+      vi.advanceTimersByTime(500);
+      expect(controller.controls.target.toArray()).toEqual([5, 2, 1]);
+      expect(cancelAnimationFrame).toHaveBeenCalledWith(123);
+    });
+
+    it('does not overwrite an explicit pose or resume on disposal', () => {
+      fitBox();
+      controller.setPose([0, 2, 4], [0, 1, 0]);
+      vi.advanceTimersByTime(500);
+      expect(controller.controls.target.toArray()).toEqual([0, 1, 0]);
+      fitBox();
+      controller.dispose();
+      vi.advanceTimersByTime(500);
+      expect(controller.controls.target.toArray()).toEqual([0, 1, 0]);
+    });
+  });
+
   describe('initialization', () => {
     it('should create OrbitControls', () => {
       expect(controller.controls).toBeDefined();

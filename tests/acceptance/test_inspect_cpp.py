@@ -1,6 +1,8 @@
 """Drive the native SDK against the same private Host as the Python SDK."""
 from contextlib import contextmanager
+import json
 import os
+from pathlib import Path
 import subprocess
 
 import pytest
@@ -23,6 +25,69 @@ def probe(mode, *args):
         finally:
             if child.poll() is None:
                 child.kill()
+
+
+def test_cpp_shares_source_with_own_connection(lab, monkeypatch):
+    source = lab()
+    monkeypatch.delenv('FRAMEVIZ_AUTH_TOKEN')
+    with probe("share", source.view_id) as (_, handle):
+        assert source.is_object_alive(handle)
+
+
+@pytest.mark.parametrize("kind", ["shared", "independent"])
+def test_failed_cpp_open_releases_view_and_scene(lab, kind):
+    source = lab()
+    box = source.add_box()
+    before = lab.cmd("list_views", {})
+    record = Path(os.environ["FRAMEVIZ_DISCOVERY_PATH"])
+    for path in (record, record.with_suffix(".hosts") / f"{lab.info['port']}.json"):
+        data = json.loads(path.read_text())
+        data.pop("viewer_url")
+        path.write_text(json.dumps(data))
+    with probe("fail-open", source.view_id, kind) as (_, error):
+        assert "ERR_RENDERER_UNAVAILABLE" in error
+    assert lab.cmd("list_views", {}) == before
+    assert scenes(lab) == {source.scene_id: 1}
+    assert source.is_object_alive(box)
+    source.close()
+    eventually(lambda: not scenes(lab))
+
+
+def test_failed_browser_launcher_releases_cpp_view(lab, monkeypatch, tmp_path):
+    source = lab()
+    before = lab.cmd("list_views", {})
+    if os.name != "nt":
+        for program in ("open", "xdg-open"):
+            launcher = tmp_path / program
+            launcher.write_text("#!/bin/sh\nexit 1\n")
+            launcher.chmod(0o700)
+        monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+        monkeypatch.setenv("DISPLAY", ":0")
+    # On Windows inspect.exe supplies a failing ShellExecuteA at link time.
+    with probe("fail-open", source.view_id, "shared", "launcher") as (_, error):
+        assert "Unable to open Viewer" in error
+    assert lab.cmd("list_views", {}) == before
+    source.close()
+    eventually(lambda: not scenes(lab))
+
+
+def test_cpp_secondary_host_token_from_registry(lab, monkeypatch, tmp_path):
+    import frameviz as fv
+    from test_standalone_viewer import standalone_runtime
+    second = tmp_path / "second"
+    second.mkdir()
+    with standalone_runtime(second) as (info, _, _, _):
+        registry = tmp_path / "state/host.hosts"
+        registry.mkdir(exist_ok=True)
+        (registry / f"{info['port']}.json").write_text(json.dumps(info))
+        monkeypatch.delenv("FRAMEVIZ_AUTH_TOKEN")
+        monkeypatch.setenv("FRAMEVIZ_HOST", info["ws_url"])
+        source = fv.open(url=info["ws_url"], window_mode=0)
+        try:
+            with probe("share", source.view_id) as (_, handle):
+                assert source.is_object_alive(handle)
+        finally:
+            source.close()
 
 
 def test_cpp_rejects_foreign_handles(lab):

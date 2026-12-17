@@ -24,8 +24,9 @@ int main(int argc, char **argv) {
     const std::string host = "ws://127.0.0.1:9527";
     const frameviz::example::Interrupt interrupt;
     auto left = Viz::open(host, "Front View", 800, 600, true, std::nullopt, windowMode);
-    auto right = Viz::open(host, "Top View", 800, 600, true,
-                           independent ? std::nullopt : std::optional<std::string>(left->sceneId()), windowMode);
+    auto right = independent
+        ? Viz::open(host, "Top View", 800, 600, true, std::nullopt, windowMode)
+        : Viz::open(*left, "Top View", 800, 600, true, windowMode);
     auto box = left->addBox({0.8f, 0.6f, 0.6f}, {0, 0, 0.3f}, {0, 0, 0, 1}, {0.275f, 0.51f, 0.706f});
     if (independent) right->addSphere(0.3f, {0, 0, 0.3f}, {0, 0, 0, 1}, {1, 0.65f, 0});
     left->setCameraView({frameviz::CameraPose{{3, -4, 2}, {0, 0, 0.3f}, {0, 0, 1}}});

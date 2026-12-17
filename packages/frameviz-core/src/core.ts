@@ -69,7 +69,8 @@ export class FrameVizCore {
   private pendingRenders: PendingRender[] = [];
   private deferredMutations = new Map<string, Array<[string, Record<string, unknown>]>>();
   private pendingLoads = new Map<string, number>();
-  private failedModels = new Set<string>();
+  private failedModels = new Map<string, string>();
+  private modelBounds = new WeakMap<THREE.Object3D, THREE.Box3>();
   private loadTokenCounter = 0;
 
   constructor(options: FrameVizCoreOptions = {}) {
@@ -521,7 +522,7 @@ export class FrameVizCore {
             obj.userData.colorBufferId = colorRef?.buffer_id;
           obj.userData.handle = handle;
             obj.userData.scene_id = args.scene_id;
-          if (args.group_id) obj.userData.group_id = args.group_id;
+            if (args.group_id) obj.userData.group_id = args.group_id;
             this.putDrawable(handle, obj);
             return;
           } else {
@@ -659,22 +660,28 @@ export class FrameVizCore {
               this.disposeObject(obj);
               return;
             }
-            this.pendingLoads.delete(handle);
-            if (this.objects.has(handle)) return;
+            if (this.objects.has(handle)) {
+              this.pendingLoads.delete(handle);
+              return;
+            }
             obj.userData.handle = handle;
             obj.userData.scene_id = args.scene_id;
-          if (args.group_id) obj.userData.group_id = args.group_id;
+            if (args.group_id) obj.userData.group_id = args.group_id;
             this.putDrawable(handle, obj);
+            this.pendingLoads.delete(handle);
             this.replayDeferred(handle);
             this.emitEvent('object_ready', { handle, view_id: this.viewId });
           })
           .catch((err) => {
-            console.error("[FrameViz] load_mesh failed:", err);
             if (this.pendingLoads.get(handle) === token) {
               this.pendingLoads.delete(handle);
               this.deferredMutations.delete(handle);
-              this.failedModels.add(handle);
-              this.emitEvent('object_failed', { handle, view_id: this.viewId, message: String(err) });
+              const message = err instanceof Error && err.message.startsWith('Unsupported mesh format:')
+                ? 'Unsupported mesh format'
+                : err instanceof Error && err.message === 'A model resource failed to load'
+                  ? 'Model resource unavailable' : 'Model loading failed';
+              this.failedModels.set(handle, message);
+              this.emitEvent('object_failed', { handle, view_id: this.viewId, message });
             }
           });
         return;
@@ -832,11 +839,28 @@ export class FrameVizCore {
         const mode = (args.mode as string) || "fit_scene";
         if (mode === "fit_object") {
           const handle = args.fit_handle as string | undefined;
-          const obj = handle ? this.objects.get(handle) : undefined;
-          if (obj) {
-            this.cameraController?.fitToObjects([obj]);
-            return;
+          if (!handle) return;
+          const frame = this.frames.get(handle);
+          const drawable = this.objects.get(handle);
+          // The frame and its own geometry are siblings. Descendants attach to
+          // the frame and can be hidden by any ancestor outside this subtree.
+          const root = frame ?? drawable;
+          if (!root) return;
+          for (let p: THREE.Object3D | null = root; p; p = p.parent) {
+            if (!p.visible) return;
           }
+          let pending = false;
+          frame?.traverseVisible(node => {
+            const key = node.userData.sceneNodeHandle;
+            if (key && (this.pendingLoads.has(key) || this.pendingRenders.some(r => r.handle === key))) {
+              pending = true;
+            }
+          });
+          if (!pending) {
+            this.sceneManager.syncViewport();
+            this.cameraController?.fitToObjects([frame, drawable].filter((o): o is THREE.Object3D => !!o));
+          }
+          return;
         }
         this.cameraController?.resetView(this.objects);
         return;
@@ -1031,6 +1055,15 @@ export class FrameVizCore {
       }
       case "clear_pick_highlight": {
         this.pickingManager?.clearHighlight();
+        return;
+      }
+      case "get_model_status": {
+        const handles = args.handles as string[];
+        if (!Array.isArray(handles) || handles.length > 128 || args.view_id !== this.viewId) return;
+        this.emitEvent("model_status_response", {
+          request_id: args.request_id, view_id: this.viewId,
+          models: Object.fromEntries(handles.map(h => [h, this.modelStatus(h)])),
+        });
         return;
       }
       case "get_picked_info": {
@@ -1397,10 +1430,47 @@ export class FrameVizCore {
     };
   }
 
+  private modelStatus(handle: string) {
+    const error = this.failedModels.get(handle);
+    const model = this.objects.get(handle);
+    if (this.pendingLoads.has(handle) || error || !model) {
+      return { load_status: error ? 'failed' : this.pendingLoads.has(handle) ? 'loading' : 'unknown',
+        world_bounds: null, error: error ?? null };
+    }
+    // Loaded geometry is immutable per drawable. Public children are siblings
+    // under the separate frame. Only asset-internal transforms belong here.
+    let local = this.modelBounds.get(model);
+    if (!local) {
+      const box = new THREE.Box3();
+      const point = new THREE.Vector3();
+      const visit = (part: THREE.Object3D, relative: THREE.Matrix4) => {
+        const position = (part as THREE.Mesh).geometry?.getAttribute('position');
+        if (position) {
+          for (let i = 0; i < position.count; ++i) {
+            point.fromBufferAttribute(position, i).applyMatrix4(relative);
+            if (Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z)) box.expandByPoint(point);
+          }
+        }
+        for (const child of part.children) {
+          if (child.matrixAutoUpdate) child.updateMatrix();
+          visit(child, relative.clone().multiply(child.matrix));
+        }
+      };
+      visit(model, new THREE.Matrix4());
+      this.modelBounds.set(model, box);
+      local = box;
+    }
+    model.updateWorldMatrix(true, false);
+    const world = local.clone().applyMatrix4(model.matrixWorld);
+    const min = world.min.toArray(), max = world.max.toArray();
+    const finite = !world.isEmpty() && [...min, ...max].every(Number.isFinite);
+    return { load_status: 'ready', error: null, world_bounds: finite ? { min, max } : null };
+  }
+
   getRenderStatus(): { ready: boolean; failed: string[] } {
     return {
       ready: this.pendingLoads.size === 0 && this.pendingRenders.length === 0,
-      failed: [...this.failedModels],
+      failed: [...this.failedModels.keys()],
     };
   }
 

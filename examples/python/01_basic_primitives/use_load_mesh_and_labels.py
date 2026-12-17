@@ -38,8 +38,11 @@ def main():
                 parser.exit(1, "The Viewer did not finish loading the model. Check the model URL.\n")
             if event == "object_failed" or data.get("handle") != model:
                 parser.exit(1, f"Model failed to load: {data.get('message', 'check the model URL')}\n")
+            # Query this page even if the original load event has already passed.
+            print("Model bounds before moving:", viz.get_model_status([model])[model]["world_bounds"])
             input("The blue model is ready. Press Enter to move it and its 3D label. ")
             viz.set_transform(model, position=[0.9, 0, 0])
+            print("Model bounds after moving:", viz.get_model_status([model])[model]["world_bounds"])
             input("The screen label stays fixed. Press Enter to exit. ")
         finally:
             viz.close()

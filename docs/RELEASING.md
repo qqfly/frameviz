@@ -29,9 +29,9 @@ The intermediate universal wheel can also be used by the desktop release builder
 
 For candidate acceptance, install the final wheel in an isolated environment with no existing App or Host. Disable network access after pulling the Python dependencies, then run the default Python entry point. Verify browser or headless startup, rendering and interactive input. Quit Python and compile an independent CMake project from the extracted C++ SDK. Run it cold against the runtime installed by Python. Repeat with a separate user state provisioned only through the C++ archive. Keep desktop release acceptance separate from browser-wheel acceptance.
 
-The [0.5.2 PyPI release](https://pypi.org/project/frameviz/0.5.2/) contains platform wheels with the browser Viewer and standalone Host. The [matching GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.2) provides the desktop archives, C++ SDKs, and common examples ZIP. Local builds and manual CI prepare and check new artifacts.
+For reference, the [0.5.2 PyPI release](https://pypi.org/project/frameviz/0.5.2/) contains platform wheels with the browser Viewer and standalone Host. The [matching GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.5.2) provides the desktop archives, C++ SDKs, and common examples ZIP. Local builds and manual CI prepare and check new artifacts.
 
-1. Review the [changelog](../CHANGELOG.md) for user-facing features, compatibility changes, fixes, and known limitations. Keep candidate changes under Unreleased until publication. Run source/privacy, license, version, contract, and installed-consumer checks against the exact source manifest.
+1. Review the [changelog](../CHANGELOG.md) for user-facing features, compatibility changes, fixes, and known limitations. Keep candidate changes under Unreleased until publication. For 0.6.0, verify that the packaged examples and external applications build outside the repository against the installed SDK. On macOS repeat background PNG capture and live camera queries with the original window visible, covered and minimized. Record timeouts separately from animation completion. Run source/privacy, license, version, contract, and installed-consumer checks against the exact source manifest.
 2. Build source, wheel, JS SDK, and C++ archives into a new output directory. Include LICENSE, NOTICE, dependency license files, source identity, and artifact hashes.
 3. Generate a dependency inventory for the exact build. A lockfile-based source SBOM is not a full binary linkage, vulnerability, or redistribution audit; separately identify system libraries and platform/signing assets.
 4. Verify every archive's paths, required icons/resources, notices, and absence of caches, credentials, local paths, internal tools, and historical Git data.
@@ -40,13 +40,13 @@ The [0.5.2 PyPI release](https://pypi.org/project/frameviz/0.5.2/) contains plat
 
 `python3 scripts/release/export_source.py /new/output/source` works without Git and uses an explicit source manifest. The manifest is refreshed by `python3 scripts/update_source_manifest.py` after intentional source changes. `local-release.sh` requires a new output directory and fails on build errors. The repository has no inherited commit history; old project provenance stays in the private transition records, not the new distributable history.
 
-From a clean candidate checkout, run `python3 scripts/release/build_examples_zip.py /new/output/FrameViz-0.5.0-examples.zip` to build the shared Python/C++ examples archive. When building from an exported source tree, pass `--source-ref` with its candidate commit to pin links to repository-only documentation. Extract the produced ZIP to a path with spaces and use the installed SDK to test the documented commands. The [examples guide](../examples/DOWNLOAD.md) lists the required runtime and optional renderer.
+From a clean candidate checkout, run `python3 scripts/release/build_examples_zip.py /new/output/FrameViz-0.6.0-examples.zip` to build the shared Python/C++ examples archive. When building from an exported source tree, pass `--source-ref` with its candidate commit to pin links to repository-only documentation. Extract the produced ZIP to a path with spaces and use the installed SDK to test the documented commands. The [examples guide](../examples/DOWNLOAD.md) lists the required runtime and optional renderer.
 
-For stable Python distribution, build the pure SDK wheel, the App from the [Developer ID signing workflow](MACOS.md), and the two native Linux runtimes from the [Ubuntu AppDir recipe](PYTHON_LINUX_RELEASE.md). On the Mac with `wheel` installed, run:
+To prepare the native download manifest for both platform wheels, build the intermediate SDK-only wheel, the App from the [Developer ID signing workflow](MACOS.md), and the two native Linux runtimes from the [Ubuntu AppDir recipe](PYTHON_LINUX_RELEASE.md). On the Mac with `wheel` installed, run:
 
 ```sh
 revision=$(git rev-parse HEAD)
-python scripts/release/build_host_distribution.py /new/sdk/frameviz-0.5.0-py3-none-any.whl /new/distribution \
+python scripts/release/build_host_distribution.py /new/sdk/frameviz-0.6.0-py3-none-any.whl /new/distribution \
   --source-revision "$revision" \
   --mac-app /new/signed/FrameViz.app --mac-source-revision "$revision" \
   --linux-desktop /new/runtime/desktop.tar.xz --linux-host /new/runtime/frameviz-server \

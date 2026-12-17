@@ -5,7 +5,6 @@ from contextlib import contextmanager
 
 import frameviz as fv
 from frameviz.host import find_host_executable
-from frameviz.viz import _try_close_tauri_window, _try_open_tauri_window_with_retry
 
 
 JOINTS = (
@@ -21,19 +20,10 @@ DESKTOP_REQUIRED = (
 
 @contextmanager
 def native_view(title, width, x, **options):
-    # Create the scene view first, then request a native window for that view.
-    # window_mode=0 leaves presentation to this example.
-    view = fv.open(title=title, width=width, height=480, window_mode=0, **options)
+    view = fv.open(title=title, width=width, height=480, x=x, y=76, window_mode=2, **options)
     try:
-        if not _try_open_tauri_window_with_retry(
-            view.view_id, title, width, 480, x, 76, None, scene_id=view.scene_id
-        ):
-            raise RuntimeError(DESKTOP_REQUIRED)
-        if not view.wait_for_viewer(timeout=10):
-            raise RuntimeError(f"FrameViz could not initialize the {title} window.")
         yield view
     finally:
-        _try_close_tauri_window(view.view_id)
         view.close()
 
 
@@ -91,7 +81,7 @@ def main():
         build_targets(overview)
 
         # The camera sits just past the lens and points along local -Z.
-        with native_view("Wrist camera", 500, 658, share_scene=overview.scene_id,
+        with native_view("Wrist camera", 500, 658, share_scene=overview,
                          camera_view=dict(reference_frame=joints[-1], position=[0, 0, -0.165],
                                           quaternion=[0, 0, 0, 1], fov=64),
                          view_config=dict(show_grid=False, show_axes=False, show_widgets=False)):

@@ -1,6 +1,6 @@
 # Ubuntu runtime build and PyPI readiness
 
-The stable Python distribution installs a pure SDK wheel from PyPI and downloads the Ubuntu runtime archive during `python -m frameviz install-host`. The bundled Linux wheel and its manylinux review below remain available for local trials. See the [stable release plan](PYTHON_PYPI_RELEASE_PLAN.md).
+For 0.6.0 the [platform wheel](RELEASING.md#browser-wheel-and-c-sdk-artifacts) includes the standalone Host and browser Viewer. The optional desktop App comes from the matching GitHub Release via `python -m frameviz install-host`. Use the first block to build the desktop archive. The combined desktop wheel and the size and compatibility results below describe an earlier experiment.
 
 ## Build the local Ubuntu candidate
 
@@ -10,15 +10,20 @@ Use a clean FrameViz checkout on Ubuntu 22.04 x86-64. Install the build tools an
 pnpm install --frozen-lockfile
 revision=$(git rev-parse HEAD)
 scripts/release/build-linux-preview.sh /new/preview
-deb=/new/preview/FrameViz_0.5.0_amd64.deb
+deb=/new/preview/FrameViz_0.6.0_amd64.deb
 sha=$(sha256sum "$deb" | cut -d' ' -f1)
 python scripts/release/build_linux_appdir.py "$deb" /new/runtime \
   --preview-sha256 "$sha" --source-revision "$revision" --cache /new/deb-cache
-python scripts/release/build_runtime_wheel.py /new/preview/frameviz-0.5.0-py3-none-any.whl /new/wheels \
+```
+
+The next block only tests the combined desktop wheel locally. Use [build_host_distribution.py](../scripts/release/build_host_distribution.py) and the [release checklist](RELEASING.md) for the actual distribution.
+
+```sh
+python scripts/release/build_runtime_wheel.py /new/preview/frameviz-0.6.0-py3-none-any.whl /new/wheels \
   --linux-desktop /new/runtime/desktop.tar.xz --linux-host /new/runtime/frameviz-server \
   --source-revision "$revision"
 python scripts/release/audit_linux_runtime.py --check \
-  /new/wheels/frameviz-0.5.0-py3-none-linux_x86_64.whl /new/runtime/elf-audit.json
+  /new/wheels/frameviz-0.6.0-py3-none-linux_x86_64.whl /new/runtime/elf-audit.json
 ```
 
 Use the actual preview filename. Verify its checksum against the preview's receipt before assembling a separately obtained file. Keep that source commit and file with the output receipt. The [Ubuntu package lock](../scripts/release/ubuntu-runtime-packages.txt) records the binary version, source package or source version, SHA-256 and archive path. The builder fetches from Ubuntu's archive or its dated snapshot. It checks the hash before extracting each package. A verified local package cache works offline. Review the lock, helper paths, and native behavior when refreshing WebKitGTK or its libraries.
@@ -53,11 +58,11 @@ The local wheel uses `linux_x86_64`. PyPI Warehouse accepts the defined `manylin
 
 Check the effective file limit for the selected personal PyPI account against the final Linux wheel. Warehouse defaults to 100 MiB (104,857,600 bytes) per file for individual projects. The documented increase process requires an existing under-limit release. Record the project URL, exact size, requested cap and the reason for bundling the runtime. A pending publisher does not reserve a name. [Warehouse byte constants](https://github.com/pypi/warehouse/blob/99b93c6f8b54e739cc35742f585d1b18a7bbc3f4/warehouse/constants.py) · [PyPI storage limits](https://docs.pypi.org/project-management/storage-limits/) · [Pending Trusted Publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/).
 
-The lossless size trial used the same previous AppDir tar each time. Its `xz -6` wheel was 114,048,634 bytes. The smallest wheel tested was 106,546,926 bytes using the x86 filter and a 256 MiB dictionary, still 1,689,326 bytes over the limit. Its first unpack peaked at 296,676 KiB RSS, versus 41,264 KiB for `-6` in the translated Ubuntu container. The current candidate retains `xz -6`, and the rebuilt desktop wheel is 113,530,830 bytes.
+The lossless size trial used the same previous AppDir tar each time. Its `xz -6` wheel was 114,048,634 bytes. The smallest wheel tested was 106,546,926 bytes using the x86 filter and a 256 MiB dictionary, still 1,689,326 bytes over the limit. Its first unpack peaked at 296,676 KiB RSS, versus 41,264 KiB for `-6` in the translated Ubuntu container. The experimental candidate retained `xz -6`, and the rebuilt desktop wheel is 113,530,830 bytes.
 
 ## Platform-tag verdict for the frozen wheel
 
-The current wheel stays `linux_x86_64` for local installation. The SDK and both native executables were built from `47c0f532f15435af6e9d1d170ce51b6d264cb80a`. The wheel SHA-256 is `319c0026728d6685ca138ea86d883604241aea4efe1d34590c4d2ecc11da28b2`.
+The frozen experimental wheel stays `linux_x86_64` for local installation. The SDK and both native executables were built from `47c0f532f15435af6e9d1d170ce51b6d264cb80a`. The wheel SHA-256 is `319c0026728d6685ca138ea86d883604241aea4efe1d34590c4d2ecc11da28b2`.
 
 - Comparing all 399 ELF files, including `desktop.tar.xz` and the standalone Host, with the auditwheel 6.8.2 policy passes the system-library allowlist and symbol-version checks for `manylinux_2_35_x86_64`. `GLIBC_2.35` and `GLIBCXX_3.4.30` both exclude `manylinux_2_34_x86_64`. Ubuntu 22.04's installer accepts `manylinux_2_35_x86_64`. Tagging at `manylinux_2_36_x86_64` would exclude that baseline.
 - With the previous wheel's launcher in a Fedora 43 container, a controlled `firefox` handler calling system RPM inherited the AppDir search path and failed on `OPENSSL_3.4.0`. The Linux desktop build now omits the unused Tauri shell plugin, which could launch a named program directly. The new packaged desktop binary has no shell open command. The retained `xdg-open` wrapper restored the original environment and working directory before invoking the controlled RPM handler on Fedora. The SDK browser path launches from the Python process, and WebKit and GStreamer helpers run as private runtime children.

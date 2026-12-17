@@ -198,10 +198,13 @@ echo "Created: $TARGET_DIR"
 echo
 echo "Next steps:"
 echo "  cd $TARGET_DIR"
+if [ ! -d "$TARGET_DIR/vendor" ]; then
+  echo "  FRAMEVIZ_REPO=/path/to/FrameViz pnpm run setup:local-sdk"
+fi
 echo "  pnpm install"
 echo "  pnpm build"
-echo "  # Install the explicit local FrameViz 0.5.0 wheel, then Python dependencies."
-echo "  .venv/bin/python -m pip install /path/to/frameviz-0.5.0-py3-none-any.whl -r python/requirements.txt"
+echo "  # Use the local Python wheel from the same release as your SDK."
+echo "  .venv/bin/python -m pip install /path/to/wheelhouse/frameviz-*.whl -r python/requirements.txt"
 echo "  pnpm tauri:dev"
 echo "  # or:"
 echo "  pnpm tauri:dev:all"

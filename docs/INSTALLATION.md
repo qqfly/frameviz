@@ -1,12 +1,14 @@
 # Installation
 
-## Python 0.5.2 on macOS and Ubuntu
+## Python on macOS and Ubuntu
 
-Use Python 3.9 or newer on Apple Silicon macOS or Ubuntu 22.04/24.04 x86-64.
+These instructions target FrameViz 0.6.0 on Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64 with Python 3.9 or newer. For a public installation, check that the version is available on both [PyPI](https://pypi.org/project/frameviz/) and [GitHub Releases](https://github.com/qqfly/frameviz/releases). For local testing, install the matching platform wheel from disk instead.
+
+When [moving from 0.5](COMPATIBILITY.md#upgrading-to-06), finish your session and quit the old Host before starting the new SDK. Upgrade the desktop App if you use native windows.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install frameviz
+.venv/bin/python -m pip install frameviz==0.6.0
 .venv/bin/python -c 'import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()'
 ```
 
@@ -33,7 +35,7 @@ The installer reuses the matching App when available. Otherwise it gets the macO
 
 For offline setup, download the target wheel and its Python dependency wheels in advance. To also install the desktop App offline, download its archive and run `python -m frameviz install-host --path /path/to/archive.tar.xz`. The SDK verifies the same release manifest. Local source builds can be registered separately as described below.
 
-Ubuntu desktop testing for 0.5.2 used containers. Validation on a physical Ubuntu desktop with a real GPU is pending. See the [0.5.2 release and checksums](https://github.com/qqfly/frameviz/releases/tag/v0.5.2).
+Ubuntu desktop testing for 0.5.2 used containers. Physical GPU and pointer validation is pending for 0.6.0.
 
 ### Inspect runtime selection
 
@@ -47,11 +49,11 @@ When downloading, `install-host` reports progress on stderr and confirms the arc
 
 ## C++ SDK
 
-Download the [Apple Silicon macOS SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-cpp-sdk-macos-arm64.tar.gz) or [Ubuntu x86-64 SDK](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-cpp-sdk-linux-x86_64.tar.gz). Verify it with the release's [SHA256SUMS](https://github.com/qqfly/frameviz/releases/download/v0.5.2/SHA256SUMS), then extract it. The archive contains the CMake package, headers, libraries, and a matching standalone Host.
+From the [matching release](https://github.com/qqfly/frameviz/releases), download `FrameViz-0.6.0-cpp-sdk-macos-arm64.tar.gz` or `FrameViz-0.6.0-cpp-sdk-linux-x86_64.tar.gz`. Check the archive against `SHA256SUMS` before extracting it. It contains the CMake package, headers, libraries and a matching standalone Host.
 
 Run `./install-runtime.sh` from the SDK directory to install its Host for your user. If you already have a compatible FrameViz App or have started the bundled Python Host from the same release, C++ can reuse that runtime. Set `CMAKE_PREFIX_PATH` to the extracted SDK directory and link `frameviz::cpp` via `find_package(frameviz CONFIG REQUIRED)`.
 
-The [common examples ZIP](https://github.com/qqfly/frameviz/releases/download/v0.5.2/FrameViz-0.5.2-examples.zip) includes both languages. See [running the examples](../examples/DOWNLOAD.md).
+Both languages share `FrameViz-0.6.0-examples.zip` from the same release. See [running the examples](../examples/DOWNLOAD.md).
 
 ## Source and standalone installations
 
@@ -118,7 +120,7 @@ For Python, create a virtual environment in the directory with the wheel. When s
 
 ```powershell
 py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install .\frameviz-0.5.0-py3-none-any.whl
+.\.venv\Scripts\python.exe -m pip install .\frameviz-0.6.0-py3-none-any.whl
 $appDir = (Get-Item 'HKCU:\Software\qqfly\FrameViz').GetValue('')
 $env:FRAMEVIZ_TAURI_APP = Join-Path $appDir 'frameviz.exe'
 .\.venv\Scripts\python.exe -c "import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()"

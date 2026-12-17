@@ -108,6 +108,7 @@ def sdk():
     detached.mkdir()
     for src in (HERE / 'CMakeLists.txt', HERE / 'exchange.cpp', HERE / 'probe_fixture.cpp',
                 CHECKS / 'tests/acceptance/cpp/inspect.cpp', CHECKS / 'tests/acceptance/cpp/find_host.cpp',
+                CHECKS / 'tests/acceptance/cpp/tauri_control.cpp',
                 SRC / 'examples/cpp/example_interrupt.hpp'):
         shutil.copy2(src, detached)
     shutil.copy2(SRC / 'examples/cpp/01_basic_primitives/hello_world/main.cpp', detached / 'hello_world.cpp')
@@ -118,7 +119,7 @@ def sdk():
     for path in map(Path, deps):
         print('Resolved installed dependency', path)
         assert path.exists() and path.resolve().is_relative_to(prefix)
-    for name in ('inspect', 'find_host', 'hello_world', 'exchange'):
+    for name in ('inspect', 'find_host', 'hello_world', 'exchange', 'tauri_control'):
         shutil.copy2(target / 'Release' / (name + '.exe'), KIT)
     probe_cases(target / 'Release')
     receipt('sdk', libraries={Path(p).name: sha(Path(p)) for p in deps[:2]})
@@ -148,6 +149,7 @@ def suite(name, tests):
     folder = CHECKS / 'tests/acceptance'
     env = dict(os.environ, PYTHONPATH=str(folder), FRAMEVIZ_HOME=str(WORK / 'state'),
                FRAMEVIZ_CPP_INSPECT=str(WORK / 'inspect.exe'),
+               FRAMEVIZ_CPP_TAURI_CONTROL=str(WORK / 'tauri_control.exe'),
                FRAMEVIZ_CPP_EXCHANGE=str(WORK / 'exchange.exe'),
                FRAMEVIZ_TEST_STANDALONE=str(WORK / 'frameviz-server.exe'))
     xml = WORK / (name + '.xml')
@@ -164,7 +166,7 @@ def exchange():
 
 def inspect():
     suite('inspect', ['test_inspect.py', 'test_inspect_cpp.py', 'test_dynamic_inspect.py',
-                      'test_pick_reconnect.py'])
+                      'test_pick_reconnect.py', 'test_cpp_tauri_control.py'])
 
 
 def installed():

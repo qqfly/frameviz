@@ -15,6 +15,8 @@
 #include "frameviz/protocol_version.hpp"
 
 #include <algorithm>
+#include <filesystem>
+#include <regex>
 #include <atomic>
 #include <condition_variable>
 #include <iostream>
@@ -57,8 +59,8 @@ public:
 
 class FrameVizClient::Impl : public std::enable_shared_from_this<Impl> {
 public:
-  explicit Impl(const std::string &url, bool autoEvents)
-      : m_url(url), m_connected(false), m_authenticated(false),
+  explicit Impl(const std::string &url, bool autoEvents, std::string borrowedToken = {})
+      : m_url(url), m_borrowedToken(std::move(borrowedToken)), m_connected(false), m_authenticated(false),
         m_requestId(0), m_timeout(std::chrono::seconds(10)), m_authOk(false),
         m_autoEvents(autoEvents) {}
 
@@ -484,8 +486,25 @@ private:
 
   void authenticate() {
     std::optional<std::string> token_opt;
-    if (const char* explicit_token = std::getenv("FRAMEVIZ_AUTH_TOKEN")) token_opt = explicit_token;
-    else if (getWsUrlFromDiscovery() == std::optional<std::string>(m_url)) token_opt = getTokenFromDiscovery();
+    if (!m_borrowedToken.empty()) token_opt = m_borrowedToken;
+    else if (const char* explicit_token = std::getenv("FRAMEVIZ_AUTH_TOKEN")) token_opt = explicit_token;
+    else if (auto path = getDiscoveryPath()) {
+      static const std::regex local(R"(^ws://(127\.0\.0\.1|localhost|\[::1\]):([0-9]{1,5})/?$)");
+      std::smatch match;
+      if (std::regex_match(m_url, match, local)) {
+        const int port = std::stoi(match[2].str());
+        auto records = std::filesystem::u8path(*path).replace_extension(".hosts");
+        for (const auto &file : {*path, (records / (std::to_string(port) + ".json")).u8string()}) {
+          auto info = readDiscoveryFile(file);
+          std::smatch endpoint;
+          if (info && info->port == port && std::regex_match(info->ws_url, endpoint, local)
+              && std::stoi(endpoint[2].str()) == port) {
+            token_opt = info->token;
+            break;
+          }
+        }
+      }
+    }
     if (!token_opt.has_value() || token_opt->empty()) {
       throw std::runtime_error("Authentication token required");
     }
@@ -643,6 +662,7 @@ public:
 
 private:
   std::string m_url;
+  const std::string m_borrowedToken;
 #ifdef _WIN32
   // Keep Winsock active until the WebSocket and its worker are destroyed.
   std::optional<WinsockSession> m_winsock;
@@ -705,6 +725,9 @@ private:
 
 FrameVizClient::FrameVizClient(const std::string &url, bool autoEvents)
     : m_impl(std::make_shared<Impl>(url, autoEvents)) {}
+
+FrameVizClient::FrameVizClient(const std::string &url, bool autoEvents, const std::string &token)
+    : m_impl(std::make_shared<Impl>(url, autoEvents, token)) {}
 
 FrameVizClient::~FrameVizClient() {
   if (m_impl) m_impl->close();
