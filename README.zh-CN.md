@@ -2,19 +2,31 @@
 
 [English](README.md) · [官网](https://frameviz.qqfly.net/zh/) · [教程](https://frameviz.qqfly.net/zh/docs/) · [示例源码](examples/README.md) · [API 约定](docs/API_Definition.md) · [更新日志](CHANGELOG.md)
 
-**用 Python 或 C++ 绘制和调试三维数据。** 点一下点云里的异常点，查到它在输入数组中的行号。拖动目标，观察自己的程序如何重算轨迹。C++ 程序还在运行时，你也可以从 Python 接入，检查它正在显示的对象。
+FrameViz 是一款轻量级三维可视化与调试工具，提供 Python 和 C++ 接口。
 
-不用安装，打开浏览器就能试试[点选点云](https://frameviz.qqfly.net/zh/docs/picking/#live)和[在两个视图里拖动轨迹终点](https://frameviz.qqfly.net/zh/docs/target_trajectory/#live)。
+**多个程序可以同时查询和操作同一个三维场景。** 开发者无需中断原程序，即可随时从[另一个终端接入](#检查正在运行的场景)，检查对象状态、调整位姿或添加标注。
 
-画面可以显示在桌面窗口、浏览器或你自己的 Vue 应用中。本地 Rust Host 同步场景，每个视图有独立的相机。[试试用另一个终端或 Coding Agent 检查正在运行的场景](#检查正在运行的场景)。
+Coding Agent 也可以通过相同的接口接入，结合项目代码和场景数据，协助定位问题、验证修改。
+
+[快速开始](#在-macos-和-ubuntu-上快速开始) · [与 Coding Agent 协作](#与-coding-agent-协作) · [点云拾取](https://frameviz.qqfly.net/zh/docs/picking/#live) · [双视图轨迹交互](https://frameviz.qqfly.net/zh/docs/target_trajectory/#live)
+
+## 交互调试案例
+
+点击图片或标题即可在浏览器中试用，无需安装。
+
+| [为什么只有右臂漏检桌面？](https://frameviz.qqfly.net/zh/docs/coordinate_mismatch/#live) | [有空隙，为什么还报碰撞？](https://frameviz.qqfly.net/zh/docs/collision_geometry/#live) | [轨迹在哪一段偏差最大？](https://frameviz.qqfly.net/zh/docs/trajectory_error/#live) |
+| --- | --- | --- |
+| [![左臂的蓝框与灰色桌面重合，右臂的橙框偏离桌面](docs/media/debug-coordinate_mismatch.png)](https://frameviz.qqfly.net/zh/docs/coordinate_mismatch/#live) | [![红球位于篮子提手下方的开口处](docs/media/debug-collision_geometry.png)](https://frameviz.qqfly.net/zh/docs/collision_geometry/#live) | [![蓝色计划轨迹与橙色实测轨迹在中段分开](docs/media/debug-trajectory_error.png)](https://frameviz.qqfly.net/zh/docs/trajectory_error/#live) |
+| 转换坐标，观察橙框是否对齐桌面。 | 切换碰撞模型，检查 18 号点。 | 拖动滑条，对比计划与实测高度。 |
+| [Python](examples/python/07_debugging/use_coordinate_mismatch.py) · [C++](examples/cpp/07_debugging/coordinate_mismatch/main.cpp) | [Python](examples/python/07_debugging/use_collision_geometry.py) · [C++](examples/cpp/07_debugging/collision_geometry/main.cpp) | [Python](examples/python/07_debugging/use_trajectory_error.py) · [C++](examples/cpp/07_debugging/trajectory_error/main.cpp) |
+
+[双终端调试](examples/python/07_debugging/README.md) · C++ 程序运行时，在另一个终端用 Python 读取左右臂各自记录的桌面位姿，核对坐标变换前后的偏差。
+
+## 在 macOS 和 Ubuntu 上快速开始
 
 **FrameViz 0.6.0 源码** · [PyPI](https://pypi.org/project/frameviz/) · [已发布的运行时、C++ SDK 和示例](https://github.com/qqfly/frameviz/releases)
 
 请按安装的版本选择示例。0.6 示例需要配套的 Host 和 SDK。[从 0.5 升级](docs/COMPATIBILITY.md#upgrading-to-06)
-
-版权 **qqfly**，采用 [MIT](LICENSE) 许可证。第三方署名与许可见 [NOTICE](NOTICE) 和 [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)。
-
-## 在 macOS 和 Ubuntu 上快速开始
 
 ![左侧逐行输入 Python 命令，右侧的 FrameViz 场景随之更新](docs/media/python-terminal-and-view.webp)
 
@@ -35,6 +47,8 @@ python3 -m venv .venv
 在终端按 Ctrl+C 结束。接着可以运行 [Hello World](examples/python/01_basic_primitives/hello_world.py)，或查看[示例目录](examples/README.md)。Windows、C++ 和源码构建见[安装指引](docs/INSTALLATION.md)。
 
 ## 可以绘制什么？
+
+FrameViz 支持点云、网格、坐标系和运动轨迹等三维数据，可在桌面窗口、浏览器或 Vue 应用中显示和交互。
 
 ![绘制对象及对应的 Python/C++ API](docs/media/drawables-overview.png)
 
@@ -80,13 +94,25 @@ with closing(fv.connect(view_id=view_id)) as source:
 
 方块中心为 `[0, 0, 0.5]`，底面正好落在 `z = 0`。回到第一个终端运行 `viz.set_transform(box, position=[1, 0, 0.5])`，再查一次。句柄没变，中心已移到 `[1, 0, 0.5]`。[试试用 Python 检查运行中的 C++ 程序](examples/python/07_debugging/README.md)。
 
-能在本机运行 Python 的 Coding Agent 也可以这样检查。把三个标识和问题交给它，别发送带令牌的 Viewer 链接。
+独立脚本在末尾调用 `viz.keep_running()`，按 Ctrl+C 结束。IPython 中可直接继续输入，结束时调用 `viz.close()`。普通浏览器视图默认可复用页面，共享场景默认另开一页。详见[窗口模式](docs/INSTALLATION.md#python-on-macos-and-ubuntu)与[故障排查](docs/TROUBLESHOOTING.md)。
 
-> 这个方块放在地面上了吗？帮我核对世界坐标和包围盒，先别动相机、对象或文件。
+### 与 Coding Agent 协作
+
+> 程序报告碰撞，但我从这个角度看不清。能在当前窗口里帮我标出来吗？
+
+| IPython 中的抓取姿态 | Codex 在同一窗口标出接触点 |
+| --- | --- |
+| ![UR5e 夹爪位于橙色工件上方，全景中挡块紧贴夹指](docs/media/ur5e-cell.png) | ![红色箭头指向夹指与挡块的接触处](docs/media/ur5e-contact.png) |
+
+在这次 UR5e 抓取仿真中，MuJoCo 算出夹指与挡块横向重叠 **2.5 mm**。Codex 接入同一个 FrameViz 场景，核对姿态后，按要求转到特写，用红箭头标出接触点。
+
+开发者确认后，Codex 只撤下箭头，保留特写。开发者在 IPython 中将抓取高度提高 10 mm，在同一视角下看到了 **4 mm** 的竖直间隙。[实录说明与模型来源](docs/media/README.md#ur5e-contact)
+
+要在本机试用，先让能运行 Python 的 Agent 检查上面的方块。只需提供 View ID、Scene ID 和对象句柄，请勿分享带令牌的 Viewer 链接。
+
+> 方块的底面在地面上吗？请核对世界坐标和包围盒，先别动相机、对象或文件。
 
 `fv.connect()` 允许写入。需要标注或转动原相机时，再明确告诉 Agent。想换角度观察可以[另开一个视图](#共享场景与独立相机)。如果[刚加的模型看不见](docs/INSPECT.md#刚加的物体在哪里)，先查原页面的加载状态。
-
-独立脚本在末尾调用 `viz.keep_running()`，按 Ctrl+C 结束。IPython 中可直接继续输入，结束时调用 `viz.close()`。普通浏览器视图默认可复用页面，共享场景默认另开一页。详见[窗口模式](docs/INSTALLATION.md#python-on-macos-and-ubuntu)与[故障排查](docs/TROUBLESHOOTING.md)。
 
 ## 开发者功能案例
 
@@ -253,3 +279,5 @@ FrameViz 0.6.0 使用 **0.6.0 协议**。请同步升级所有组件并重新编
 FrameViz 面向本地单用户使用。
 
 [架构](docs/ARCHITECTURE.md) · [兼容性](docs/COMPATIBILITY.md) · [验证说明](docs/VALIDATION.md) · [发布检查](docs/RELEASING.md) · [贡献指南](CONTRIBUTING.md) · [安全反馈](SECURITY.md)
+
+版权 **qqfly**，采用 [MIT](LICENSE) 许可证。第三方署名与许可见 [NOTICE](NOTICE) 和 [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)。

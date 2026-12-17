@@ -16,3 +16,6 @@ The Robot Studio SO101 description, revision
 98a70c569c4c1b6da467a20012f766ee1f8dc521, under Apache-2.0.
 Model files are not bundled. See docs/media/README.md and
 docs/media/LICENSE-so101-model.txt for source attribution and license.
+
+The UR5e README stills use visuals from MuJoCo Menagerie via the Mink mirror.
+Copyright 2018 ROS Industrial Consortium. See docs/media/LICENSE-ur5e-model.txt.

@@ -5,8 +5,8 @@
   "host_source_commit": "ca4f146b304ba051890435ea249f3b04baf3ec56",
   "host_executable_sha256": "9c85b62b72e37c013e95ce1a329c8102be319095655d3172c7f7f18aeb4ccaac",
   "renderer": "Real packaged Host embedded Viewer / real Vue component, Chromium software WebGL",
-  "media_license": "First-party captures/layouts are MIT. The SO-101 capture includes model-derived content under Apache-2.0; see LICENSE-so101-model.txt and README.md for attribution. Raw third-party model files are not bundled.",
-  "encoding": "PNG for catalogue; mixed/lossy WebP q90 with sharp YUV for short loops. No MP4/GIF deliveries.",
+  "media_license": "First-party captures/layouts are MIT. The SO-101 capture includes model-derived content under Apache-2.0; see LICENSE-so101-model.txt and README.md for attribution. Raw third-party model files are not bundled. The UR5e stills include model-derived content under BSD-3-Clause. See LICENSE-ur5e-model.txt.",
+  "encoding": "PNG for catalogue and example stills; mixed/lossy WebP q90 with sharp YUV for short loops. No MP4/GIF deliveries.",
   "files": [
     {
       "file": "appearance.webp",
@@ -216,6 +216,106 @@
         "checkout_base": "b367359a03f022ad82ec992de2912802b0f012b4",
         "host_executable_sha256": "919fe9e5250f2c6036a006d0bb8250d0f31d3cbcc93af5f260a8f4d648f5ae6d",
         "method": "State-by-state screenshots of the real Viewer in Chrome; WebP frames have explicit holds."
+      }
+    },
+    {
+      "file": "debug-coordinate_mismatch.png",
+      "bytes": 16520,
+      "sha256": "6442180dc3046bedb3893cf401db2bde8228a3eebbd8e97f7a61c030aad4d171",
+      "width": 718,
+      "height": 244,
+      "sample_fps": null,
+      "duration_seconds": null,
+      "sources": [
+        "examples/python/07_debugging/use_coordinate_mismatch.py",
+        "examples/cpp/07_debugging/coordinate_mismatch/main.cpp"
+      ],
+      "capture": {
+        "website_source": "website/docs/public/results/debug-coordinate_mismatch.png",
+        "website_commit": "a840bee3837ee5ac7d7c63f56cf97c730085e360",
+        "method": "Initial website demo view using synthetic data."
+      }
+    },
+    {
+      "file": "debug-collision_geometry.png",
+      "bytes": 13598,
+      "sha256": "7c7a10a4e868f314c662d69e2f2c1db796224a4726e43eaf4dfb587bd781c1cb",
+      "width": 718,
+      "height": 244,
+      "sample_fps": null,
+      "duration_seconds": null,
+      "sources": [
+        "examples/python/07_debugging/use_collision_geometry.py",
+        "examples/cpp/07_debugging/collision_geometry/main.cpp"
+      ],
+      "capture": {
+        "website_source": "website/docs/public/results/debug-collision_geometry.png",
+        "website_commit": "a840bee3837ee5ac7d7c63f56cf97c730085e360",
+        "method": "Initial website demo view using synthetic data."
+      }
+    },
+    {
+      "file": "debug-trajectory_error.png",
+      "bytes": 21038,
+      "sha256": "e3bd70516b07e48e58af44551ea1898979853e9213eb6f12b5cda1afd6cbfcac",
+      "width": 718,
+      "height": 244,
+      "sample_fps": null,
+      "duration_seconds": null,
+      "sources": [
+        "examples/python/07_debugging/use_trajectory_error.py",
+        "examples/cpp/07_debugging/trajectory_error/main.cpp"
+      ],
+      "capture": {
+        "website_source": "website/docs/public/results/debug-trajectory_error.png",
+        "website_commit": "a840bee3837ee5ac7d7c63f56cf97c730085e360",
+        "method": "Initial website demo view using synthetic data."
+      }
+    },
+    {
+      "file": "ur5e-cell.png",
+      "bytes": 105040,
+      "sha256": "56517bceb646792cf054720299a5462833b1df1f3ecd0aeea6304a465597556a",
+      "width": 790,
+      "height": 642,
+      "sample_fps": null,
+      "duration_seconds": null,
+      "sources": [
+        "docs/media/README.md"
+      ],
+      "capture": {
+        "website_source": "website/docs/public/media/shared-view/cell.png",
+        "app_version": "0.5.1",
+        "method": "Still from the recorded UR5e simulation with Codex and IPython."
+      },
+      "model": {
+        "name": "UR5e",
+        "license": "BSD-3-Clause",
+        "license_file": "LICENSE-ur5e-model.txt",
+        "files_in_repository": false
+      }
+    },
+    {
+      "file": "ur5e-contact.png",
+      "bytes": 55816,
+      "sha256": "bd3dc30639ecb6df10e2b0fcbec5a10647a7c0cc4817adad8343451dc9f71888",
+      "width": 790,
+      "height": 642,
+      "sample_fps": null,
+      "duration_seconds": null,
+      "sources": [
+        "docs/media/README.md"
+      ],
+      "capture": {
+        "website_source": "website/docs/public/media/shared-view/contact.png",
+        "app_version": "0.5.1",
+        "method": "Still from the recorded UR5e simulation with Codex and IPython."
+      },
+      "model": {
+        "name": "UR5e",
+        "license": "BSD-3-Clause",
+        "license_file": "LICENSE-ur5e-model.txt",
+        "files_in_repository": false
       }
     }
   ]

@@ -1,6 +1,6 @@
 # README media
 
-The English and Chinese READMEs share the PNG catalogue and short WebP loops.
+The English and Chinese READMEs share the PNG catalogue, example stills and short WebP loops.
 Use the examples below to reproduce the operations. [The manifest](manifest.json)
 records file hashes and capture provenance. Newer clips identify their Host
 build per file. The catalogue, appearance clip and Vue slider clip retain
@@ -19,6 +19,30 @@ their previous captures.
 | Vue sliders | [Simple Slider application](../../examples/apps/simple_slider/README.md) |
 | Python attaches to a C++ scene | [Simple Slider C++ backend](../../examples/apps/simple_slider/README.md#try-the-c-backend-in-the-same-browser-app) and [Python attach test](../../tests/acceptance/test_app_examples.py) |
 | SO-101 joints | [SO-101 with `--controls`](../../examples/python/04_robotics/extra/README.md) |
+
+## Interactive debugging examples
+
+The three `debug-*.png` files are the opening views of the website’s
+[coordinate](https://frameviz.qqfly.net/docs/coordinate_mismatch/#live),
+[collision](https://frameviz.qqfly.net/docs/collision_geometry/#live) and
+[trajectory](https://frameviz.qqfly.net/docs/trajectory_error/#live) demos.
+They use synthetic data. The browser computes the examples locally.
+[Run the corresponding Python and C++ programs](../../examples/python/07_debugging/README.md)
+to inspect a live scene across processes.
+
+## UR5e contact
+
+`ur5e-cell.png` and `ur5e-contact.png` come from a recorded IPython and
+Codex session with FrameViz App 0.5.1 and a prepared simulation. The prompt
+is paraphrased. The recording used scripted terminal input and compressed
+waiting time. The application used Mink for inverse kinematics and MuJoCo
+for contact calculations. FrameViz displayed the pose and annotation.
+The overlap and gap refer to different directions at two individual poses.
+The simulation did not check the path between them.
+
+The UR5e visuals come from MuJoCo Menagerie via the Mink mirror.
+The simulation used a simplified gripper and fixture.
+[Model credits and license](LICENSE-ur5e-model.txt). No model files are included.
 
 ## Capture settings
 

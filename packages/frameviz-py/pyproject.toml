@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "frameviz"
 version = "0.6.0"
-description = "Draw and debug 3D data in Python or C++. Inspect running scenes, pick points and edit poses."
+description = "Inspect and update live 3D scenes from Python and C++"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES/*.txt"]

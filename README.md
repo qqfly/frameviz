@@ -2,19 +2,31 @@
 
 [中文](README.zh-CN.md) · [Website](https://frameviz.qqfly.net/) · [Tutorials](https://frameviz.qqfly.net/docs/) · [Examples](examples/README.md) · [API contract](docs/API_Definition.md) · [Changelog](CHANGELOG.md)
 
-**Draw and debug 3D data in Python or C++.** Pick a point to find its row in an array. Drag a target and watch your code redraw the path. When a C++ program is already running, you can connect from Python and inspect the same objects without restarting it.
+FrameViz is a lightweight 3D visualization and debugging tool for Python and C++.
 
-[Pick a point](https://frameviz.qqfly.net/docs/picking/#live) or [drag a target in two views](https://frameviz.qqfly.net/docs/target_trajectory/#live) in your browser. No installation required.
+**Multiple programs can inspect and update the same 3D scene.** While your application runs, you can [connect from another terminal](#inspect-a-running-scene) to query objects, adjust poses or add annotations.
 
-FrameViz runs in a desktop window, a browser or a Vue app. A local Rust Host keeps the scene in sync. Each View has its own camera. [Try a second terminal or a coding agent](#inspect-a-running-scene).
+A coding agent can use the same APIs to compare live scene data with your code, diagnose problems and verify changes.
+
+[Quick start](#python-quick-start-on-macos-and-ubuntu) · [Working with a coding agent](#working-with-a-coding-agent) · [Point cloud picking](https://frameviz.qqfly.net/docs/picking/#live) · [Trajectory editing in two views](https://frameviz.qqfly.net/docs/target_trajectory/#live)
+
+## Interactive debugging examples
+
+Select an image or title to try the demo in your browser. No installation required.
+
+| [Why does one arm miss the table?](https://frameviz.qqfly.net/docs/coordinate_mismatch/#live) | [Why is the gap blocked?](https://frameviz.qqfly.net/docs/collision_geometry/#live) | [Where is the largest tracking error?](https://frameviz.qqfly.net/docs/trajectory_error/#live) |
+| --- | --- | --- |
+| [![The blue outline matches the table, but the orange outline is offset](docs/media/debug-coordinate_mismatch.png)](https://frameviz.qqfly.net/docs/coordinate_mismatch/#live) | [![A red sphere inside the gap beneath the basket handle](docs/media/debug-collision_geometry.png)](https://frameviz.qqfly.net/docs/collision_geometry/#live) | [![Planned and measured paths diverge in the middle](docs/media/debug-trajectory_error.png)](https://frameviz.qqfly.net/docs/trajectory_error/#live) |
+| Switch coordinate frames to align the orange outline with the table. | Toggle the collision model above point 18. | Compare planned and measured heights with the slider. |
+| [Python](examples/python/07_debugging/use_coordinate_mismatch.py) · [C++](examples/cpp/07_debugging/coordinate_mismatch/main.cpp) | [Python](examples/python/07_debugging/use_collision_geometry.py) · [C++](examples/cpp/07_debugging/collision_geometry/main.cpp) | [Python](examples/python/07_debugging/use_trajectory_error.py) · [C++](examples/cpp/07_debugging/trajectory_error/main.cpp) |
+
+[Try the two-terminal walkthrough](examples/python/07_debugging/README.md). Leave the C++ example running and use Python to compare the table poses in world coordinates before and after the correction.
+
+## Python quick start on macOS and Ubuntu
 
 **FrameViz 0.6.0 source** · [PyPI](https://pypi.org/project/frameviz/) · [Published runtimes, C++ SDKs and examples](https://github.com/qqfly/frameviz/releases)
 
 Use the examples from your installed release. The 0.6 examples require the matching Host and SDK. [Upgrading from 0.5](docs/COMPATIBILITY.md#upgrading-to-06)
-
-Copyright **qqfly**, [MIT](LICENSE). See [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) for third-party attribution.
-
-## Python quick start on macOS and Ubuntu
 
 ![Python commands on the left build and update the FrameViz scene on the right](docs/media/python-terminal-and-view.webp)
 
@@ -35,6 +47,8 @@ For a native window, optionally run `.venv/bin/python -m frameviz install-host` 
 Press Ctrl+C in the terminal to finish. Try [Hello World](examples/python/01_basic_primitives/hello_world.py) or browse the [example index](examples/README.md). See [Installation](docs/INSTALLATION.md) for Windows, C++, and source builds.
 
 ## What can I draw?
+
+Explore point clouds, meshes, coordinate frames and trajectories in a desktop window, a browser or a Vue app.
 
 ![Drawable objects and their Python/C++ API names](docs/media/drawables-overview.png)
 
@@ -80,13 +94,25 @@ with closing(fv.connect(view_id=view_id)) as source:
 
 The center is `[0, 0, 0.5]` and the base is at `z = 0`. Move the box in the first terminal with `viz.set_transform(box, position=[1, 0, 0.5])`. Run the check again and the center moves to `[1, 0, 0.5]` with the same handle. [Try this with a running C++ program](examples/python/07_debugging/README.md).
 
-A coding agent with local Python access can do the same check. Give it the three IDs and your question. Keep the authenticated Viewer URL private.
+In a standalone script, end with `viz.keep_running()` and press Ctrl+C to exit. IPython dispatches callbacks while you type. Use `viz.close()` when done. Ordinary browser opens can reuse a page. Shared scenes open a separate page by default. See [window modes](docs/INSTALLATION.md#python-on-macos-and-ubuntu) and [troubleshooting](docs/TROUBLESHOOTING.md).
 
-> Where is the box relative to the ground plane? Check its world position and bounds. Leave the camera, objects and files unchanged.
+### Working with a coding agent
+
+> The program reports a collision, but I can’t see it from here. Can you point it out in this window?
+
+| Grasp pose displayed from IPython | Contact marked by Codex in the same window |
+| --- | --- |
+| ![UR5e gripper above the orange workpiece, close to the fixture](docs/media/ur5e-cell.png) | ![A red arrow points to the contact between a gripper finger and the stop](docs/media/ur5e-contact.png) |
+
+In this UR5e simulation, MuJoCo found **2.5 mm** of horizontal overlap between a gripper finger and a stop. Codex connected to the running FrameViz scene, checked the displayed pose and, on request, moved the camera and marked the contact point.
+
+Once the developer confirmed the contact, Codex removed just the arrow. The developer raised the grasp by 10 mm in IPython. The same close-up now showed **4 mm** of vertical clearance. [Recording notes and model credits](docs/media/README.md#ur5e-contact)
+
+Try a simpler check with the box above. Give a coding agent with local Python access the View ID, Scene ID and object handle. Keep the authenticated Viewer URL private.
+
+> Does the box rest on the ground? Check its world position and bounds. Leave the camera, objects and files unchanged.
 
 `fv.connect()` allows writes. Tell the agent when it may add a marker or move your camera. For a closer look, [open a second View](#shared-scene-independent-cameras). [Diagnose a missing model](docs/INSPECT.md#刚加的物体在哪里).
-
-In a standalone script, end with `viz.keep_running()` and press Ctrl+C to exit. IPython dispatches callbacks while you type. Use `viz.close()` when done. Ordinary browser opens can reuse a page. Shared scenes open a separate page by default. See [window modes](docs/INSTALLATION.md#python-on-macos-and-ubuntu) and [troubleshooting](docs/TROUBLESHOOTING.md).
 
 ## Developer examples
 
@@ -255,3 +281,5 @@ FrameViz 0.6.0 uses **protocol 0.6.0**. Upgrade all components together and rebu
 FrameViz targets local, single-user use.
 
 [Architecture](docs/ARCHITECTURE.md) · [Compatibility](docs/COMPATIBILITY.md) · [Validation](docs/VALIDATION.md) · [Release checks](docs/RELEASING.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+
+Copyright **qqfly**, [MIT](LICENSE). See [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) for third-party attribution.
