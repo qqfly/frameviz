@@ -42,7 +42,7 @@ For reference, the [0.5.2 PyPI release](https://pypi.org/project/frameviz/0.5.2/
 
 From a clean candidate checkout, run `python3 scripts/release/build_examples_zip.py /new/output/FrameViz-0.6.0-examples.zip` to build the shared Python/C++ examples archive. When building from an exported source tree, pass `--source-ref` with its candidate commit to pin links to repository-only documentation. Extract the produced ZIP to a path with spaces and use the installed SDK to test the documented commands. The [examples guide](../examples/DOWNLOAD.md) lists the required runtime and optional renderer.
 
-For stable Python distribution, build the pure SDK wheel, the App from the [Developer ID signing workflow](MACOS.md), and the two native Linux runtimes from the [Ubuntu AppDir recipe](PYTHON_LINUX_RELEASE.md). On the Mac with `wheel` installed, run:
+To prepare the native download manifest for both platform wheels, build the intermediate SDK-only wheel, the App from the [Developer ID signing workflow](MACOS.md), and the two native Linux runtimes from the [Ubuntu AppDir recipe](PYTHON_LINUX_RELEASE.md). On the Mac with `wheel` installed, run:
 
 ```sh
 revision=$(git rev-parse HEAD)

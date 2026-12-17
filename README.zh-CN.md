@@ -1,8 +1,12 @@
 # FrameViz
 
-[English](README.md) · [示例目录](examples/README.md) · [API 约定](docs/API_Definition.md) · [更新日志](CHANGELOG.md)
+[English](README.md) · [官网](https://frameviz.qqfly.net/zh/) · [教程](https://frameviz.qqfly.net/zh/docs/) · [示例源码](examples/README.md) · [API 约定](docs/API_Definition.md) · [更新日志](CHANGELOG.md)
 
-用 **Python 或 C++** 绘制并交互操作三维数据，显示在桌面窗口、浏览器或你的 **Vue** 应用里。FrameViz 提供对象句柄、NumPy/数组输入、实例化、相机控制、拾取事件和 Gizmo。Rust Host 在本地维护场景，Three.js Viewer 负责渲染。
+**用 Python 或 C++ 绘制和调试三维数据。** 点一下点云里的异常点，查到它在输入数组中的行号。拖动目标，观察自己的程序如何重算轨迹。C++ 程序还在运行时，你也可以从 Python 接入，检查它正在显示的对象。
+
+不用安装，打开浏览器就能试试[点选点云](https://frameviz.qqfly.net/zh/docs/picking/#live)和[在两个视图里拖动轨迹终点](https://frameviz.qqfly.net/zh/docs/target_trajectory/#live)。
+
+画面可以显示在桌面窗口、浏览器或你自己的 Vue 应用中。本地 Rust Host 同步场景，每个视图有独立的相机。[试试用另一个终端或 Coding Agent 检查正在运行的场景](#检查正在运行的场景)。
 
 **FrameViz 0.6.0 源码** · [PyPI](https://pypi.org/project/frameviz/) · [已发布的运行时、C++ SDK 和示例](https://github.com/qqfly/frameviz/releases)
 
@@ -37,7 +41,7 @@ python3 -m venv .venv
 | 数据或对象 | Python | C++ | 输入方式 |
 |---|---|---|---|
 | 坐标系 | `add_axes` | `addAxes` | 长度、半径、位姿 |
-| 点云 | `add_points` | `addPoints` | N×3 坐标，可选 RGB 颜色 |
+| 点云 | `add_points` / `update_points` | `addPoints` / `updatePoints` | N×3 坐标，可选 RGB 颜色 |
 | 线段 | `add_lines` | `addLines` | 顶点，可选线段索引 |
 | 盒、球、圆柱、圆锥、箭头、平面 | `add_box`、`add_sphere` 等 | `addBox`、`addSphere` 等 | 尺寸、位姿、颜色 |
 | 索引网格 | `add_mesh` | `addMesh` | 顶点、三角形/多边形面，可选法线和逐顶点/逐面颜色 |
@@ -47,19 +51,42 @@ python3 -m venv .venv
 
 坐标与尺寸由你的应用提供；四元数按 **`[x, y, z, w]`** 排列。输入约定见 [API 文档](docs/API_Definition.md)，具体语言签名见 [Python](packages/frameviz-py/frameviz/viz.py) 与 [C++](packages/frameviz-cpp/include/frameviz/viz.hpp)。
 
-## 使用 FrameViz
+## 检查正在运行的场景
 
-在 IPython 或 Python 会话中运行：
+在第一个终端用 `.venv/bin/python` 或 IPython 画一个蓝色方块，保留会话和窗口。
 
 ```python
 import frameviz as fv
+
 viz = fv.open()
-viz.add_box()
+box = viz.add_box(position=[0, 0, 0.5], color="#2563eb")
+print(viz.view_id, viz.scene_id, box)
 ```
 
-Python 会复用兼容的运行环境，也能自动启动已安装的 macOS 或 Linux 运行时。Windows 从 Python 冷启动时，在当前 PowerShell 用 `FRAMEVIZ_TAURI_APP` 指定已安装的可执行文件。C++ SDK 可以自动发现已安装的 Windows App。独立 Python 脚本用 `viz.keep_running()` 保持运行，Ctrl+C 关闭视图和连接。`fv.open(window_mode=1)` 使用浏览器，`window_mode=0` 由应用管理页面。无 Linux 桌面时会自动打印私有链接。浏览器模式复用页面，各场景仍独立。需要同时保留多个页面时，使用 `reuse_browser=False`。
+将下方代码保存为 `inspect_box.py`。在第二个终端运行 `.venv/bin/python inspect_box.py`，按提示粘贴刚才打印的三个标识。两边要连接同一个本地 Host。代码只读一次场景快照，查完断开连接，原窗口继续运行。
 
-参见 [Python 分发说明](docs/PYTHON_DISTRIBUTION.md)、[macOS 打包](docs/MACOS.md)和[故障排查](docs/TROUBLESHOOTING.md)。
+```python
+from contextlib import closing
+import frameviz as fv
+
+view_id, scene_id, handle = input("View ID, scene ID, handle: ").split()
+with closing(fv.connect(view_id=view_id)) as source:
+    state = source.get_display_state(include_bounds=True)
+    if state["scene_id"] != scene_id:
+        raise RuntimeError("The View has switched scenes")
+    obj = next(o for o in state["objects"] if o["handle"] == handle)
+    print(obj["world_transform"]["position"], obj["world_bounds"])
+```
+
+方块中心为 `[0, 0, 0.5]`，底面正好落在 `z = 0`。回到第一个终端运行 `viz.set_transform(box, position=[1, 0, 0.5])`，再查一次。句柄没变，中心已移到 `[1, 0, 0.5]`。[试试用 Python 检查运行中的 C++ 程序](examples/python/07_debugging/README.md)。
+
+能在本机运行 Python 的 Coding Agent 也可以这样检查。把三个标识和问题交给它，别发送带令牌的 Viewer 链接。
+
+> 这个方块放在地面上了吗？帮我核对世界坐标和包围盒，先别动相机、对象或文件。
+
+`fv.connect()` 允许写入。需要标注或转动原相机时，再明确告诉 Agent。想换角度观察可以[另开一个视图](#共享场景与独立相机)。如果[刚加的模型看不见](docs/INSPECT.md#刚加的物体在哪里)，先查原页面的加载状态。
+
+独立脚本在末尾调用 `viz.keep_running()`，按 Ctrl+C 结束。IPython 中可直接继续输入，结束时调用 `viz.close()`。普通浏览器视图默认可复用页面，共享场景默认另开一页。详见[窗口模式](docs/INSTALLATION.md#python-on-macos-and-ubuntu)与[故障排查](docs/TROUBLESHOOTING.md)。
 
 ## 开发者功能案例
 
@@ -113,14 +140,15 @@ viz.update_instances(h, positions=next_positions, colors=next_colors)
 
 注册回调、启用拾取，为选中的对象附加平移/旋转手柄。Python 默认在独立后台线程中自动执行回调，回调内可以同步调用 SDK。与应用其他线程共享状态时，需要应用自行同步。在 IPython 中无需保持运行的调用；独立脚本用 `keep_running()`。需要自带主循环时，可设 `auto_events=False`，再用 `poll_events()` 手动分发。
 
+默认只处理本视图的输入。要同时接收同场景其他视图的点选，将下方注册语句换成 `viz.on_pick(picked, scope="scene")`。点云持续更新时，按[命中批次](docs/INSPECT.md#动态几何)查找原始点。
+
 ```python
-viz.set_pick_config(enabled=True, mode="object", button=0)
+viz.set_pick_config(enabled=True, mode="object", button=0, ctrl_modifier=False)
 def picked(event):
     if event.get("handle"):
         viz.attach_gizmo(event["handle"], mask=0x07)  # 允许三个方向平移
 viz.on_pick(picked)
 viz.on_transform(lambda event: print(event))
-viz.keep_running()
 ```
 
 ![真实鼠标拾取及 Gizmo 拖拽](docs/media/picking-gizmo.webp)
@@ -129,7 +157,7 @@ viz.keep_running()
 
 ### 共享场景与独立相机
 
-传入已连接的 `viz`，就能在同一个 Host 上新开视图。相机互相独立，三维对象的修改同步显示。没看到模型时，先用 `viz.get_model_status([handle])` [检查原页面的加载情况](docs/INSPECT.md#刚加的物体在哪里)。
+传入已连接的 `viz`，在同一 Host 上新开俯视图。试试旋转其中一个视图，再从原终端移动方块。相机各自独立，三维对象的修改同步显示。检查完用 `second.close()` 关闭俯视图。
 
 ```python
 second = fv.open(title="Top view", share_scene=viz)
@@ -179,16 +207,15 @@ python examples/apps/simple_slider/python/run_browser_demo.py
 
 启动器会打开带有临时凭据的本地页面；在启动终端按 Enter 结束本次演示。参见[启动说明与交互链路](examples/apps/simple_slider/README.md)、[控制面板](examples/apps/simple_slider/src/components/ControlPanel.vue)、[Python 后端](examples/apps/simple_slider/python/backend_simple_slider.py)和 [Vue SDK](packages/frameviz-vue/README.md)。[最小组件接入示例](examples/vue/README.md)仍保留，便于初次嵌入。机器人关节应用是另一类接入示例，其当前公开模型为占位几何，并非真实物理机器人模型。
 
-
 ### SO-101 机械臂模型与关节控件
 
-用同一套 Viewer 和对象位姿 API 显示真实机械臂模型。本动图展示通过 Vue 控件操作 **SO-101 的五个手臂关节和夹爪**，最后恢复初始姿态。SO-101 是 [LeRobot 官方支持的平台](https://huggingface.co/docs/lerobot/so101)。
+通过 FrameViz 原生滑条控制 **SO-101 的五个手臂关节和夹爪**，点击重置恢复初始姿态。SO-101 是 [LeRobot 官方支持的平台](https://huggingface.co/docs/lerobot/so101)。
 
 ![FrameViz 中的 SO-101 关节滑条与夹爪控制](docs/media/so101-joint-controls.webp)
 
 模型来自 [MuJoCo Menagerie SO-101](https://github.com/google-deepmind/mujoco_menagerie/tree/98a70c569c4c1b6da467a20012f766ee1f8dc521/robotstudio_so101)，固定版本 `98a70c569c4c1b6da467a20012f766ee1f8dc521`，采用 [Apache-2.0 许可](docs/media/LICENSE-so101-model.txt)。[Python 示例](examples/python/04_robotics/extra/README.md) 首次运行时将固定版本的模型下载到本地缓存。仓库收录示例代码、演示 WebP 和来源声明。
 
-动图运行 [SO-101 教学案例](examples/python/04_robotics/extra/README.md)，使用 FrameViz 原生关节控件。
+运行 [SO-101 教学案例](examples/python/04_robotics/extra/README.md) 无需 MuJoCo。
 
 ## C++ 与更多案例
 
@@ -196,11 +223,11 @@ C++ SDK 使用同一 Host 和对象句柄。用 `auto side = frameviz::Viz::open
 
 应用场景还包括[合成机械臂](examples/python/04_robotics/use_robot_arm.py)、[占据格实例](examples/python/01_basic_primitives/use_instancing.py)和[独立应用](examples/apps/README.md)。
 
-### 开发者教程
+### 继续探索
 
-- [拖动目标和轨迹](examples/python/03_interaction/use_target_trajectory.py)。用 Gizmo 事件更新应用计算的轨迹。
-
-[Python／C++ 案例清单](examples/INVENTORY.md)也提供场景树、控件、PNG 和离线 HTML 的运行入口。
+- [拖动目标和轨迹](examples/python/03_interaction/use_target_trajectory.py)或用[腕部相机](examples/python/04_robotics/use_robot_wrist_camera.py)跟随机械臂末端。
+- [导出 PNG](examples/python/06_scene_output/save_png.py) 或[可旋转、可播放动画的离线 HTML](examples/python/06_scene_output/export_html.py)。两者都需要[截图依赖和 Chromium](docs/PYTHON_DISTRIBUTION.md#可选依赖和公开发行)。
+- [28 组 Python／C++ 配对示例](examples/INVENTORY.md)涵盖绘图、场景树、交互和三维算法调试。
 
 ## 从源码构建
 

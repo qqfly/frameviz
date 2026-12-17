@@ -4,17 +4,26 @@ FrameViz 0.6.0 uses protocol 0.6.0. Recompile your C++17 application against the
 
 See [prebuilt SDK downloads](../../docs/INSTALLATION.md#c-sdk) and [source installation](../../docs/INSTALLATION.md#source-and-standalone-installations). Configure consumers with `-DCMAKE_PREFIX_PATH=/your/frameviz-sdk`, `find_package(frameviz CONFIG REQUIRED)`, and `target_link_libraries(app PRIVATE frameviz::cpp)`.
 
-The client obtains a token only from explicit configuration or a matching discovery endpoint. `FRAMEVIZ_AUTH_TOKEN` provides a session token and `FRAMEVIZ_DISCOVERY_PATH` selects an explicit discovery record. Use the matching runtime release. Wire compatibility follows the [0.6 protocol series](../../docs/COMPATIBILITY.md). Camera/pick queries require a live viewer and return errors when unavailable. Ordinary event subscriptions need consumption; synchronous query replies do not require a hidden polling loop.
+The client obtains a token only from explicit configuration or a matching discovery endpoint. `FRAMEVIZ_AUTH_TOKEN` provides a session token and `FRAMEVIZ_DISCOVERY_PATH` selects an explicit discovery record. Use the matching runtime release. Wire compatibility follows the [0.6 protocol series](../../docs/COMPATIBILITY.md). `getCameraView()` reads the Host’s camera settings. `getCameraPose()` and `getPickedInfo()` require a live Viewer. Synchronous replies do not depend on polling ordinary events.
 
 The public headers are under `include/frameviz`. Use a dedicated Host and synthetic data for integration tests; regular gtest counts include skipped and disabled cases, which must be reported separately. See [validation](../../docs/VALIDATION.md) and [API](../../docs/API_Definition.md).
 
+## Inspect a running scene
+
+From your running C++ program, print `viz->viewId()`, `viz->sceneId()` and the handle returned by `addBox()`. A [second Python terminal](../../README.md#inspect-a-running-scene) on the same Host can inspect the box while your program keeps running.
+
+```cpp
+auto side = frameviz::Viz::open(*viz, "Inspection");
+side->resetCamera("fit_object", box);
+```
+
+Keep `side` alive while inspecting. Call `side->close()` when done. Cameras are independent, but edits to 3D objects appear in both Views. For a missing STL or DAE, check `viz->getModelStatus({model}).at(model)` on the original View. Use the handle returned by `loadMesh` and keep only one interactive page open for that View.
 
 ## Scene controls and display queries
 
-`Viz::open` and `Viz::connect` dispatch callbacks serially on a background
-thread by default. Pass `false` for their last argument when an application
-dispatches callbacks on its own loop with `pollEvents()`. Keep application
-state shared between callbacks and other threads synchronized.
+`Viz::open` and `Viz::connect` dispatch callbacks serially on a background thread by default. Pass `false` for `autoEvents` to dispatch with `pollEvents()` on your own loop. For `open` this argument precedes `initial`. Synchronize state shared with other threads.
+
+Picks, transforms and key presses follow the originating View. Subscribe to other Views of this scene with `viz->onPick(handler, frameviz::EventScope::Scene)`. Widgets belong to the scene. With a changing cloud, keep the sequence returned by `updatePoints` and match it to `data_seq` before using a picked index.
 
 ```cpp
 auto number = viz->addWidget("number", "X", 0, {{"minimum", -2}, {"maximum", 2}});

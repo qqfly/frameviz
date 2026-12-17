@@ -1,6 +1,6 @@
-# FrameViz 阶段 3、4、6 契约
+# FrameViz 0.6 · 场景树、控件与显示输出
 
-2026-11-11，依据 Qiang 确认的使用方式修订。本文件定义开发和验收的目标行为。0.5.x 的场景树需使用同系列的 Host、Viewer 与 SDK。功能状态以相应提交和实际验证记录为准。
+本页说明节点、相机、控件和输出的行为。使用配套的 Host、Viewer 和 SDK。参见[从 0.5 升级](COMPATIBILITY.md#upgrading-to-06)和[运行中场景的检查方法](INSPECT.md)。
 
 ## 3 通用场景树与独立 Camera View
 
@@ -10,7 +10,7 @@
 - `add_node` 创建空节点，创建场景对象时可给父节点、名字与标记。 `set_parent(handle, parent, local_transform=...)` 的默认行为是保持对象及子树的世界位姿。显式传入 `local_transform` 时采用新父节点下的给定局部位姿。`parent=None` 将对象移到根，采用相同规则。原子验证父节点存在、属于同一场景且不会成环，然后一起提交关系与位姿。
 - `set_object_metadata` 只修改指定字段，`list_objects` 返回可重建树的平铺记录。 `get_transform` 默认局部，也可查询世界。拖动事件含已提交的局部和世界位姿。点选事件含对象 ID、祖先链、名称和标记，元数据由 Host 根据当前对象树生成。
 - 父节点隐藏时保留子节点的自身开关。删除整个子树并释放挂接的 Gizmo 和失去引用的资源。异步模型先创建刚体节点，资源未就绪也能挂子节点，删除后迟到结果不能复活对象。
-- 大点云公开为一个点云 ID。内部块为几何数据，统一移动、显示、删除和拾取。点选可含世界命中位置及当前点云全局索引，索引以现有数据顺序从零开始。新连接无需拥有最初上传点云的 SDK 实例即可操作同一 ID。
+- 大点云公开为一个点云 ID。内部块为几何数据，统一移动、显示、删除和拾取。`update_points` 可以保留句柄并替换整批数据。点选的全局索引从零开始，属于命中时的 `data_seq`。读取原始点之前先核对句柄和批次。新连接无需拥有最初上传点云的 SDK 实例即可操作同一 ID。
 - 每个 View 独立拥有 Camera View，包含观看位置、方向和投影设置。独立视图可以观察同一场景。相机或传感器模型仍按普通场景对象管理。新视图、刷新和重连恢复场景树和该 View 的 Camera View。
 - 相机可挂在当前场景的节点上。使用 `set_camera_view(reference_frame=handle, position=..., quaternion=...)` 指定相对安装位姿，四元数为 `xyzw`，局部 `-Z` 朝前、`+Y` 朝上。挂载期间相机导航锁定，仍可点选和拖动场景对象。再次修改位姿必须显式传参考帧。传 `reference_frame=None` 和世界位姿可解除挂载。删除参考节点或其祖先、清空或切换场景时保留最后的世界视角。
 - 验收覆盖旋转父节点改挂与解除、显式局部位姿、拒绝原子性、几何缩放隔离、真实拖动/点选、跨块索引、异步加载、双视图和 C++ 安装消费。记录一千节点的帧率与更新延迟。
@@ -40,7 +40,7 @@ python examples/python/03_interaction/use_scene_slider.py --mode commit
 - `get_camera_view()` 返回世界 `eye`、`target`、`up`、`projection` 和 `clipping`。`get_camera_view(frame="reference")` 返回 `position`、`quaternion`、`reference_frame` 和同样的投影、裁剪参数。查询结果可传给 `set_camera_view(**state)`、`fv.open(camera_view=state)` 和 `screenshot(camera_view=state)`。对已挂载相机用世界结果恢复时，显式添加 `reference_frame=None`。C++ 使用 `getCameraView(CameraFrame::Reference)` 和 `setCameraView(CameraViewOptions::fromSnapshot(state))`。
 - `projection=fv.Pinhole(fx=..., fy=..., cx=..., cy=..., image_size=(width, height))` 使用标定内参。镜头已校正时可直接使用针孔。原始图像可额外指定 `distortion=(k1,k2,p1,p2,k3)`，系数需通过有效画面的可逆性校验。标定视图等比缩放，多出的区域留边。`projection=fv.Orthographic(ortho_height=...)` 使用场景单位定义正交高度。三种投影都支持 `clipping=(near, far)` 或 `clipping="auto"`。
 - `fv.open()` 可在首帧前应用 `camera_view`、`camera_controls` 和 `view_config`。C++ 对应 `InitialViewOptions`。新相机配置需要配套的 Host 和 Viewer。
-- `get_display_state()` 返回当前 View 和场景的显示记录。对象以父节点在前的顺序返回，带局部和世界位姿。使用 `get_display_state(include_bounds=True)` 请求 Host 可计算的世界轴对齐包围盒，或用 `print(viz.describe_scene())` 查看文字摘要。外部模型或其它缺少 Host 几何的数据会标明包围盒未采集。浏览器操作更新所属 View 的 Camera View，供再次连接和脚本查询。
+- `get_display_state()` 返回当前 View 和场景的显示记录。对象以父节点在前的顺序返回，带局部和世界位姿。使用 `get_display_state(include_bounds=True)` 请求 Host 可计算的世界轴对齐包围盒，或用 `print(viz.describe_scene())` 查看文字摘要。Host 缺少几何信息时会标明包围盒未采集。对外部模型，另用 `get_model_status([handle])` 在原交互页面查询加载结果和可用的世界包围盒。浏览器操作更新所属 View 的 Camera View，供再次连接和脚本查询。
 - 查询提供显示对象及层级、刚体位姿、可见性、颜色、几何属性、元数据和每个 View 的 Camera View。文字摘要包含有数据支撑的世界包围盒，缺失时明确标注。场景同步继续服务新连接、刷新和恢复。
 - `viz.screenshot(path=None, *, camera_view=None, width=None, height=None)` 默认使用此 View 的观看参数，支持另给临时 Camera View。返回 PNG 字节，给路径时同时保存。后台渲染器独立于已打开的 Viewer。截图使用指定 View 的渲染模式（例如线框），不改变任何窗口尺寸或相机。无窗口时自动准备后台渲染环境，连续请求可复用。后台组件需要额外安装时提供一次性安装流程。
 - 默认截图和显式挂载相机从同一份场景快照取相机与对象。显式世界视角固定相机位置。截图等待快照需要的缓冲和引用资源；失败时报告具体资源或渲染错误。教程 HTML 以导出时的世界视角作为初始视角。

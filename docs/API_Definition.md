@@ -2,7 +2,7 @@
 
 Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中的 0.5 协议号需要随客户端一起升级。
 
-后续场景树、控件和显示输出的契约见 [FrameViz 显示场景契约](SCENE_TREE.md)。每项能力的实现状态以发布版本及接口表为准。
+场景树、控件和显示输出的行为见 [FrameViz 显示场景契约](SCENE_TREE.md)。每项能力的实现状态以发布版本及接口表为准。
 
 > 当前兼容约定见 [COMPATIBILITY.md](COMPATIBILITY.md)，包括认证、上传、查询错误、共享内存和生命周期。接口示例需配合实际验收记录使用。
 
@@ -11,8 +11,8 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 ## 0. 核心变更 Decision Record
 - **v0.6.0** 新增显示批次、独立视图输入与模型状态查询。
 - **v0.3.2 (Minor)**:
-  - 新增 **Embedded Viewer Registration** (`register_viewer`, `get_viewer_by_name`, `list_registered_viewers`)。
-  - 支持嵌入式 UI 场景，前端 Viewer 可通过名称注册，Python SDK 可按名称获取 Viewer。
+  - 新增 **Embedded Viewer Registration** (`register_viewer`, `get_viewer_by_name`, `list_viewers`)。
+  - 支持嵌入式 UI 场景，前端 Viewer 可通过名称注册，协议客户端可按名称查询 Viewer。
 - **v0.3.1 (Patch)**:
   - 补全 **Buffer Upload Protocol** (create/upload)。
   - 补全 **Gizmo Commands** (attach/detach)。
@@ -39,7 +39,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
   - Alpha 通道默认 1.0。
 - **Handles**: `string` 类型，由 Host 分配（建议自增 ID 的字符串形式 `"1", "101"`）。**Session 级全局唯一**（@MUST），Client 应将其视为不透明标识符。
 - **WebSocket Port**: 默认端口 `9527`，绑定 `127.0.0.1`。
-- **Multi-Client**: Host **支持**多个 Client 同时连接。所有 Client 共享同一 Session 的 Scene/View/Object 状态。事件（如 `picked`、`transformed`）广播给**所有已连接的 Client**。
+- **Multi-Client**：Host 向已认证的协议连接广播 `picked`、`transformed` 和 `key_down`，Python 与 C++ 的 `Viz` 回调默认只接收本 View 的输入。选择 `scope="scene"` 或 `frameviz::EventScope::Scene` 可接收同场景其他 View 的输入。控件变化跟随场景。回调过滤不限制已认证客户端的写入能力。
 - **Multi-View**: 多个 View 可绑定同一 Scene。View 级操作（相机、Gizmo、Overlay、Picking）互相独立。
 
 ### 1.2 Protocol Envelope
@@ -536,7 +536,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 
 #### 3.4.1 `set_camera_view`
 
-`camera_view` 可包含一组完整的 `eye`、`target`、`up`，也可包含透视投影的 FOV，两组参数可以同时提交。省略的那组保留原值。
+世界机位使用 `eye`、`target`、`up`。挂载机位使用 `reference_frame` 和相对位姿。可单独更新投影和裁剪范围，详见[相机挂载、透视、正交和针孔内参](SCENE_TREE.md#6-显示状态查询截图与教程-html-导出)。
 
 ```json
 {
@@ -550,7 +550,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 }
 ```
 
-SDK 公共入口为 Python `set_camera_view` 和 C++ `setCameraView`。`set_camera_pose` 是 0.5 协议内部使用的命令。
+设置机位使用 Python `set_camera_view` 或 C++ `setCameraView`。查询 Host 中保存的相机设置使用 `get_camera_view` 或 `getCameraView`。实时页面位姿查询见下一节。
 
 #### 3.4.2 `get_camera_pose` @NEW
 获取当前相机姿态（由 Viewer 返回）。
@@ -563,7 +563,7 @@ SDK 公共入口为 Python `set_camera_view` 和 C++ `setCameraView`。`set_came
 { "view_id": "...", "eye": [x,y,z], "target": [tx,ty,tz], "up": [0,0,1] }
 ```
 > 若 Viewer 未连接或请求超时，SDK 返回错误。不依赖 Viewer 的相机状态查询使用 `get_camera_view`。
-> SDK 建议流程：等待 `viewer_ready`（如 `waitForViewer()` / `wait_for_viewer()`）后再查询。
+> 用 `waitForViewer()` 或 `wait_for_viewer()` 检查当前是否有可用的 Viewer。先前收到的 `viewer_ready` 事件不能证明页面仍在线。
 
 #### 3.4.3 `reset_camera`
 - args: 
@@ -823,54 +823,25 @@ Mask 位定义:
 
 ### 3.8 嵌入式视图注册 (Embedded Viewer Registration) @NEW
 
-用于支持嵌入式 UI 场景，允许前端 Viewer 组件向 Host 注册，并让 Python SDK 通过名称获取已注册的 Viewer。
+用于支持嵌入式 UI 场景，允许前端 Viewer 组件向 Host 注册，并让协议客户端通过名称获取已注册的 Viewer。
 
 #### 3.8.1 `register_viewer`
-前端 Viewer 组件向 Host 注册自己。
-- args:
+
+嵌入页面提供非空的 `viewer_name`，可指定 `view_id` 和 `scene_id`。成功时返回名称和实际绑定的两个 ID。
+
 ```json
-{
-  "viewer_name": "main_viewer",  // @MUST: 唯一名称标识符
-  "scene_id": "string"           // Optional: 绑定的场景 ID，缺省则创建新场景
-}
+{"viewer_name":"main_viewer","view_id":"v_1","scene_id":"s_1"}
 ```
-- **Behavior**:
-  - 若 `viewer_name` 已存在，返回 `ERR_INVALID_ARGS`（名称冲突）。
-  - 若 `scene_id` 不存在，自动创建该场景。
-- result:
-```json
-{
-  "viewer_name": "main_viewer",
-  "view_id": "v_1",
-  "scene_id": "s_1"
-}
-```
+
+- 全新名称未指定已有 View 时，Host 创建 View。未指定场景时创建新场景。
+- 同名重连沿用当前绑定。若应用曾调用 `attach_scene`，旧的 `scene_id` 不会让页面退回原场景。
+- 已登记的名称指向另一个 View，或新名称试图用冲突的场景覆盖已绑定 View 时，返回 `ERR_INVALID_SCOPE`。
 
 #### 3.8.2 `get_viewer_by_name`
-通过名称获取已注册的 Viewer 信息。
-- args:
-```json
-{
-  "viewer_name": "main_viewer"
-}
-```
-- result (若存在):
-```json
-{
-  "found": true,
-  "viewer_name": "main_viewer",
-  "view_id": "v_1",
-  "scene_id": "s_1"
-}
-```
-- result (若不存在):
-```json
-{
-  "found": false
-}
-```
 
-#### 3.8.3 `list_registered_viewers`
+发送 `{"viewer_name":"main_viewer"}`。成功结果与上面的三个字段一致。名称未登记时返回 `ERR_NOT_FOUND`。
+
+#### 3.8.3 `list_viewers`
 列出所有已注册的 Viewer。
 - args: `{}`
 - result:
@@ -921,6 +892,8 @@ viz->onEvent("picked", [boxes](const frameviz::json &e) {
   "normal_world": [nx, ny, nz], // 法向量 (或 null)
   "point_index": null,        // 点云点索引 (或 null)
   "instance_index": 0,        // 第一个实例，非实例命中时为空
+  "data_seq": 2,              // 点击时显示的实例批次
+  "geometry_stale": false,    // Host 处理时该对象仍是同一批次
   "modifiers": {              // 键盘修饰键状态
     "ctrl": false,
     "shift": false,

@@ -2,7 +2,7 @@
 
 ## macOS 和 Ubuntu 0.6.0 安装
 
-Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64 使用 Python 3.9 或更高版本。在虚拟环境中安装后即可启动：
+Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64 使用 Python 3.9 或更高版本。以下命令用于 0.6.0 正式上架后。在此之前，使用对应平台的本地候选 wheel 或按[源码说明](INSTALLATION.md#source-and-standalone-installations)构建。
 
 ```sh
 python -m pip install frameviz==0.6.0

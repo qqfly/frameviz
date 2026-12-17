@@ -1,5 +1,7 @@
 # Native Ubuntu review of the FrameViz wheel
 
+**Historical 0.5.0 desktop-wheel test kit.** These filenames and results do not cover 0.6.0. For current packages see [installation](INSTALLATION.md) and [browser and desktop acceptance](RELEASING.md).
+
 On an x86_64 Ubuntu 22.04 or 24.04 desktop, sign in to your usual graphical session with an ordinary user account. Download `FrameViz-Linux-Native-Review.zip` and save it in Downloads. The bundle includes the Linux wheel, Python dependencies for both Ubuntu versions, the review script and a test-only observer for WebKitGTK. If your live session lacks virtual environment support or `unzip`, install `python3-venv` or `unzip` through Ubuntu before disconnecting.
 
 On an Intel or AMD Windows PC, a bootable Ubuntu 24.04 LTS Desktop (AMD64) USB and the **Try Ubuntu** session can be used for this review. Save the log somewhere persistent before rebooting. WSL 2 with WSLg or a regular VM can provide an early functional check of install, rendering and interaction. Record it as virtualized evidence and use the live USB or a direct Ubuntu installation for the real GPU and driver check. [Ubuntu USB guide](https://ubuntu.com/desktop/docs/en/latest/how-to/create-a-bootable-usb-stick/) · [Microsoft WSLg guide](https://learn.microsoft.com/en-us/windows/wsl/tutorials/gui-apps).

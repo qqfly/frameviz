@@ -27,10 +27,11 @@ viz.set_transform(box, position=[1, 0, 0])
 | 基础图元、颜色与文字 | [基础图元一览](python/01_basic_primitives/hello_world.py) | 场景中同时出现坐标轴、几何体和三维文字。 |
 | 点云、线和网格 | [点云与网格](python/01_basic_primitives/use_pointcloud_mesh.py) · [索引线段](python/01_basic_primitives/use_lines_indices.py) | 用坐标数组绘制点和面，用索引控制哪些顶点相连。 |
 | 一次绘制或更新大量重复对象 | [实例化](python/01_basic_primitives/use_instancing.py) | 多个盒子使用同一实例对象，随后可以批量更新。 |
-| 点选和拖动 | [物体拾取](python/03_interaction/use_picking.py) · [Gizmo](python/03_interaction/use_gizmo.py)（加 `--points` 观察点云索引） | 选择物体、拖动手柄，或在终端读到单点索引与世界坐标。 |
+| 点选和拖动 | [物体拾取](python/03_interaction/use_picking.py)（加 `--points` 观察点云索引） · [Gizmo](python/03_interaction/use_gizmo.py) | 选择物体、拖动手柄，或在终端读到单点索引与世界坐标。 |
 | 滑条、精确输入和重置 | [滑条](python/03_interaction/use_scene_slider.py) · [完整面板](python/03_interaction/use_widget_panel.py) | 拖动或输入方块的位置。用 `--mode commit` 对比松手后更新。 |
 | 相机和多个 View | [相机适配物体](python/02_camera_views/use_camera_controls_fit_object.py) · [共享场景](python/02_camera_views/use_multi_view.py)（加 `--app` 优先打开桌面窗口，加 `--independent` 使用独立场景） | 比较共享场景的不同视角与各自拥有对象的独立场景。 |
 | 场景树和局部关节位姿 | [场景树](python/05_scene/use_scene_tree.py) · [三连杆](python/04_robotics/use_robot_arm.py) · [父子节点与改挂用法](../docs/SCENE_TREE.md#3-通用场景树与独立-camera-view) | 更新父节点后，子连杆跟随移动。 |
+| 找不到刚加载的模型 | [模型与文字](python/01_basic_primitives/use_load_mesh_and_labels.py) · [检查原页面](../docs/INSPECT.md#刚加的物体在哪里) | 查询模型的加载状态和世界包围盒，区分加载失败与位置、尺寸问题。 |
 | 查询显示状态 | [场景与相机查询](../docs/SCENE_TREE.md#6-显示状态查询截图与教程-html-导出) | 查看对象层级、位姿和相机参数。 |
 | 排查三维算法 | [双臂桌面错位、碰撞几何与轨迹偏差](python/07_debugging/README.md) | 用 Python 接入运行中的 C++ 示例，核对同一块桌面在两侧的位姿和检测结果。 |
 | 无窗口截图 | [生成 PNG](python/06_scene_output/save_png.py) | 从临时视角保存 `scene.png`，不打开交互窗口。 |

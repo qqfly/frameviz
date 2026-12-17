@@ -1,6 +1,6 @@
 # SO-101 display demo
 
-Use the matching FrameViz 0.5 SDK and runtime. From the repository root, run this command in the Python environment used for FrameViz.
+Use the matching FrameViz 0.6 SDK and runtime. Run this command from the repository or examples ZIP root in your FrameViz Python environment.
 
 ```bash
 python examples/python/04_robotics/extra/so101_display.py --controls

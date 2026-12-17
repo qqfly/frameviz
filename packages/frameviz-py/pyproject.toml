@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "frameviz"
 version = "0.6.0"
-description = "Interactive 3D visualization for robotics, geometry, and point clouds"
+description = "Draw and debug 3D data in Python or C++. Inspect running scenes, pick points and edit poses."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES/*.txt"]
@@ -24,6 +24,8 @@ dependencies = [
 ]
 
 [project.urls]
+Homepage = "https://frameviz.qqfly.net/"
+Tutorials = "https://frameviz.qqfly.net/docs/"
 Source = "https://github.com/qqfly/frameviz"
 Documentation = "https://github.com/qqfly/frameviz/blob/main/docs/INSTALLATION.md"
 Examples = "https://github.com/qqfly/frameviz/tree/main/examples"
