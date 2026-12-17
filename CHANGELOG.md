@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## [0.6.0](https://github.com/qqfly/frameviz/releases/tag/v0.6.0) · 2026-12-17
 
-### 0.6.0 · Inspect a running scene
+### Inspect a running scene
 
 - Open a second camera on the same Host with `fv.open(share_scene=viz)` or `Viz::open(*viz)`. Frame a robot and its visible descendants without moving the original camera.
 - Find out why a model is missing. `get_model_status` and `getModelStatus` report loading status, failure or world bounds on the original page, even if you connected later.
@@ -20,6 +20,7 @@
 
 - Repeated mesh URLs no longer block rendering, camera fitting or screenshots. Camera transitions can finish when animation frames pause but timers still run.
 - Clean up the new C++ View if its window fails to open.
+- Give WebView2 time to start on Windows before the C++ SDK falls back to a browser.
 - Restore picking settings on reconnect and report the selected instance index and its transformed surface normal.
 
 ## 0.5.2

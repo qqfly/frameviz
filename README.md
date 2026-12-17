@@ -24,7 +24,7 @@ Select an image or title to try the demo in your browser. No installation requir
 
 ## Python quick start on macOS and Ubuntu
 
-**FrameViz 0.6.0 source** · [PyPI](https://pypi.org/project/frameviz/) · [Published runtimes, C++ SDKs and examples](https://github.com/qqfly/frameviz/releases)
+**FrameViz 0.6.0** · [PyPI](https://pypi.org/project/frameviz/0.6.0/) · [Runtimes and C++ SDKs](https://github.com/qqfly/frameviz/releases/tag/v0.6.0) · [Python and C++ examples (ZIP)](https://github.com/qqfly/frameviz/releases/download/v0.6.0/FrameViz-0.6.0-examples.zip)
 
 Use the examples from your installed release. The 0.6 examples require the matching Host and SDK. [Upgrading from 0.5](docs/COMPATIBILITY.md#upgrading-to-06)
 

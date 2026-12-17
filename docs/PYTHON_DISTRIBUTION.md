@@ -2,7 +2,7 @@
 
 ## macOS 和 Ubuntu 0.6.0 安装
 
-Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64 使用 Python 3.9 或更高版本。以下命令用于 0.6.0 正式上架后。在此之前，使用对应平台的本地候选 wheel 或按[源码说明](INSTALLATION.md#source-and-standalone-installations)构建。
+Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64 需要 Python 3.9 或更高版本。从 0.5 升级时，先结束当前会话并退出旧版 Host，再按[升级说明](COMPATIBILITY.md#upgrading-to-06)同步更新各组件。
 
 ```sh
 python -m pip install frameviz==0.6.0
@@ -19,7 +19,7 @@ wheel 已包含本机 Host 和浏览器 Viewer。已有同版本桌面 App 时�
 
 | 用法 | 安装入口 |
 | --- | --- |
-| Apple 芯片 Mac、Ubuntu x86-64 Python | [PyPI](https://pypi.org/project/frameviz/) 的 0.6.0 平台 wheel，发布前请使用配套本地文件 |
+| Apple 芯片 Mac、Ubuntu x86-64 Python | [PyPI 0.6.0](https://pypi.org/project/frameviz/0.6.0/) 或 [GitHub Release](https://github.com/qqfly/frameviz/releases/tag/v0.6.0) 中对应平台的 wheel |
 | Mac 和 Ubuntu 原生窗口 | [配套 App](INSTALLATION.md#optional-desktop-app)，Ubuntu 还可使用 Release 的 `.deb` |
 | 无桌面 Ubuntu | 平台 wheel 内的 Host，可通过 [SSH 转发](INSTALLATION.md#standalone-host-and-browser)查看 |
 | C++ | [Mac 或 Ubuntu 的预编译 SDK](INSTALLATION.md#c-sdk) |

@@ -2,7 +2,7 @@
 
 ## Python on macOS and Ubuntu
 
-These instructions target FrameViz 0.6.0 on Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64 with Python 3.9 or newer. For a public installation, check that the version is available on both [PyPI](https://pypi.org/project/frameviz/) and [GitHub Releases](https://github.com/qqfly/frameviz/releases). For local testing, install the matching platform wheel from disk instead.
+FrameViz 0.6.0 supports Python 3.9 or newer on Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64. Install from [PyPI](https://pypi.org/project/frameviz/0.6.0/) or download the matching platform wheel from [GitHub Releases](https://github.com/qqfly/frameviz/releases/tag/v0.6.0).
 
 When [moving from 0.5](COMPATIBILITY.md#upgrading-to-06), finish your session and quit the old Host before starting the new SDK. Upgrade the desktop App if you use native windows.
 
@@ -35,7 +35,7 @@ The installer reuses the matching App when available. Otherwise it gets the macO
 
 For offline setup, download the target wheel and its Python dependency wheels in advance. To also install the desktop App offline, download its archive and run `python -m frameviz install-host --path /path/to/archive.tar.xz`. The SDK verifies the same release manifest. Local source builds can be registered separately as described below.
 
-Ubuntu desktop testing for 0.5.2 used containers. Physical GPU and pointer validation is pending for 0.6.0.
+Ubuntu 22.04 and 24.04 desktop tests used containers with virtual displays. Physical GPU and pointer validation is pending for 0.6.0.
 
 ### Inspect runtime selection
 
