@@ -53,17 +53,18 @@ def test_failed_cpp_open_releases_view_and_scene(lab, kind):
     eventually(lambda: not scenes(lab))
 
 
-@pytest.mark.skipif(os.name == "nt", reason="Windows uses ShellExecute instead of PATH")
 def test_failed_browser_launcher_releases_cpp_view(lab, monkeypatch, tmp_path):
     source = lab()
     before = lab.cmd("list_views", {})
-    for program in ("open", "xdg-open"):
-        launcher = tmp_path / program
-        launcher.write_text("#!/bin/sh\nexit 1\n")
-        launcher.chmod(0o700)
-    monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
-    monkeypatch.setenv("DISPLAY", ":0")
-    with probe("fail-open", source.view_id, "shared") as (_, error):
+    if os.name != "nt":
+        for program in ("open", "xdg-open"):
+            launcher = tmp_path / program
+            launcher.write_text("#!/bin/sh\nexit 1\n")
+            launcher.chmod(0o700)
+        monkeypatch.setenv("PATH", str(tmp_path) + os.pathsep + os.environ["PATH"])
+        monkeypatch.setenv("DISPLAY", ":0")
+    # On Windows inspect.exe supplies a failing ShellExecuteA at link time.
+    with probe("fail-open", source.view_id, "shared", "launcher") as (_, error):
         assert "Unable to open Viewer" in error
     assert lab.cmd("list_views", {}) == before
     source.close()

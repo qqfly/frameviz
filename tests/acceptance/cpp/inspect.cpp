@@ -4,6 +4,20 @@
 #include <atomic>
 #include <iostream>
 #include <stdexcept>
+#if defined(_WIN32) && defined(_M_X64)
+#include <windows.h>
+#include <shellapi.h>
+// Only the x64 MSVC test executable links this failing ShellExecuteA double.
+// The installed static SDK must handle the failure and release the remote View.
+static bool browserLaunchAttempted = false;
+static HINSTANCE WINAPI rejectBrowser(HWND, LPCSTR, LPCSTR, LPCSTR, LPCSTR, INT) {
+  browserLaunchAttempted = true;
+  return reinterpret_cast<HINSTANCE>(SE_ERR_NOASSOC);
+}
+extern "C" {
+decltype(&ShellExecuteA) __imp_ShellExecuteA = rejectBrowser;
+}
+#endif
 using namespace frameviz;
 
 int main(int argc, char **argv) try {
@@ -32,6 +46,9 @@ int main(int argc, char **argv) try {
       other->close();
       return 32;
     } catch (const std::runtime_error &error) {
+#if defined(_WIN32) && defined(_M_X64)
+      if (mode == "fail-open" && argc > 4 && !browserLaunchAttempted) return 33;
+#endif
       std::cout << error.what() << std::endl;
     }
     source->close();

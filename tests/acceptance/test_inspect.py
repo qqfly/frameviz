@@ -517,8 +517,18 @@ def test_three_real_views(lab):
                 remaining_ms = (deadline - time.monotonic()) * 1000
                 assert remaining_ms > 0, "Viewer navigation exceeded six seconds"
                 page.wait_for_load_state("load", timeout=remaining_ms)
-            for page in pages:
-                page.wait_for_function('()=>window.__FRAMEVIZ_CORE__?.objects.size>0')
+            for page, viz in zip(pages, clients):
+                # Background animation frames can be suspended on Windows. Observe
+                # each page while foregrounded and poll independently of rAF.
+                page.bring_to_front()
+                try:
+                    page.wait_for_function('()=>window.__FRAMEVIZ_CORE__?.objects.size>0', polling=100)
+                except Exception:
+                    print("Viewer readiness", viz.view_id, viz.is_viewer_ready(),
+                          page.evaluate("""()=>({core:!!window.__FRAMEVIZ_CORE__,
+                              objects:window.__FRAMEVIZ_CORE__?.objects.size,
+                              ready:document.documentElement.dataset.sceneReady})"""))
+                    raise
             p=pages[1]
             p.bring_to_front()
             b.set_camera_view(eye=[0,-7,4],target=[0,0,0],up=[0,0,1])
