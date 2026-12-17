@@ -24,7 +24,7 @@ Coding Agent 也能通过这些接口接入，结合项目代码和场景数据�
 
 ## 在 macOS 和 Ubuntu 上快速开始
 
-**FrameViz 0.6.0 源码** · [PyPI](https://pypi.org/project/frameviz/) · [已发布的运行时、C++ SDK 和示例](https://github.com/qqfly/frameviz/releases)
+**FrameViz 0.6.0** · [PyPI](https://pypi.org/project/frameviz/0.6.0/) · [运行时与 C++ SDK](https://github.com/qqfly/frameviz/releases/tag/v0.6.0) · [Python 与 C++ 示例包（ZIP）](https://github.com/qqfly/frameviz/releases/download/v0.6.0/FrameViz-0.6.0-examples.zip)
 
 请按安装的版本选择示例。0.6 示例需要配套的 Host 和 SDK。[从 0.5 升级](docs/COMPATIBILITY.md#upgrading-to-06)
 
