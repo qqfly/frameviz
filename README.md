@@ -2,11 +2,11 @@
 
 [中文](README.zh-CN.md) · [Website](https://frameviz.qqfly.net/) · [Tutorials](https://frameviz.qqfly.net/docs/) · [Examples](examples/README.md) · [API contract](docs/API_Definition.md) · [Changelog](CHANGELOG.md)
 
-FrameViz is a lightweight 3D visualization and debugging tool for Python and C++.
+FrameViz is a 3D visualization and debugging library for Python and C++.
 
-**Multiple programs can inspect and update the same 3D scene.** While your application runs, you can [connect from another terminal](#inspect-a-running-scene) to query objects, adjust poses or add annotations.
+**Multiple programs can inspect and update the same 3D scene.** Leave your program running and [connect from another terminal](#inspect-a-running-scene) to read world coordinates, move objects or add annotations.
 
-A coding agent can use the same APIs to compare live scene data with your code, diagnose problems and verify changes.
+A coding agent can use the same APIs to compare the scene with your code and help verify a fix.
 
 [Quick start](#python-quick-start-on-macos-and-ubuntu) · [Working with a coding agent](#working-with-a-coding-agent) · [Point cloud picking](https://frameviz.qqfly.net/docs/picking/#live) · [Trajectory editing in two views](https://frameviz.qqfly.net/docs/target_trajectory/#live)
 
@@ -20,7 +20,7 @@ Select an image or title to try the demo in your browser. No installation requir
 | Switch coordinate frames to align the orange outline with the table. | Toggle the collision model above point 18. | Compare planned and measured heights with the slider. |
 | [Python](examples/python/07_debugging/use_coordinate_mismatch.py) · [C++](examples/cpp/07_debugging/coordinate_mismatch/main.cpp) | [Python](examples/python/07_debugging/use_collision_geometry.py) · [C++](examples/cpp/07_debugging/collision_geometry/main.cpp) | [Python](examples/python/07_debugging/use_trajectory_error.py) · [C++](examples/cpp/07_debugging/trajectory_error/main.cpp) |
 
-[Try the two-terminal walkthrough](examples/python/07_debugging/README.md). Leave the C++ example running and use Python to compare the table poses in world coordinates before and after the correction.
+[Two-terminal walkthrough](examples/python/07_debugging/README.md): keep the C++ program running and attach from Python to measure both arms' table poses and toggle the transform live.
 
 ## Python quick start on macOS and Ubuntu
 
@@ -40,9 +40,9 @@ python3 -m venv .venv
 .venv/bin/python -c 'import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()'
 ```
 
-`pip install frameviz` includes the local Host and browser Viewer. `fv.open()` prefers a desktop App from the same FrameViz release and otherwise opens the browser. On headless Ubuntu it prints a private Viewer link. The installed wheel can start the browser workflow offline.
+`pip install frameviz` includes the local Host and browser Viewer. `fv.open()` prefers a desktop app from the same FrameViz release and otherwise opens the browser. On headless Ubuntu it prints a private Viewer link. The installed wheel can start the browser workflow offline.
 
-For a native window, optionally run `.venv/bin/python -m frameviz install-host` and rerun the example. The command downloads and verifies the matching App when needed. See [installation](docs/INSTALLATION.md#optional-desktop-app).
+For a native window, optionally run `.venv/bin/python -m frameviz install-host` and rerun the example. The command downloads and verifies the matching app when needed. See [installation](docs/INSTALLATION.md#optional-desktop-app).
 
 Press Ctrl+C in the terminal to finish. Try [Hello World](examples/python/01_basic_primitives/hello_world.py) or browse the [example index](examples/README.md). See [Installation](docs/INSTALLATION.md) for Windows, C++, and source builds.
 
@@ -92,9 +92,9 @@ with closing(fv.connect(view_id=view_id)) as source:
     print(obj["world_transform"]["position"], obj["world_bounds"])
 ```
 
-The center is `[0, 0, 0.5]` and the base is at `z = 0`. Move the box in the first terminal with `viz.set_transform(box, position=[1, 0, 0.5])`. Run the check again and the center moves to `[1, 0, 0.5]` with the same handle. [Try this with a running C++ program](examples/python/07_debugging/README.md).
+The snapshot reports center `[0, 0, 0.5]` with the bottom face sitting right on `z = 0`. Move the cube in terminal 1 (`viz.set_transform(box, position=[1, 0, 0.5])`) and run `inspect_box.py` again—the same handle now reports `[1, 0, 0.5]`. The same pattern works when [inspecting a running C++ program from Python](examples/python/07_debugging/README.md).
 
-In a standalone script, end with `viz.keep_running()` and press Ctrl+C to exit. IPython dispatches callbacks while you type. Use `viz.close()` when done. Ordinary browser opens can reuse a page. Shared scenes open a separate page by default. See [window modes](docs/INSTALLATION.md#python-on-macos-and-ubuntu) and [troubleshooting](docs/TROUBLESHOOTING.md).
+In a standalone script, end with `viz.keep_running()` and press Ctrl+C to exit. IPython dispatches callbacks while you type. Use `viz.close()` when done. In browser mode, a new view can reuse the current page. If it shares an existing scene, it opens on a separate page by default. See [window modes](docs/INSTALLATION.md#python-on-macos-and-ubuntu) and [troubleshooting](docs/TROUBLESHOOTING.md).
 
 ### Working with a coding agent
 
@@ -104,15 +104,15 @@ In a standalone script, end with `viz.keep_running()` and press Ctrl+C to exit. 
 | --- | --- |
 | ![UR5e gripper above the orange workpiece, close to the fixture](docs/media/ur5e-cell.png) | ![A red arrow points to the contact between a gripper finger and the stop](docs/media/ur5e-contact.png) |
 
-In this UR5e simulation, MuJoCo found **2.5 mm** of horizontal overlap between a gripper finger and a stop. Codex connected to the running FrameViz scene, checked the displayed pose and, on request, moved the camera and marked the contact point.
+In a UR5e grasp simulation, MuJoCo reported **2.5 mm** of lateral overlap between a finger and a stop. The contact was hard to see from the overview. The developer asked Codex to join the scene, zoom in and mark the contact with a red arrow.
 
-Once the developer confirmed the contact, Codex removed just the arrow. The developer raised the grasp by 10 mm in IPython. The same close-up now showed **4 mm** of vertical clearance. [Recording notes and model credits](docs/media/README.md#ur5e-contact)
+Codex removed just the arrow. The developer raised the grasp height by 10 mm in IPython and saw **4 mm** of vertical clearance from the same angle. [Recording and model credits](docs/media/README.md#ur5e-contact)
 
-Try a simpler check with the box above. Give a coding agent with local Python access the View ID, Scene ID and object handle. Keep the authenticated Viewer URL private.
+Give a coding agent that can run Python locally the view ID, scene ID and handle printed by the box example. Keep the authenticated Viewer URL private. Ask the agent to check the position first.
 
 > Does the box rest on the ground? Check its world position and bounds. Leave the camera, objects and files unchanged.
 
-`fv.connect()` allows writes. Tell the agent when it may add a marker or move your camera. For a closer look, [open a second View](#shared-scene-independent-cameras). [Diagnose a missing model](docs/INSPECT.md#刚加的物体在哪里).
+`fv.connect()` allows writes. Tell the agent when it may add a marker or move your camera. To keep the current camera in place, [open a second view](#shared-scene-independent-cameras). If a model fails to appear, [check its load status on the original page](docs/INSPECT.md#刚加的物体在哪里).
 
 ## Developer examples
 
@@ -120,7 +120,7 @@ These are real SDK → Host → viewer captures. Origin helper axes are hidden; 
 
 ### Color, transparency, visibility, and pose
 
-Keep an object handle and update it:
+Hold onto the handle returned when creating an object to update its appearance, visibility, or pose in place:
 
 ```python
 viz.set_color(box, (0.9, 0.25, 0.35))
@@ -168,7 +168,7 @@ Try the [instancing example](examples/python/01_basic_primitives/use_instancing.
 
 Register callbacks, enable picking, and attach transform handles to a selected object. Python dispatches callbacks automatically on a dedicated background thread. Synchronous SDK calls are supported inside callbacks; protect state shared with your own threads. In IPython no lifetime call is needed. In a standalone script, use `keep_running()`. Set `auto_events=False` when your application needs to dispatch callbacks itself with `poll_events()`.
 
-Input callbacks follow this View by default. To receive picks from other Views of the same scene, replace the registration below with `viz.on_pick(picked, scope="scene")`. For changing point clouds, [match the picked index to its batch](docs/INSPECT.md#动态几何).
+By default, input callbacks receive events from this view. To receive picks from other views of the same scene, replace the registration below with `viz.on_pick(picked, scope="scene")`. For changing point clouds, [match the picked index to its batch](docs/INSPECT.md#动态几何).
 
 ```python
 viz.set_pick_config(enabled=True, mode="object", button=0, ctrl_modifier=False)
@@ -199,7 +199,7 @@ Examples: [multiple views](examples/python/02_camera_views/use_multi_view.py) (u
 
 ### Model URLs and text labels
 
-Load **STL or DAE** from a served URL. The browser loads the model: an arbitrary path on the Python machine is not a model URL. Cross-origin servers must allow the viewer's request. World labels use 3D positions; overlays use screen pixels.
+Load **STL or DAE** meshes over HTTP. Because the viewer loads the asset directly, serve the file over a reachable URL (arbitrary local paths on the Python host won't work, and cross-origin servers must allow the viewer's request). World labels follow 3D coordinates; 2D overlays use screen pixels.
 
 ```python
 model = viz.load_mesh("http://127.0.0.1:8000/model.stl", color=(0.2, 0.55, 0.8))
@@ -225,7 +225,7 @@ The panel sends `set_box_pose` to the authenticated Python business backend, whi
 
 ![Vue sliders moving and rotating an object through the Python backend](docs/media/vue-sliders.webp)
 
-After source dependencies, the Python SDK and matching App/Host are available:
+After source dependencies, the Python SDK and matching app/Host are available:
 
 ```sh
 python -m pip install -r examples/apps/simple_slider/python/requirements.txt

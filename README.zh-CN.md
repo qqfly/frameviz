@@ -2,11 +2,11 @@
 
 [English](README.md) · [官网](https://frameviz.qqfly.net/zh/) · [教程](https://frameviz.qqfly.net/zh/docs/) · [示例源码](examples/README.md) · [API 约定](docs/API_Definition.md) · [更新日志](CHANGELOG.md)
 
-FrameViz 是一款轻量级三维可视化与调试工具，提供 Python 和 C++ 接口。
+FrameViz 是一个面向 Python 和 C++ 的三维可视化与调试工具。
 
-**多个程序可以同时查询和操作同一个三维场景。** 开发者无需中断原程序，即可随时从[另一个终端接入](#检查正在运行的场景)，检查对象状态、调整位姿或添加标注。
+**多个程序可以同时查询和修改同一个三维场景。** 原程序保持运行时，你可以从[另一个终端接入](#检查正在运行的场景)，读取对象的世界坐标、调整位姿或添加标注。
 
-Coding Agent 也可以通过相同的接口接入，结合项目代码和场景数据，协助定位问题、验证修改。
+Coding Agent 也能通过这些接口接入，结合项目代码和场景数据，协助排查问题、验证修改。
 
 [快速开始](#在-macos-和-ubuntu-上快速开始) · [与 Coding Agent 协作](#与-coding-agent-协作) · [点云拾取](https://frameviz.qqfly.net/zh/docs/picking/#live) · [双视图轨迹交互](https://frameviz.qqfly.net/zh/docs/target_trajectory/#live)
 
@@ -20,7 +20,7 @@ Coding Agent 也可以通过相同的接口接入，结合项目代码和场景�
 | 转换坐标，观察橙框是否对齐桌面。 | 切换碰撞模型，检查 18 号点。 | 拖动滑条，对比计划与实测高度。 |
 | [Python](examples/python/07_debugging/use_coordinate_mismatch.py) · [C++](examples/cpp/07_debugging/coordinate_mismatch/main.cpp) | [Python](examples/python/07_debugging/use_collision_geometry.py) · [C++](examples/cpp/07_debugging/collision_geometry/main.cpp) | [Python](examples/python/07_debugging/use_trajectory_error.py) · [C++](examples/cpp/07_debugging/trajectory_error/main.cpp) |
 
-[双终端调试](examples/python/07_debugging/README.md) · C++ 程序运行时，在另一个终端用 Python 读取左右臂各自记录的桌面位姿，核对坐标变换前后的偏差。
+[双终端调试示例](examples/python/07_debugging/README.md)：让 C++ 程序继续运行，在另一个终端用 Python 接入同一视图，实时读出左右臂的桌面位姿并切换坐标系选项。
 
 ## 在 macOS 和 Ubuntu 上快速开始
 
@@ -92,9 +92,9 @@ with closing(fv.connect(view_id=view_id)) as source:
     print(obj["world_transform"]["position"], obj["world_bounds"])
 ```
 
-方块中心为 `[0, 0, 0.5]`，底面正好落在 `z = 0`。回到第一个终端运行 `viz.set_transform(box, position=[1, 0, 0.5])`，再查一次。句柄没变，中心已移到 `[1, 0, 0.5]`。[试试用 Python 检查运行中的 C++ 程序](examples/python/07_debugging/README.md)。
+输出显示方块中心在 `[0, 0, 0.5]`，底面正好贴着 `z = 0`。回到第一个终端执行 `viz.set_transform(box, position=[1, 0, 0.5])`，再跑一次 `inspect_box.py`：同一个句柄的中心已经更新为 `[1, 0, 0.5]`。同样的办法也可以用来[从 Python 检查运行中的 C++ 程序](examples/python/07_debugging/README.md)。
 
-独立脚本在末尾调用 `viz.keep_running()`，按 Ctrl+C 结束。IPython 中可直接继续输入，结束时调用 `viz.close()`。普通浏览器视图默认可复用页面，共享场景默认另开一页。详见[窗口模式](docs/INSTALLATION.md#python-on-macos-and-ubuntu)与[故障排查](docs/TROUBLESHOOTING.md)。
+独立脚本在末尾调用 `viz.keep_running()`，按 Ctrl+C 结束。IPython 中可直接继续输入，结束时调用 `viz.close()`。使用浏览器时，普通视图可复用当前页面，共享场景的新视图默认另开一页。详见[窗口模式](docs/INSTALLATION.md#python-on-macos-and-ubuntu)与[故障排查](docs/TROUBLESHOOTING.md)。
 
 ### 与 Coding Agent 协作
 
@@ -104,15 +104,15 @@ with closing(fv.connect(view_id=view_id)) as source:
 | --- | --- |
 | ![UR5e 夹爪位于橙色工件上方，全景中挡块紧贴夹指](docs/media/ur5e-cell.png) | ![红色箭头指向夹指与挡块的接触处](docs/media/ur5e-contact.png) |
 
-在这次 UR5e 抓取仿真中，MuJoCo 算出夹指与挡块横向重叠 **2.5 mm**。Codex 接入同一个 FrameViz 场景，核对姿态后，按要求转到特写，用红箭头标出接触点。
+在 UR5e 抓取仿真中，MuJoCo 算出夹指与挡块横向重叠 **2.5 mm**。全景里很难看清接触位置。开发者请 Codex 接入当前场景，切到特写并用红箭头标记接触点。
 
-开发者确认后，Codex 只撤下箭头，保留特写。开发者在 IPython 中将抓取高度提高 10 mm，在同一视角下看到了 **4 mm** 的竖直间隙。[实录说明与模型来源](docs/media/README.md#ur5e-contact)
+确认位置后，Codex 只撤下箭头。开发者在 IPython 中将抓取高度提高 10 mm，在同一视角下看到了 **4 mm** 的竖直间隙。[实录说明与模型来源](docs/media/README.md#ur5e-contact)
 
-要在本机试用，先让能运行 Python 的 Agent 检查上面的方块。只需提供 View ID、Scene ID 和对象句柄，请勿分享带令牌的 Viewer 链接。
+在本机试用时，把方块示例打印的视图 ID、场景 ID 和对象句柄交给能运行本地 Python 的 Agent。不要发送带令牌的私有 Viewer 链接。先请 Agent 核对方块的位置。
 
 > 方块的底面在地面上吗？请核对世界坐标和包围盒，先别动相机、对象或文件。
 
-`fv.connect()` 允许写入。需要标注或转动原相机时，再明确告诉 Agent。想换角度观察可以[另开一个视图](#共享场景与独立相机)。如果[刚加的模型看不见](docs/INSPECT.md#刚加的物体在哪里)，先查原页面的加载状态。
+`fv.connect()` 允许写入场景。需要添加标注或移动原相机时，请明确告诉 Agent 可以改动什么。想保留原窗口的视角，可以[另开一个共享场景的视图](#共享场景与独立相机)。如果[刚加载的外部模型看不见](docs/INSPECT.md#刚加的物体在哪里)，先查询原页面的加载状态。
 
 ## 开发者功能案例
 
@@ -120,7 +120,7 @@ with closing(fv.connect(view_id=view_id)) as source:
 
 ### 颜色、透明度、显隐与位姿
 
-创建对象后保存句柄，继续修改同一个对象：
+创建对象时保留返回的句柄，后续即可原地更新外观、显隐和位姿：
 
 ```python
 viz.set_color(box, (0.9, 0.25, 0.35))
@@ -197,7 +197,7 @@ second.set_camera_view(eye=(0.01, 0, 8), target=(0, 0, 0.4), up=(0, 1, 0))
 
 ### 模型 URL 与文字标注
 
-从服务提供的 URL 加载 **STL 或 DAE**。模型由浏览器加载，Python 所在机器上的任意文件路径并不是可用的模型 URL；跨域服务需要允许 Viewer 请求。三维标注随世界坐标定位，二维文字按屏幕像素定位。
+通过 HTTP 服务提供的 URL 加载 **STL 或 DAE** 模型。模型由浏览器/Viewer 直接拉取，因此 Python 所在机器上的本地路径不能直接当 URL 使用，跨域服务也需要允许 Viewer 访问。三维标注固定在世界坐标中，二维文字按屏幕像素定位。
 
 ```python
 model = viz.load_mesh("http://127.0.0.1:8000/model.stl", color=(0.2, 0.55, 0.8))
@@ -210,9 +210,9 @@ viz.add_text_2d("Status: ready", x=32, y=540, color="black")
 
 运行[模型与标注案例](examples/python/01_basic_primitives/use_load_mesh_and_labels.py)，默认加载内置四棱锥。[C++ 运行指令](examples/README.md#模型与文字)
 
-### Vue 滑动条 → Python 后端 → 三维场景
+### 用 Vue 滑条控制 Python 场景
 
-将 Viewer 放到实际应用的控制面板旁。本案例直接复用[现有 Simple Slider 应用](examples/apps/simple_slider/README.md)：X/Y/Z 滑动条修改盒子位置，第四个滑动条控制旋转，“重置”恢复初始位姿。
+[Simple Slider 示例](examples/apps/simple_slider/README.md) 将 Viewer 放在控制面板旁。拖动 X、Y、Z 滑条移动方块，用第四个滑条旋转方块。点击“重置”恢复初始位姿。
 
 ```vue
 <ControlPanel :box-handle="boxHandle" @update-transform="handleUpdateTransform" />
@@ -221,7 +221,7 @@ viz.add_text_2d("Status: ready", x=32, y=540, color="black")
 
 控制面板向经过认证的 Python 业务后端发送 `set_box_pose`，后端调用 `viz.set_transform(handle, pos=..., quat=...)`，Viewer 显示 Host 更新后的场景。Host 与业务通道使用独立凭据，由启动流程在运行时提供。
 
-![Vue 滑动条通过 Python 后端控制对象位移和旋转](docs/media/vue-sliders.webp)
+![Vue 滑条通过 Python 后端控制对象位移和旋转](docs/media/vue-sliders.webp)
 
 准备好源码依赖、Python SDK 和匹配的 App/Host 后：
 
