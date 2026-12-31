@@ -1,0 +1,23 @@
+{
+  "docs": "6ce54d72923cc28e04c199c608ccd7762b952850",
+  "tree": "f15608bfa0278a0acd3f14524996cb5b06dcc970",
+  "sha256": {
+    "FrameViz-0.7.0-Linux-Corresponding-Source.md": "f38d327e5bf9507da3f5457af7f6ff05e9e9b53ea001458d5fa252c9c342f665",
+    "FrameViz-0.7.0-cpp-sdk-linux-x86_64.tar.gz": "9a82cb53a7145403ef3991498f145bc846440e487ac55eedc6144028333329bb",
+    "FrameViz-0.7.0-cpp-sdk-macos-arm64.tar.gz": "9bafd85d0a81164c2d766594aade2a2c58f2b630ddd72e642428e4788b9bdc1e",
+    "FrameViz-0.7.0-cpp-sdk-windows-x64.zip": "5607e46a992324ada77bd1dec63cfb845f2aa9b3f2cdb2106b1a1c84440c326a",
+    "FrameViz-0.7.0-examples.zip": "a1d7a1bbc2d42057433cdfbd9a48cf0dd860f9131ce40d02f0588174d55e1999",
+    "FrameViz-0.7.0-linux-x86_64-desktop.tar.xz": "c980acb324d4db6dc6b13804b756dbfb1072a98ae5bc6e8fc02b88ade31bff43",
+    "FrameViz-0.7.0-linux-x86_64-standalone.tar.xz": "4d1f5d41f6c5ebc549484ecb3120e5ea1fc16fa2a5fe6267e45298b986688ebe",
+    "FrameViz-0.7.0-macos-arm64-desktop.tar.xz": "e6c52cefc183d9ecbe555c5579d8436b74324eba7b039ce562c3fa89d4b7de04",
+    "FrameViz-0.7.0-source.tar.gz": "eec18f2250f6cd0ba088264dffe17985777b64716ec6c3c6745728a47e3a3f5c",
+    "FrameViz_0.7.0_amd64.deb": "a7eb0af220537d71bb0eb6bffbd9559c4484056d2bbc18bc421ce35a0e8f7b8b",
+    "FrameViz_0.7.0_x64_en-US.msi": "3e85883d5ef422e08f6d9c8acb88e8224ba813ff973007afeba914c1b9239675",
+    "frameviz-0.7.0-py3-none-macosx_11_0_arm64.whl": "9eb23cbe10ad7919a57829d2098fbc663d1d3aae31e20e283d5cbcc4d1286e28",
+    "frameviz-0.7.0-py3-none-manylinux_2_35_x86_64.whl": "38b777af694717fe23f3e14007b6685c1ddd8a2e40cd9deb24b5262791cdc16b",
+    "frameviz-0.7.0-py3-none-win_amd64.whl": "0d312e5a37718d2a49f4eafb190fff8d72ae4568712293156ad41497e42340f9",
+    "linux-runtime-build.json": "280fcd5d0d8548c205c86f15974584014b017f90227ce8023359482e8297e65e",
+    "runtime-assets.json": "adcadc5e4ff1f1536150d1620a7b5496511009932a365c22ea3f1d07b5b864b1",
+    "SHA256SUMS": "d742b14c9102a7b7e01b07c5aa00f1313cacf4e16e4dd31bd7cdda5bb37c0570"
+  }
+}
