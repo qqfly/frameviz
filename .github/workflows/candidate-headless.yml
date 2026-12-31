@@ -1,7 +1,7 @@
-name: Release preparation 0.7.0
+name: Windows 0.7.0 MSI
 on:
   push:
-    branches: ['ci/0.7.0-distribution']
+    branches: ['ci/0.7.0-win-msi']
 permissions:
   contents: read
 env:
@@ -15,134 +15,6 @@ env:
   CARGO_TERM_COLOR: never
   PNPM_VERSION: '10.27.0'
 jobs:
-  native:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-22.04, windows-2025]
-    steps:
-      - if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
-        with:
-          path: driver
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.PRODUCT }}
-          path: product
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          repository: machinezone/IXWebSocket
-          ref: c5a02f1066fb0fde48f80f51178429a27f689a39
-          path: transport
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-          architecture: x64
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: pnpm/action-setup@v4
-        with:
-          version: '10.27.0'
-      - name: Verify product and build Viewer
-        working-directory: product
-        run: |
-          python ../driver/tests/candidate-headless/build.py verify
-          python scripts/check_source.py
-          node scripts/sync-version.mjs --check
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm --filter @frameviz/protocol build
-          pnpm --filter @frameviz/core build
-          pnpm --filter @frameviz/web-viewer build
-      - name: Install test dependencies
-        run: |
-          python -m pip install build wheel packaging playwright psutil
-          python -m playwright install --only-shell chromium
-      - name: Native XML and renderer libraries
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libxml2-dev zlib1g-dev
-          python -m playwright install-deps chromium
-      - name: Native XML for MSVC
-        if: runner.os == 'Windows'
-        run: vcpkg install "libxml2[core]:x64-windows" zlib:x64-windows --disable-metrics
-      - name: Standalone Host and local wheel
-        id: host
-        run: python driver/tests/candidate-headless/build.py host
-      - name: Install from wheel and exercise Python
-        id: py
-        if: "!cancelled() && steps.host.outcome == 'success'"
-        run: python driver/tests/candidate-headless/build.py py
-      - name: Relocate the C++ SDK and compile external consumers
-        id: sdk
-        if: "!cancelled() && steps.host.outcome == 'success'"
-        run: python driver/tests/candidate-headless/build.py sdk
-      - name: Inspect C++ sessions with a separate Python observer
-        if: "!cancelled() && steps.sdk.outcome == 'success'"
-        run: python driver/tests/candidate-headless/build.py cpp
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: sdk-${{ matrix.os }}
-          path: ${{ runner.temp }}/fv-check/kit/
-          if-no-files-found: error
-  linux:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 55
-    env:
-      RUSTFLAGS: --remap-path-prefix=${{ github.workspace }}=/src
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.PRODUCT }}
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - uses: pnpm/action-setup@v4
-        with:
-          version: '10.27.0'
-      - name: Build complete Ubuntu 22.04 desktop and standalone Host
-        run: |
-          test "$(git rev-parse HEAD^{tree})" = "$TREE"
-          sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev librsvg2-dev libayatana-appindicator3-dev patchelf
-          python -m pip install build wheel packaging
-          pnpm install --frozen-lockfile --ignore-scripts
-          bash scripts/release/build-linux-preview.sh "$RUNNER_TEMP/ubuntu"
-          cd "$RUNNER_TEMP/ubuntu"
-          sha256sum -c SHA256SUMS
-          cat build.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: deb
-          path: |
-            ${{ runner.temp }}/ubuntu/*.deb
-            ${{ runner.temp }}/ubuntu/*.tar.gz
-            ${{ runner.temp }}/ubuntu/*.whl
-            ${{ runner.temp }}/ubuntu/SHA256SUMS
-            ${{ runner.temp }}/ubuntu/build.json
-      - name: Produce AppDir with locked Ubuntu packages
-        run: |
-          deb=$(echo "$RUNNER_TEMP"/ubuntu/*.deb)
-          python scripts/release/build_linux_appdir.py "$deb" "$RUNNER_TEMP/runtime" --preview-sha256 "$(sha256sum "$deb"|cut -d' ' -f1)" --source-revision "$PRODUCT" --cache "$RUNNER_TEMP/debs"
-          cd "$RUNNER_TEMP/runtime"
-          sha256sum -c SHA256SUMS
-          tar -cf ../runtime.tar .
-      - uses: actions/upload-artifact@v4
-        with:
-          name: runtime
-          path: ${{ runner.temp }}/runtime.tar
   msi:
     runs-on: windows-2025
     timeout-minutes: 45
@@ -197,10 +69,11 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc --manifest-path packages/frameviz-host-tauri/src-tauri/Cargo.toml | Set-Content -Encoding utf8NoBOM "$env:RUNNER_TEMP/cargo.json"
           python scripts/release/collect_macos_licenses.py --metadata "$env:RUNNER_TEMP/cargo.json" --resources "$env:RUNNER_TEMP/notices"
+          python -m zipfile -c "$env:RUNNER_TEMP/ThirdPartyNotices.zip" "$env:RUNNER_TEMP/notices"
           $resources = @{}
-          $resources["$env:RUNNER_TEMP/notices/"] = "notices/"
+          $resources["$env:RUNNER_TEMP/ThirdPartyNotices.zip"] = "ThirdPartyNotices.zip"
           @{build=@{beforeBuildCommand='node --version'}; bundle=@{resources=$resources}} | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM "$env:RUNNER_TEMP/built-viewer.json"
-          pnpm --filter @frameviz/host-tauri exec tauri build --ci --bundles msi --config "$env:RUNNER_TEMP/built-viewer.json" -- --locked
+          pnpm --filter @frameviz/host-tauri exec tauri build --verbose --ci --bundles msi --config "$env:RUNNER_TEMP/built-viewer.json" -- --locked
           python "../$env:CI_DRIVER" desktop
       - uses: actions/upload-artifact@v4
         with:
