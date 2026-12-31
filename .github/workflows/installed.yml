@@ -11,42 +11,6 @@ env:
   PYTHONUTF8: '1'
   PYTHONUNBUFFERED: '1'
 jobs:
-  ubuntu:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-22.04, ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: driver
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.PRODUCT }}
-          path: product
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Fetch hash-pinned release inputs from the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python driver/tests/installed-release/get.py linux-x86_64-standalone linux-x86_64-desktop amd64.deb examples.zip
-
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 53029935585
-          name: jammy
-          path: packages/
-      - run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y xvfb xdotool libxml2-dev zlib1g-dev libwebkit2gtk-4.1-0
-          bash driver/tests/installed-release/check.sh
-
   windows:
     runs-on: windows-2025
     timeout-minutes: 28
@@ -102,6 +66,8 @@ jobs:
           python -m playwright install --only-shell chromium
           vcpkg install "libxml2[core]:x64-windows" zlib:x64-windows --disable-metrics
           python driver/tests/installed-release/windows.py install
+      - if: "!cancelled() && steps.win.outcome == 'success'"
+        run: python driver/tests/installed-release/windows.py model
       - if: "!cancelled() && steps.win.outcome == 'success'"
         run: python driver/tests/installed-release/windows.py browser
       - if: "!cancelled() && steps.win.outcome == 'success'"

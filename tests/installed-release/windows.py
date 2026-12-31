@@ -34,11 +34,6 @@ if sys.argv[1]=='install':
   opts=['-DLESSONS='+labs.as_posix(),'-DCMAKE_DISABLE_FIND_PACKAGE_LibXml2=ON'] if name=='core' else []
   run('cmake','-S',tools if name=='core' else labs/'examples/tools/cpp','-B',b,'-A','x64','-DCMAKE_TOOLCHAIN_FILE='+P(os.environ['VCPKG_INSTALLATION_ROOT'],'scripts/buildsystems/vcpkg.cmake').as_posix(),'-Dframeviz_DIR='+(sdk/'lib/cmake/frameviz').as_posix(),*opts)
   run('cmake','--build',b,'--config','Release','--parallel','3')
- for n in ['fr3_gripper','g1_reach']:
-  bad=root/('empty model '+n);bad.mkdir()
-  r=sp.run([root/('build/labs/bin/Release/'+n+'.exe'),'--model-dir',bad],cwd=root,capture_output=True,env=dict(os.environ,FRAMEVIZ_TOOLS_BROWSER=str(root/'disabled.exe')),timeout=20)
-  print('expected invalid input',r.returncode,r.stderr[:410])
-  assert r.returncode and b'Unexpected or missing model members in' in r.stderr
  run('msiexec.exe','/i',msi,'/qn','/norestart','/L*v',root/'install.log',timeout=240)
  app=P(os.environ['ProgramFiles'])/'FrameViz/frameviz.exe'
  assert sha(app)==data['executable']
@@ -46,6 +41,12 @@ if sys.argv[1]=='install':
  with zipfile.ZipFile(notices) as z: assert not z.testzip() and 'notices/NOTICE' in z.namelist()
  run(app,'--build-info','--version')
  print('PASS installed MSI, complete notices and independent consumers')
+elif sys.argv[1]=='model':
+ for n in ['fr3_gripper','g1_reach']:
+  bad=root/('empty model '+n);bad.mkdir()
+  r=sp.run([root/('build/labs/bin/Release/'+n+'.exe'),'--model-dir',bad],cwd=root,capture_output=True,env=dict(os.environ,FRAMEVIZ_TOOLS_BROWSER=str(root/'disabled.exe')),timeout=20)
+  print('expected invalid input',r.returncode,r.stderr[:410])
+  assert r.returncode and b'Unexpected or missing model members in' in r.stderr
 elif sys.argv[1]=='browser':
  for l in ['py','cpp']:run(sys.executable,'-IBu',tools/'inspect_installed.py',l,root,src)
 else:
