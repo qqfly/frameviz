@@ -1,0 +1,46 @@
+{
+  "FrameViz-0.7.0-cpp-sdk-macos-arm64.tar.gz": [
+    979940560,
+    "9bafd85d0a81164c2d766594aade2a2c58f2b630ddd72e642428e4788b9bdc1e"
+  ],
+  "FrameViz-0.7.0-examples.zip": [
+    979959378,
+    "509d6270010fd23562f89566c4c4149d0410e3a6581ef4725d628eaf088aade9"
+  ],
+  "FrameViz-0.7.0-Linux-Corresponding-Source.md": [
+    979959172,
+    "af8cace7be2b26fe39cac8137b62439fd76e3b72279f4d76b6566b325c49b1b2"
+  ],
+  "FrameViz-0.7.0-linux-x86_64-desktop.tar.xz": [
+    979959652,
+    "c980acb324d4db6dc6b13804b756dbfb1072a98ae5bc6e8fc02b88ade31bff43"
+  ],
+  "FrameViz-0.7.0-linux-x86_64-standalone.tar.xz": [
+    979961159,
+    "4d1f5d41f6c5ebc549484ecb3120e5ea1fc16fa2a5fe6267e45298b986688ebe"
+  ],
+  "FrameViz-0.7.0-macos-arm64-desktop.tar.xz": [
+    979961709,
+    "e6c52cefc183d9ecbe555c5579d8436b74324eba7b039ce562c3fa89d4b7de04"
+  ],
+  "frameviz-0.7.0-py3-none-macosx_11_0_arm64.whl": [
+    979963696,
+    "9eb23cbe10ad7919a57829d2098fbc663d1d3aae31e20e283d5cbcc4d1286e28"
+  ],
+  "FrameViz-0.7.0-source.tar.gz": [
+    979962056,
+    "aa3b51998c136f92782fd776d93b98054f383dc10c068919dd27ece33eac5557"
+  ],
+  "FrameViz_0.7.0_amd64.deb": [
+    979962334,
+    "a7eb0af220537d71bb0eb6bffbd9559c4484056d2bbc18bc421ce35a0e8f7b8b"
+  ],
+  "linux-runtime-build.json": [
+    979963388,
+    "280fcd5d0d8548c205c86f15974584014b017f90227ce8023359482e8297e65e"
+  ],
+  "runtime-assets.json": [
+    979963542,
+    "adcadc5e4ff1f1536150d1620a7b5496511009932a365c22ea3f1d07b5b864b1"
+  ]
+}

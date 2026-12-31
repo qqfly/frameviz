@@ -1,0 +1,117 @@
+name: Installed release verification
+on:
+  push:
+    branches: ['ci/0.7.0-verify']
+permissions:
+  actions: read
+  contents: write
+env:
+  PRODUCT: 7cf530f9a905bea6907d16775e858b72ed37445a
+  RUNTIME: 7d3fbbfb6f8e351452c7045f5a4453af57e44436
+  PYTHONUTF8: '1'
+  PYTHONUNBUFFERED: '1'
+jobs:
+  linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRODUCT }}
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch hash-pinned release inputs from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python driver/tests/installed-release/get.py linux-x86_64-standalone runtime-assets
+
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53028416154
+          name: deb
+          path: deb/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53028416154
+          name: sdk-ubuntu-22.04
+          path: ubuntu/
+      - name: Assemble and audit the final SDK and platform wheel
+        run: |
+          python -m pip install wheel packaging auditwheel
+          (cd deb && sha256sum -c SHA256SUMS)
+          python driver/tests/installed-release/linux.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jammy
+          path: out/
+          if-no-files-found: error
+  apple:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRODUCT }}
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch hash-pinned release inputs from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python driver/tests/installed-release/get.py macos examples.zip
+
+      - run: bash driver/tests/installed-release/check.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apple-window
+          path: ${{ runner.temp }}/logs/view-*.png
+  ubuntu:
+    needs: linux
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRODUCT }}
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch hash-pinned release inputs from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python driver/tests/installed-release/get.py linux-x86_64-standalone linux-x86_64-desktop amd64.deb examples.zip
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: jammy
+          path: packages/
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb xdotool libxml2-dev zlib1g-dev libwebkit2gtk-4.1-0
+          bash driver/tests/installed-release/check.sh
