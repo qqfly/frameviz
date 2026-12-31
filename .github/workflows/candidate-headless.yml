@@ -1,0 +1,88 @@
+name: Candidate headless installation
+on:
+  push:
+    branches: ['ci/0.7.0-headless-4565ba2']
+permissions:
+  contents: read
+env:
+  PRODUCT: 4565ba26d0801f5cf07ddfd8519c9ec95154c813
+  TREE: e9d5db16648e64e1b7d3aa9d8515053890c8ad8e
+  PYTHONUTF8: '1'
+  PYTHONUNBUFFERED: '1'
+  PYTHONDONTWRITEBYTECODE: '1'
+  CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+  CARGO_TERM_COLOR: never
+  PNPM_VERSION: '10.27.0'
+jobs:
+  native:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 32
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04, windows-2025]
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRODUCT }}
+          path: product
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: machinezone/IXWebSocket
+          ref: c5a02f1066fb0fde48f80f51178429a27f689a39
+          path: transport
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.27.0'
+      - name: Verify product and build Viewer
+        working-directory: product
+        run: |
+          python ../driver/tests/candidate-headless/build.py verify
+          python scripts/check_source.py
+          node scripts/sync-version.mjs --check
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @frameviz/protocol build
+          pnpm --filter @frameviz/core build
+          pnpm --filter @frameviz/web-viewer build
+      - name: Install test dependencies
+        run: |
+          python -m pip install build wheel packaging playwright psutil
+          python -m playwright install --only-shell chromium
+      - name: Native XML and renderer libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libxml2-dev zlib1g-dev
+          python -m playwright install-deps chromium
+      - name: Native XML for MSVC
+        if: runner.os == 'Windows'
+        run: vcpkg install "libxml2[core]:x64-windows" zlib:x64-windows --disable-metrics
+      - name: Standalone Host and local wheel
+        id: host
+        run: python driver/tests/candidate-headless/build.py host
+      - name: Install from wheel and exercise Python
+        id: py
+        if: "!cancelled() && steps.host.outcome == 'success'"
+        run: python driver/tests/candidate-headless/build.py py
+      - name: Relocate the C++ SDK and compile external consumers
+        id: sdk
+        if: "!cancelled() && steps.host.outcome == 'success'"
+        run: python driver/tests/candidate-headless/build.py sdk
+      - name: Inspect C++ sessions with a separate Python observer
+        if: "!cancelled() && steps.sdk.outcome == 'success'"
+        run: python driver/tests/candidate-headless/build.py cpp
