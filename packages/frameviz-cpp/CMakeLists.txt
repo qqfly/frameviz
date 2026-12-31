@@ -158,6 +158,13 @@ if(TARGET ixwebsocket::ixwebsocket)
         DESTINATION ${CMAKE_INSTALL_LIBDIR})
     get_target_property(IXWEBSOCKET_INCLUDE_DIRS ixwebsocket::ixwebsocket INTERFACE_INCLUDE_DIRECTORIES)
     foreach(directory IN LISTS IXWEBSOCKET_INCLUDE_DIRS)
+        # IXWebSocket 11.4.5 exports include/ixwebsocket on installed targets.
+        # Our private includes use <ixwebsocket/...>, so also expose its parent
+        # to this build only. Never look up headers from a different install.
+        if(directory MATCHES "/ixwebsocket/?$" AND EXISTS "${directory}/IXWebSocket.h")
+            get_filename_component(ix_include_root "${directory}" DIRECTORY)
+            target_include_directories(frameviz-cpp SYSTEM PRIVATE "${ix_include_root}")
+        endif()
         if(EXISTS "${directory}/ixwebsocket")
             install(DIRECTORY "${directory}/ixwebsocket" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
                 FILES_MATCHING PATTERN "*.h")

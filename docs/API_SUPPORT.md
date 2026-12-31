@@ -31,7 +31,7 @@ This table records command-name literals in the implementation. Presence does no
 | `get_camera_controls` | present | present | present | present |
 | `get_camera_pose` | present | present | present | present |
 | `get_camera_view` | present | not directly referenced | present | present |
-| `get_capabilities` | present | not directly referenced | not directly referenced | present |
+| `get_capabilities` | present | not directly referenced | present | present |
 | `get_color` | present | present | present | present |
 | `get_display_state` | present | not directly referenced | present | present |
 | `get_lan_view_link` | present | not directly referenced | present | not directly referenced |
@@ -80,7 +80,7 @@ This table records command-name literals in the implementation. Presence does no
 | `set_object_transforms` | present | present | present | present |
 | `set_object_visibilities` | present | present | present | not directly referenced |
 | `set_parent` | present | present | present | present |
-| `set_performance_mode` | present | present | present | not directly referenced |
+| `set_performance_mode` | present | present | present | present |
 | `set_pick_config` | present | present | present | present |
 | `set_render_mode` | present | present | present | present |
 | `set_transform` | present | present | present | present |

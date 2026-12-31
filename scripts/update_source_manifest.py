@@ -18,5 +18,5 @@ def source_files(root=ROOT):
    p=Path(directory)/name;rel=p.relative_to(root)
    if p.is_file() and not p.is_symlink() and name!='source-manifest.json' and allowed(rel):yield rel,p
 if __name__=='__main__':
- m={str(rel):hashlib.sha256(path.read_bytes()).hexdigest() for rel,path in source_files()}
+ m={rel.as_posix():hashlib.sha256(path.read_bytes()).hexdigest() for rel,path in source_files()}
  (ROOT/'source-manifest.json').write_text(json.dumps({'format':2,'project':'FrameViz','version':json.loads((ROOT/'version.json').read_text())['protocol_version'],'files':m},indent=2)+'\n');print('source files:',len(m))

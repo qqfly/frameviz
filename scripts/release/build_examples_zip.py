@@ -104,7 +104,7 @@ def stage_examples(directory, source_ref=None):
 
         document = directory / name
         content = link.sub(resolve, document.read_text(encoding='utf-8'))
-        document.write_text(content, encoding='utf-8')
+        document.write_bytes(content.encode('utf-8'))
         paths[name] = hashlib.sha256(document.read_bytes()).hexdigest()
 
     # Add a root entry while keeping the canonical instructions under examples/.
@@ -112,7 +112,7 @@ def stage_examples(directory, source_ref=None):
              "[安装 / Install](docs/INSTALLATION.md) · [选例 / Examples](examples/README.md) · "
              "[曲线和机器人 / Timeline and robots](examples/tools/README.md) · "
              "[换数据 / Edit CSV](examples/tools/data/README.md)\n")
-    (directory / 'README.md').write_text(start, encoding='utf-8')
+    (directory / 'README.md').write_bytes(start.encode('utf-8'))
     paths['README.md'] = hashlib.sha256(start.encode('utf-8')).hexdigest()
     manifest['documentation_ref'] = source_ref
     manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8')
