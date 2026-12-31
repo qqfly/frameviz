@@ -35,7 +35,7 @@
 | `export_html` | [脚本](python/06_scene_output/export_html.py) | [源码](cpp/06_scene_output/export_html/main.cpp) | 在浏览器离线打开，播放方块轨迹并用 Loop 循环。 |
 | `coordinate_mismatch` | [脚本](python/07_debugging/use_coordinate_mismatch.py) | [源码](cpp/07_debugging/coordinate_mismatch/main.cpp) | 核对桌面在两个基座系中的输入，用[只读脚本](python/07_debugging/inspect_coordinates.py)从另一个终端量出偏差。 |
 | `collision_geometry` | [脚本](python/07_debugging/use_collision_geometry.py) | [源码](cpp/07_debugging/collision_geometry/main.cpp) | 用同一批样本验证碰撞近似，点击点云回查原始编号。 |
-| `trajectory_error` | [脚本](python/07_debugging/use_trajectory_error.py) | [源码](cpp/07_debugging/trajectory_error/main.cpp) | 拖动采样序号，检查同一时刻的计划与实测高度差。 |
+| `trajectory_error` | [脚本](python/07_debugging/use_trajectory_error.py) | [源码](cpp/07_debugging/trajectory_error/main.cpp) | 拖动采样序号，检查同一时刻的高度误差（测量减规划）。 |
 
 用 Python [保留最近一次测量失败现场](python/07_debugging/retain_failure.py)，恢复计算后仍可从另一客户端检查该帧。
 
@@ -53,7 +53,7 @@
 
 ## 历史记录 · 0.5.1 示例包验收
 
-以下结果只对应当时的 24 对示例。0.6.0 的 28 对示例需要按发行包单独验收。
+本节仅记录 0.5.1 的历史检查。当前版本示例见上表。
 
 - 在 macOS 上用隔离的本机 Host 和无窗口 Chrome 启动了 24 个 Python 和 24 个 C++ 入口。核对了 640×480 PNG 和离线 HTML 的播放与进度控制。
 - 用两个 SDK 分别启动同一个 Vue 嵌入页，确认组件卸载、重新挂载后恢复原 View。滑条应用和六轴应用的两种后端均在浏览器中完成连接和滑条操作。

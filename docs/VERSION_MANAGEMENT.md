@@ -1,6 +1,6 @@
 # Version management
 
-[0.7.0 本地安装、曲线回放与迁移 · Private kit, Tools and migration](../docs/CANDIDATE.md) · Unreleased. Use the local kit first. Public installation commands apply to released versions only.
+[FrameViz 0.7.0 安装、曲线回放与迁移 · Installation, Tools and migration](CANDIDATE.md)
 
 `version.json` is the source of truth. All components in the 0.7 series require protocol 0.7.x. Run `node scripts/sync-version.mjs --check` in CI and after packaging changes.
 

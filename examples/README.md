@@ -6,19 +6,19 @@
 |---|---|---|
 |XYZ|[基础 SDK / SDK](INVENTORY.md) · [地面 / Floor](../docs/ENVIRONMENT.md)|单位与方向 / Scale and orientation|
 |时间与轨迹 / Timed path|[timeline_points](tools/README.md)|1 s → #71|
-|实测与计划 / Measured and planned|[Tools · trajectory_error](tools/README.md)|#40 → +160 mm|
+|测量与规划 / Measured and planned|[Tools · trajectory_error](tools/README.md)|#40 → +160 mm|
 |关节或世界位姿 / Joints or world poses|[双连杆与外部 FK / Two links or external FK](tools/README.md)|末端 / Tool position|
 |本地模型 / Local assets|[FR3 · G1](tools/data/README.md)|关节原点与相对高度 / Joint origins and relative height|
 
-[0.7.0 本地安装、曲线回放与迁移 · Private kit, Tools and migration](../docs/CANDIDATE.md) · Unreleased. Use the local kit first. Public installation commands apply to released versions only.
+[安装与迁移 / Installation and migration](../docs/INSTALLATION.md)
 
 另有 [Tools 双语言示例（5 组离线、FR3 与 G1 两组需独立模型）](tools/README.md)，与基础绘图共用一次安装。先试 timeline_points，在曲线峰值 #50 单步到 #51，核对高度从 1 变为 0.9996 m。原有 28 组 SDK 示例和 Vue、Apps 入口保持独立。
 
-本目录包含 28 组配对的 Python／C++ 示例，以及 Vue 和应用案例。在 Apple 芯片 Mac 或 Ubuntu x86-64 上，安装 `frameviz` 后即可运行 Python 示例。`fv.open()` 会打开浏览器或已安装的同版本 App。无桌面时用 `viz.get_viewer_url()` 私下取址。[安装说明](../docs/INSTALLATION.md) · [Windows x64 离线预览](../docs/INSTALLATION.md#windows-x64-preview) · [故障排查](../docs/TROUBLESHOOTING.md)
+解压包提供两种语言的示例。Vue 和完整应用请从对应版本源码运行。[安装](../docs/INSTALLATION.md) · [故障排查](../docs/TROUBLESHOOTING.md)
 
-**先核对版本。** 当前源码对应 0.7.0 开发预览，协议为 0.7.0。Windows x64 仍待验证。请在同一发行版中获取组件和示例。若仍在使用 0.5.2，请下载[对应版本示例](https://github.com/qqfly/frameviz/releases/tag/v0.5.2)。[升级说明](../docs/COMPATIBILITY.md#upgrading-to-06)
+**先核对版本。** 这组示例需要 0.7.0 SDK 和 Host。0.6 和 0.7 协议不互通，升级后请重新编译 C++ 程序。
 
-预览阶段请从本批源码运行。正式发行后也可以下载[同版本示例 ZIP](DOWNLOAD.md)。使用 PyPI 安装的 SDK 时，可运行 `python -m frameviz download-examples --output ./frameviz-examples`，然后进入解压目录。
+[下载同版本示例 ZIP](DOWNLOAD.md) 或执行 `python -m frameviz download-examples --output ./frameviz-examples`，进入解压目录。
 
 [Python／C++ 案例清单](INVENTORY.md)列出 Python 和 C++ 的成对案例和运行入口，以及 Vue 和完整应用的运行路线。
 

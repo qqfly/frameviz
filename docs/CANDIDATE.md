@@ -1,24 +1,21 @@
-# FrameViz 0.7.0 · 未发布草案 / Unreleased notes
+# FrameViz 0.7.0 · 安装与迁移 / Installation and migration
 
-**一次安装。** 同一份 FrameViz 提供绘图、Timeline、URDF 和 Skeleton。首次练习可离线。看夹爪或抬手时才需要独立模型。此处的本地包供 macOS arm64 开发复验，Ubuntu 22.04、24.04 x86-64 和 Windows x64 还需各自的实装验收。
+**一次安装。** 同一份 FrameViz 提供绘图、Timeline、URDF 和 Skeleton。首次练习可离线。看夹爪或抬手时才需要独立模型。支持 Apple Silicon、Ubuntu 22.04/24.04 x86-64 和 Windows x64。
 
-**Install once.** FrameViz includes drawing, Timeline, URDF and Skeleton. The first five labs work offline. Only the two robot labs use separate models. This private kit targets Apple Silicon. Ubuntu 22.04 and 24.04 x86-64 and Windows x64 preview need separate verification.
+**Install once.** FrameViz includes drawing, Timeline, URDF and Skeleton. The first five labs work offline. Only the two robot labs use separate models. Choose the archive for your platform.
 
 升级或更换 C++ SDK（含同版本换包）时，建议新建 CMake 构建目录。Use a fresh CMake build directory when switching C++ SDKs, even at the same version.
 
-## 网页下载 / Flat downloads
+## 下载安装 / Download and install
 
-[网页安装步骤 / Flat kit instructions](INSTALLATION.md) · 同批文件与校验表在同一目录时使用 --find-links .。The local NumPy wheel requires Apple Silicon, macOS 14+ and CPython 3.14. If pip finds no matching distribution, check the current directory, interpreter and architecture before retrying.
+[下载发行包 / Release files](https://github.com/qqfly/frameviz/releases/tag/v0.7.0) · [各平台步骤 / Platform instructions](INSTALLATION.md)
 
-## 完整发行目录 / Complete distribution only
-
-在已校验的发行目录执行，使用与依赖 wheel 匹配的 Python（本批 NumPy 为 CPython 3.14）。两条路线独立。Run from the verified kit with an interpreter matching the dependency wheels. Choose either language. Extract examples once.
+按 SHA256SUMS 核对下载的文件。以下示例使用 macOS，两个语言任选其一。Verify the selected files against SHA256SUMS. These commands use macOS. Extract the examples once.
 
 ```sh
-shasum -a 256 -c SHA256SUMS
 unzip FrameViz-0.7.0-examples.zip -d lessons
-python3.14 -m venv lab
-lab/bin/python -m pip install --no-index --find-links wheelhouse frameviz==0.7.0
+python3 -m venv lab
+lab/bin/python -m pip install frameviz==0.7.0
 lab/bin/python lessons/examples/python/environment.py
 lab/bin/python lessons/examples/tools/python/timeline_points.py
 ```

@@ -78,6 +78,7 @@
       "data/fr3.csv",
       "data/models.json",
       "data/prepare.py",
+      "data/import_model.py",
       "data/prepare.cmake",
       "cpp/lesson.hpp",
       "data/samples.py"
@@ -100,6 +101,7 @@
       "data/g1.csv",
       "data/models.json",
       "data/prepare.py",
+      "data/import_model.py",
       "data/prepare.cmake",
       "cpp/lesson.hpp",
       "data/samples.py"

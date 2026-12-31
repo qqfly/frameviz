@@ -1,4 +1,6 @@
-# 合成双连杆
+# 教学数据 / Lesson data
+
+[从上游文件离线准备 FR3 和 G1 / Prepare robot models locally](../README.md#可选模型实验--optional-model-labs) · `import_model.py` 仅处理指定版本。`--model-dir` 使用其输出目录。Use the prepared directory, not the upstream repository.
 
 **换数据前先保存原件 / Work in a copy.** [运行与还原 / Run and restore](../README.md) · 合成记录仅用于可视化。Synthetic records are for display only. Supply an authorized local model with --model-dir DIR. Rebuild C++ after CSV edits.
 

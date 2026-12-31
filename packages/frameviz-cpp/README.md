@@ -9,7 +9,7 @@ target_link_libraries(app PRIVATE frameviz::timeline frameviz::urdf)
 
 For an external FK tree alone, request `skeleton` and link `frameviz::skeleton`. Only URDF consumers need XML. See [Tools](../frameviz-tools/README.md) for requirements.
 
-[0.7.0 本地安装、曲线回放与迁移 · Private kit, Tools and migration](../../docs/CANDIDATE.md) · Unreleased. Use the local kit first. Public installation commands apply to released versions only.
+[安装与迁移 / Installation and migration](../../docs/INSTALLATION.md)
 
 FrameViz 0.7.0 uses protocol 0.7.0. Recompile your C++17 application against the matching SDK. The SDK includes nlohmann/json and uses IXWebSocket for transport. First-party code is MIT licensed, copyright qqfly. Preserve the third-party notices.
 

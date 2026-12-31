@@ -1,39 +1,35 @@
-# Installation
+# FrameViz 0.7.0 · 安装 / Installation
 
-**0.7.0 本机预览 · Private Mac kit** · Apple Silicon, macOS 14+ and CPython 3.14 for the supplied NumPy wheel. Use the matching Host. Keep 0.6 in another environment.
+一次安装包含绘图、Timeline、URDF 和 Skeleton。FR3 与 G1 模型另行准备。[选择示例](../examples/README.md) · [模型与外部 FK](../examples/tools/README.md)
 
-0.7.0 一次安装包含基础绘图、Timeline、URDF 和 Skeleton。发布后只需 `pip install frameviz`。预览阶段请在空目录中核对同批文件和校验表，再按下方安装。即使旧版预览也标为 0.7.0，仍应新建环境。完整发行目录把 `--find-links .` 换成 `--find-links wheelhouse`。
+**升级前**，保存工作并结束旧调试会话。0.6 与 0.7 协议不兼容。请使用同一发行版的 SDK、Host 和 Viewer。即使版本号相同，换包时也请使用新虚拟环境、空的 SDK 目录和新的 CMake 构建目录。
 
-Use a fresh environment and the verified files below for this private preview. The same wheel provides drawing and tools. If you have a complete distribution directory, replace `--find-links .` with `--find-links wheelhouse`. Use the public command only after release.
-
-~~~sh
-shasum -a 256 -c SHA256SUMS
-python3.14 -m venv .venv
-source .venv/bin/activate
-python -m pip install --no-index --find-links . frameviz==0.7.0
-python -c "import frameviz as fv; from frameviz import tools as ft; print(fv.__version__, ft.Timeline)"
-unzip FrameViz-0.7.0-examples.zip -d lessons
-~~~
-
-[双语言练习 / Start with a plot](../examples/tools/README.md) · [完整发行目录和 C++ / Complete kit and C++](../docs/CANDIDATE.md)
-
-[0.7.0 本地安装、曲线回放与迁移 · Private kit, Tools and migration](../docs/CANDIDATE.md) · Unreleased. Use the local kit first. Public installation commands apply to released versions only.
-
-[Remote development and sharing](REMOTE.md) · [远程开发与分享](REMOTE.zh-CN.md)
+Save your work and end older sessions before upgrading. Use matching 0.7.0 components, refresh any open Viewer and recompile C++ consumers. A running 0.6 Host cannot serve the 0.7 SDK.
 
 ## Python on macOS and Ubuntu
 
-### Published 0.6.0 only
-
-FrameViz 0.6.0 supports Python 3.9 or newer on Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64. Install from [PyPI](https://pypi.org/project/frameviz/0.6.0/) or download the matching platform wheel from [GitHub Releases](https://github.com/qqfly/frameviz/releases/tag/v0.6.0).
-
-When [moving from 0.5](COMPATIBILITY.md#upgrading-to-06), finish your session and quit the old Host before starting the new SDK. Upgrade the desktop App if you use native windows.
+常规安装用 `pip install frameviz`。复现本版示例时，在新环境指定版本。Use Python 3.9+ on a platform with a matching wheel. Pin the version to reproduce these lessons.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install frameviz==0.6.0
-.venv/bin/python -c 'import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()'
+.venv/bin/python -m pip install frameviz==0.7.0
+.venv/bin/python -c "import frameviz as fv; from frameviz import tools as ft; print(fv.__version__, ft.Timeline)"
+.venv/bin/python -m frameviz runtime-info
 ```
+
+### 离线安装 / Offline installation
+
+在联网环境中为目标系统和 Python 版本备齐 FrameViz、NumPy、websocket-client 的 wheel。离线安装前核对来源和每个文件的 SHA-256。将 `WHEELS` 设置为保存这些文件的目录。系统架构和 Python 版本必须与依赖匹配。
+
+Collect the matching wheels for the target system and interpreter. Compare each file against its trusted checksum before installing. Point `WHEELS` at the wheel directory. With an entire distribution and its matching checksum file, verify from its root using `shasum -a 256 -c SHA256SUMS` on macOS or `sha256sum -c SHA256SUMS` on Linux.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install --no-index --find-links "$WHEELS" frameviz==0.7.0
+.venv/bin/python -m pip check
+```
+
+[解压并运行双语言示例 / Run the examples](../examples/DOWNLOAD.md) · [Python 依赖 / Dependencies](PYTHON_DISTRIBUTION.md)
 
 The wheel contains the local Host and browser Viewer. By default, `fv.open()` opens a native window if a desktop App from the same FrameViz release is available. Otherwise it warns with the install or update command and opens the browser. On a headless machine use `viz.get_viewer_url()` privately. Once installed, the wheel can start the browser workflow offline.
 
@@ -48,17 +44,7 @@ Press Ctrl+C to finish the standalone script. For interactive Python, run `viz.c
 
 ### Optional desktop App
 
-On a machine with a desktop session, run the following command, then rerun the quick start.
-
-```sh
-.venv/bin/python -m frameviz install-host
-```
-
-The installer reuses the matching App when available. Otherwise it gets the macOS or Ubuntu desktop archive from the SDK version's GitHub Release. It checks the size and SHA-256 against the wheel's manifest, then verifies the runtime's release and protocol. The App is installed in a versioned user directory. You can also call `fv.install_host()` from Python.
-
-For offline setup, download the target wheel and its Python dependency wheels in advance. To also install the desktop App offline, download its archive and run `python -m frameviz install-host --path /path/to/archive.tar.xz`. The SDK verifies the same release manifest. Local source builds can be registered separately as described below.
-
-Ubuntu 22.04 and 24.04 desktop tests used containers with virtual displays. Physical GPU and pointer validation is pending for 0.6.0.
+The bundled Host and browser Viewer can be used without the desktop App. Use `python -m frameviz install-host` only if a matching desktop release is available for your platform. Check the selected runtime before starting work.
 
 ### Inspect runtime selection
 
@@ -68,19 +54,19 @@ python -m frameviz runtime-info
 
 This command shows the local runtime available for startup, with its source, executable path, release and protocol version. Legacy runtimes may report a release only. An incompatible protocol reported by an explicitly selected runtime causes both commands to fail with the path and actual protocol. If a release archive is needed, `runtime-info` shows the exact download URL without starting a Host or downloading anything.
 
-When downloading, `install-host` reports progress on stderr and confirms the archive after size and SHA-256 verification. Download errors include the URL. If the response ends early, the error shows how many bytes arrived and how many were expected.
-
 ## C++ SDK
 
-For 0.7.0, extract the [single SDK](CANDIDATE.md) for your platform once. Use `find_package(frameviz CONFIG REQUIRED)` and `frameviz::cpp` for basic drawing. For playback request `COMPONENTS timeline` and link `frameviz::timeline`. The other components are `skeleton` and `urdf`. Only URDF needs XML. See the [component examples](../packages/frameviz-tools/README.md).
+解压与平台和工具链匹配的一份完整 SDK。基础绘图只链接 `frameviz::cpp`。要用回放和机器人组件，参考 [Tools](../packages/frameviz-tools/README.md)。URDF 组件需要 LibXml2。SDK 本身不需要 Python。
 
-### Previous release (0.6.0)
+Extract one matching C++17 SDK. Point `SDK` to the extracted directory containing `lib/cmake/frameviz`. In the extracted examples directory, use the bundled Host by absolute path or install it with `./install-runtime.sh` from an SDK that provides the script.
 
-From the [matching release](https://github.com/qqfly/frameviz/releases), download `FrameViz-0.6.0-cpp-sdk-macos-arm64.tar.gz` or `FrameViz-0.6.0-cpp-sdk-linux-x86_64.tar.gz`. Check the archive against `SHA256SUMS` before extracting it. It contains the CMake package, headers, libraries and a matching standalone Host.
+```sh
+export FRAMEVIZ_HOST_PATH="$SDK/bin/frameviz-server"
+cmake -S examples/tools/cpp -B build -DCMAKE_PREFIX_PATH="$SDK" -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+```
 
-Run `./install-runtime.sh` from the SDK directory to install its Host for your user. If you already have a compatible FrameViz App or have started the bundled Python Host from the same release, C++ can reuse that runtime. Set `CMAKE_PREFIX_PATH` to the extracted SDK directory and link `frameviz::cpp` via `find_package(frameviz CONFIG REQUIRED)`.
-
-Both languages share `FrameViz-0.6.0-examples.zip` from the same release. See [running the examples](../examples/DOWNLOAD.md).
+For a basic consumer use `find_package(frameviz CONFIG REQUIRED)` and link `frameviz::cpp`. For optional components request `COMPONENTS timeline urdf` and link `frameviz::timeline` and `frameviz::urdf`. See the [C++ guide](../packages/frameviz-cpp/README.md).
 
 ## Source and standalone installations
 
@@ -92,8 +78,6 @@ python3 -m venv .venv
 ```
 
 Prepare the Viewer as shown in [Build from source](../README.md#build-from-source). Build the desktop runtime with `cargo build --locked --manifest-path packages/frameviz-host-tauri/src-tauri/Cargo.toml`, or the headless Host with `cargo build --locked --manifest-path packages/frameviz-server/Cargo.toml`. FrameViz looks for the resulting runtime in this checkout. For a build in another directory, run `python -m frameviz install-host --path /absolute/path/to/frameviz` or pass the path to `FrameViz.app`. This registers the existing path for the current SDK. After moving or replacing a custom build, rerun the command. A source SDK without a release manifest does not select a download by version number.
-
-The GitHub Release also offers an Ubuntu `.deb`. An SDK built locally can use an installed runtime as documented below.
 
 The full C++ source build needs CMake 3.18+, a C++17 compiler and LibXml2 development files (libxml2-dev on Ubuntu). For a core-only source build use `-DFRAMEVIZ_BUILD_TOOLS=OFF`. SDK consumers can use the same complete archive without linking any Tools components.
 
@@ -115,7 +99,7 @@ One Host owns each state directory. To run multiple Hosts, give every process an
 
 ## Linux runtime discovery
 
-`fv.open()` first authenticates a compatible running runtime. Only a missing local service may trigger startup; an incompatible version or a rejected token is reported without launching a replacement. Automatic startup checks known installations and source builds for compatible versions. An older installed App is skipped when a compatible candidate is available. An explicit `FRAMEVIZ_HOST_PATH` or `FRAMEVIZ_TAURI_APP` reports incompatibility for that runtime. Explicit WebSocket targets retain the requested endpoint.
+`fv.open()` first authenticates a compatible running runtime. Only a missing local service may trigger startup; an incompatible version or a rejected token is reported without launching a replacement. Automatic startup checks known installations and source builds for compatible versions. An older installed App is skipped when a compatible runtime is available. An explicit `FRAMEVIZ_HOST_PATH` or `FRAMEVIZ_TAURI_APP` reports incompatibility for that runtime. Explicit WebSocket targets retain the requested endpoint.
 
 On Linux without `DISPLAY` or `WAYLAND_DISPLAY`, the standalone executable is preferred. Its installed locations are `/usr/bin/frameviz-server`, `/usr/local/bin/frameviz-server`, and `~/.local/bin/frameviz-server`; arbitrary `PATH` entries remain excluded. With no display, `fv.open()` returns the scene context. With a desktop it prefers Tauri and uses a browser if a window cannot be opened. The Viewer address is read after startup, including automatically assigned ports.
 
@@ -131,49 +115,17 @@ viz = fv.open()
 viz.add_box()
 ```
 
-No source checkout or executable-path variable is needed for the standard `.deb` installation. Python checks the known installed executable `/usr/bin/frameviz` before falling back to release/debug binaries in a source tree whose `project_id` and protocol version match this SDK. An installed candidate must be an executable file. SDK startup runs it with `--headless`; opening the scene window uses the existing authenticated control connection, so startup does not display the welcome page.
+No source checkout or executable-path variable is needed for the standard `.deb` installation. Python checks the known installed executable `/usr/bin/frameviz` before falling back to release/debug binaries in a source tree whose `project_id` and protocol version match this SDK. An installed runtime must be an executable file. SDK startup runs it with `--headless`; opening the scene window uses the existing authenticated control connection, so startup does not display the welcome page.
 
 An explicit `FRAMEVIZ_TAURI_APP` overrides the automatic application search. `frameviz.host.find_host_executable()` also accepts `FRAMEVIZ_HOST_PATH`. Executables with the same name in an arbitrary `PATH` directory are not auto-selected. A missing or non-executable system installation does not prevent the source-build fallback. Wire-protocol compatibility is still checked when connecting.
 
 This describes the discovery contract, not a claim that a particular Ubuntu installation or graphics driver has passed desktop acceptance. Clean Ubuntu 22.04/24.04 `.deb` installation and native-window checks are separate from simulated discovery tests.
 
-Apple Silicon native preview installation, signing status, paired SDKs and source reproduction are documented in [MACOS.md](MACOS.md).
+<a id="windows-x64-preview"></a>
 
-## Windows x64 preview
+## Windows x64
 
-The planned Windows preview (unverified) requires the native App, WebView2 loader and standalone Host. The Microsoft Edge WebView2 Runtime must be available on the machine. Use a local desktop session with x64 Python. No separate FrameViz MSI or runtime path override is needed for this wheel.
-
-For the **offline test kit**, unzip the full kit, open PowerShell at its root and use standard CPython 3.14 x64 to match the bundled dependency wheels. Finish your old FrameViz sessions first.
-
-```powershell
-py -3.14 -m venv .venv
-$Py = ".\.venv\Scripts\python.exe"
-& $Py -m pip install --no-index --find-links ".\验证\wheelhouse" frameviz==0.7.0
-& $Py -m pip check
-& $Py -c "import frameviz as fv; v = fv.open(); v.add_box(); v.keep_running()"
-```
-
-Expect a standalone FrameViz window. If the desktop environment or runtime is unavailable, record any warning and whether a browser opened. You can request a browser with `fv.open(window_mode=fv.WindowMode.Browser)`. A remote SSH session cannot demonstrate a local desktop launch. [Remote development](REMOTE.md) explains how to keep the Host on the workstation.
-
-The two packaged Vue applications in the test kit use their own Tauri windows and bundled backends. They can run independently of the Python wheel. Keep their model directories beside the executables.
-
-### Earlier 0.6.0 Windows trial
-
-The following steps apply only to the earlier universal wheel and separate trial installer.
-
-Install the matching Windows App and use a desktop PowerShell session. The x64 trial needs Microsoft Edge WebView2 Runtime. Open the directory with the prebuilt examples and run `.\hello_world.exe` or `.\scene_slider.exe`. The C++ SDK can start the installed App. Use Ctrl+C in the example's PowerShell to close its Viewer.
-
-For Python, create a virtual environment in the directory with the wheel. When starting the App from Python, point `FRAMEVIZ_TAURI_APP` to the installed executable in this PowerShell session. The trial installer records its directory under the current user's FrameViz registry key.
-
-```powershell
-py -3 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install .\frameviz-0.6.0-py3-none-any.whl
-$appDir = (Get-Item 'HKCU:\Software\qqfly\FrameViz').GetValue('')
-$env:FRAMEVIZ_TAURI_APP = Join-Path $appDir 'frameviz.exe'
-.\.venv\Scripts\python.exe -c "import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()"
-```
-
-If you installed into another directory by hand, use that executable path. A running compatible Host can be reused by Python without the variable.
+Install the x64 wheel with `py -m pip install frameviz==0.7.0`. The optional MSI needs WebView2. For C++ extract `FrameViz-0.7.0-cpp-sdk-windows-x64.zip` and use MSVC x64 Release. Install zlib and, for URDF, libxml2 via vcpkg (`zlib:x64-windows`, `libxml2[core]:x64-windows`). Pass the vcpkg toolchain file and the extracted SDK prefix to CMake. Set `FRAMEVIZ_HOST_PATH` to the SDK's `bin\frameviz-server.exe` for standalone use. Use `.venv\Scripts\python.exe` instead of `.venv/bin/python` and the `Release` subdirectory of a multi-configuration build. A native desktop package may require the WebView2 Runtime. A standalone Host does not require a desktop installation.
 
 ## Installed runtime discovery for C++
 
@@ -187,10 +139,10 @@ installation directories. See [C++ examples](../examples/cpp/README.md).
 
 On macOS the C++ SDK verifies the bundle identity and executable in
 `~/Applications/FrameViz.app` and `/Applications/FrameViz.app`. Before a
-cold start, the SDK asks each candidate for `--build-info --version`.
+cold start, the SDK asks each executable for `--build-info --version`.
 Compatibility uses the returned `protocol` major and minor. The `release`
 field describes the package. Automatic search skips unverifiable and
-incompatible candidates. If all candidates fail, the error includes their
+incompatible executables. If all checks fail, the error includes their
 paths and reasons. A legacy version banner alone cannot establish the
 protocol. An explicit `FRAMEVIZ_HOST_PATH` or `FRAMEVIZ_TAURI_APP` takes
 precedence and fails directly. Running Hosts still have to pass discovery
@@ -227,12 +179,3 @@ cargo build --locked --release --manifest-path packages/frameviz-server/Cargo.to
 ```
 
 The executable is `packages/frameviz-server/target/release/frameviz-server`. Copying that single binary is sufficient for the Viewer assets; normal platform runtime-library requirements still apply. Cross-machine SSH and native Ubuntu desktop acceptance remain separate from a local browser test.
-
-
-## Ubuntu preview builds
-
-Run **Ubuntu runtime preview** manually for a release candidate. It builds on Ubuntu 22.04 and 24.04 x86_64 separately. Its private Actions artifacts pair the `.deb`, standalone archive, Python wheel, source commit and SHA-256 checksums. The `.deb` installs both `/usr/bin/frameviz` (desktop) and `/usr/bin/frameviz-server` (headless); the standalone archive includes dependency notices and the relevant MPL source. Build locally on the desired Ubuntu baseline with `scripts/release/build-linux-preview.sh /absolute/new/output` after installing the Tauri build dependencies and workspace packages.
-
-For a preview download, install the `.deb` with `sudo apt install ./FrameViz_*.deb`, then install the paired wheel in a virtual environment. For a headless machine, extract the standalone archive and copy `frameviz-server/frameviz-server` to `~/.local/bin/frameviz-server` instead. Keep its notices with the binary when redistributing it. Run the three-line Python example above with no runtime-path configuration.
-
-The workflow verifies dependency installation and automatic SDK startup as a normal user in fresh Ubuntu containers, once with the desktop package and once with only the standalone runtime. This checks packaging and the headless path; a container result does not certify native graphics, a particular GPU, or a second machine. Artifacts are uploaded only after both install checks succeed. Use a 22.04-built artifact for the oldest supported baseline rather than assuming a 24.04 build runs on 22.04. See the [Tauri Debian baseline guidance](https://v2.tauri.app/distribute/debian/).

@@ -1,6 +1,6 @@
-# FrameViz Tools · 0.7.0 开发预览
+# FrameViz Tools · 0.7.0
 
-[安装同批成品 / Install the matching kit](../../docs/INSTALLATION.md) · [先读一帧 / Inspect one sample](../../examples/tools/README.md)
+[安装 / Installation](../../docs/INSTALLATION.md) · [先读一帧 / Inspect one sample](../../examples/tools/README.md)
 
 已连接表示通信建立。模型仍可处于同步中。实线是最后成功提交的样本，虚线表示预览或请求。刷新会暂停。回调失败时部分对象可能已更新，核对错误和实际位姿后再主动重试。
 
@@ -10,9 +10,9 @@ A connection can precede mesh loading. The solid line tracks the last successful
 
 ## 安装与构建
 
-0.7.0 的 Python 主包和完整 C++ SDK 均包含 Tools。日常绘图只需 `import frameviz as fv`。要用工具时再写 `from frameviz import tools as ft`。本地候选在新环境中从已核验的 wheel 目录安装 `frameviz==0.7.0`，公开发行后只需 `pip install frameviz`。不需要 ROS 或独立机器人运行时。
+`pip install frameviz` 一次安装基础绘图和 Tools。绘图只需 `import frameviz as fv`，需要工具时再写 `from frameviz import tools as ft`。C++ 使用同一份完整 SDK，按需链接。无需 ROS。复现本版示例时指定 `frameviz==0.7.0`。
 
-From 0.7.0, one install includes all three tools. [Use the private kit](../../docs/CANDIDATE.md) until release. The wheel includes a self-contained Timeline page. Building C++ from source reads that same file at configure time. The installed SDK works without Python.
+[One installation](../../docs/INSTALLATION.md) includes all three tools. Python and C++ use the same built-in Timeline page. The installed C++ SDK works without Python.
 
 ```cmake
 find_package(frameviz CONFIG REQUIRED COMPONENTS timeline urdf)

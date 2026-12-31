@@ -1,6 +1,6 @@
 # Compatibility
 
-[0.7.0 本地安装、曲线回放与迁移 · Private kit, Tools and migration](../docs/CANDIDATE.md) · Unreleased. Use the local kit first. Public installation commands apply to released versions only.
+[FrameViz 0.7.0 安装、曲线回放与迁移 · Installation, Tools and migration](CANDIDATE.md)
 
 Host, SDK and Viewer are compatible within one **major.minor** protocol series: for example, `0.7.0` and `0.7.1` interoperate. Patch releases must preserve commands and their semantics. A different major or minor is rejected before a command can change state. The error identifies which side to upgrade: an older Host requires a runtime upgrade, and an older SDK/Viewer requires a client upgrade.
 
@@ -8,7 +8,9 @@ Wire protocol versions use canonical `major.minor.patch` numeric strings, with e
 
 Package version fields follow `version.json`; the minimum compatible version is the start of the current series (`major.minor.0`). Use the release number to match the downloadable packages and the protocol number to check the connection.
 
-## Using the 0.7.0 candidate
+<a id="using-the-070-candidate"></a>
+
+## Using FrameViz 0.7.0
 
 Protocol 0.6 and 0.7 cannot connect. Finish the old session, use matching 0.7.0 components and rebuild C++ consumers. Check the running Host as well as your SDK. A fresh Python environment can still discover an older Host.
 
@@ -87,7 +89,7 @@ Check non-metre COLLADA assets. The file unit now applies before the caller's ge
 
 ## Candidate migration
 
-This source candidate requires 0.7 wire identifiers. Its file-source change requires migration before adoption. Existing page paths require `url=` or `frameviz::WebUrl`. Old runtimes cannot register managed bundles or enforce the new sharing policy. Verify capabilities and deploy matching components together. See [migration](REMOTE.md).
+FrameViz 0.7.0 requires 0.7 wire identifiers. Its file-source change requires migration before adoption. Existing page paths require `url=` or `frameviz::WebUrl`. Old runtimes cannot register managed bundles or enforce the new sharing policy. Verify capabilities and deploy matching components together. See [migration](REMOTE.md).
 
 本候选使用 0.7 协议标识，裸字符串路径语义有变化。原网页路径改用 `url=` 或 `frameviz::WebUrl`。旧运行时无法注册受管文件或执行新策略。请配套使用并[核对迁移说明](REMOTE.zh-CN.md)。
 

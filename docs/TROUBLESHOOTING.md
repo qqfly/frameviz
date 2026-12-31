@@ -1,6 +1,6 @@
 # 故障排查
 
-[0.7.0 本地安装、曲线回放与迁移 · Private kit, Tools and migration](../docs/CANDIDATE.md) · Unreleased. Use the local kit first. Public installation commands apply to released versions only.
+[安装、离线使用与迁移 / Installation, offline use and migration](INSTALLATION.md)
 
 ## 找不到运行环境
 

@@ -40,10 +40,13 @@ inline fs::path model(int argc, char** argv, const fs::path& data, std::string i
     }
     if (int(download)+offline+!dir.empty()>1) throw std::runtime_error("Choose one model mode");
     if (dir.empty()) dir=cache/(id+"-"+spec.at("sha").get<std::string>());
-    if (!download && !fs::exists(dir))
-        throw std::runtime_error("Start the local model mirror and rerun with --download or use --model-dir DIR");
+    if (!fs::exists(dir)) {
+        std::string why = download ? "No download source configured." : "No local model at " + dir.u8string() + ".";
+        throw std::runtime_error(why + " Run python3 data/import_model.py " + id +
+            " REPO_ROOT or pass --model-dir DIR for a prepared model. See examples/tools/README.md.");
+    }
     std::vector<std::string> args={"cmake","-Dmodel="+id,"-Ddest="+fs::absolute(dir).u8string(),
-        download?"-Ddownload=ON":"-Ddownload=OFF","-P",(data/"prepare.cmake").u8string()};
+        "-P",(data/"prepare.cmake").u8string()};
     std::vector<char*> cmd;
     for (auto& s:args) cmd.push_back(s.data());
     cmd.push_back(nullptr);

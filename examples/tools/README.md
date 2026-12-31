@@ -2,11 +2,13 @@
 
 先运行 timeline_points，点击下方曲线最高处，查看 #50 和三维球心。上方只用于观察和转动相机。输入序号后按 Enter 确认，Esc 或移开焦点会丢弃草稿。
 
-本地预览配套 FrameViz 0.7.0。一次安装即可使用基础绘图和全部工具。已有本批环境时直接运行脚本。以下命令在解压后的 examples/tools 下执行，先把 WHEELS 和 SDK 设为本机下载目录（完整 dist 用其下的 wheelhouse） 与解压后 C++ SDK 的绝对路径。Mac arm64 离线包配 Python 3.14。安装和编译可断网，显示需要本机浏览器和回环连接。
+本组示例配套 FrameViz 0.7.0。以下命令在解压后的 `examples/tools` 下执行，两种语言任选一种。`SDK` 为解压后的 C++ SDK 绝对路径。离线安装或从 0.6 迁移见[安装说明](../../docs/INSTALLATION.md)。
+
+Run from `examples/tools`. Choose either language. Set `SDK` to the absolute path of the extracted C++ SDK. See [installation](../../docs/INSTALLATION.md) for offline use.
 
 ```bash
-python3.14 -m venv .venv
-.venv/bin/python -m pip install --no-index --find-links "$WHEELS" frameviz==0.7.0
+python3 -m venv .venv
+.venv/bin/python -m pip install frameviz==0.7.0
 .venv/bin/python python/timeline_points.py
 ```
 
@@ -23,7 +25,7 @@ C++17，单配置生成器如上，多配置生成器在 bin/Release 下。移�
 |---|---|
 |[timeline_points](python/timeline_points.py) · [C++](cpp/timeline_points/main.cpp)|点击高度峰值，再按下一步，从 #50 的 1 m 到 #51 的 0.9996 m。时间中点 1 s 对应 #71。输入 25 或 35 后按回车，核对 0.7500 或 0.9100 m。|
 |[timeline_callback](python/timeline_callback.py) · [C++](cpp/timeline_callback/main.cpp)|选择最高点事件，回调按原始下标移动球心。|
-|[trajectory_error](python/trajectory_error.py) · [C++](cpp/trajectory_error/main.cpp)|观察计划与实测高度差，#40 为 160 mm。加 `--negative` 查看 −160 mm。|
+|[trajectory_error](python/trajectory_error.py) · [C++](cpp/trajectory_error/main.cpp)|高度误差 Δz = 测量 − 规划。#40（0.50 s）为 +160 mm。加 `--negative` 查看 −160 mm。|
 |[urdf_pose](python/urdf_pose.py) · [C++](cpp/urdf_pose/main.cpp)|独立打开双连杆，末端在 (0.3, 0.4, 0) m。|
 |[robot_replay](python/robot_replay.py) · [C++](cpp/robot_replay/main.cpp)|读取[角度和速度](data/README.md)，#50 两轴速度相反，#100 均停止。|
 
@@ -36,7 +38,7 @@ C++17，单配置生成器如上，多配置生成器在 bin/Release 下。移�
 Work in a copy of examples/tools. Use the commands above with the exercise name. Rebuild C++ after code or CSV edits. Restore the original before moving on. 事件 selects an event, 序号 accepts an index with Enter, 结束回放 exits.
 
 1. **两秒的弧线 / A two-second arc.** [Python](python/timeline_points.py) · [C++](cpp/timeline_points/main.cpp). #50 = 0.5000 s, 1 m → #51 = 0.5202 s, 0.9996 m. At 1 s, #71 (1.0082 s) beats #70 (0.9800 s). Enter 35 to see 0.91 m. Type 25 and press Esc to stay at #35. 只改时间，保留坐标。Python 把 t = [2*x*x for x in u] 改成 t = [2*x for x in u]，C++ 把 t.push_back(2*u*u) 改成 t.push_back(2*u)。Use those linear timestamps to put #50 at 1 s on the same path.
-2. **偏高还是偏低 / Above or below plan?** [Python](python/trajectory_error.py) · [C++](cpp/trajectory_error/main.cpp). Align time and coordinates first. 峰值 gives +160 mm at #40 or −160 mm with --negative. 误差保留正负，用绝对值找首次峰值。Python 在创建 Timeline 前插入 measured[17, 2] = plan[17, 2] - 0.2。C++ 在生成点的循环后、计算 difference 前插入 measured[17][2] = plan[17][2] - 0.2f; Verify #17 ≈ −200 mm, then remove the edit to restore #40. The SDK example with the same name uses a slider.
+2. **偏高还是偏低 / Above or below plan?** [Python](python/trajectory_error.py) · [C++](cpp/trajectory_error/main.cpp). Align time and coordinates first. Read the height error as measured z minus planned z. 峰值 gives +160 mm at #40 (0.50 s) or −160 mm with --negative. 误差保留正负，用绝对值找首次峰值。Python 在创建 Timeline 前插入 measured[17, 2] = plan[17, 2] - 0.2。C++ 在生成点的循环后、计算 difference 前插入 measured[17][2] = plan[17][2] - 0.2f; Verify #17 ≈ −200 mm, then remove the edit to restore #40. The SDK example with the same name uses a slider.
 3. **停稳了吗？ / Has the arm stopped?** Run urdf_pose to verify tool0 = (0.3, 0.4, 0) m. In robot_replay, read shoulder and elbow at #50 (+1.1781 and −1.1781 rad/s), then #100 (both zero). 换 arm_motion.csv 时同时修改事件。If your solver already supplies world poses, use the next recipe, including the root and attachments. Let Timeline drive a bound tree alone.
 4. [独立模型换数 / Change robot data](data/README.md). Read the local model instructions below before these optional labs.
 
@@ -118,17 +120,31 @@ void replay() {
 
 ## 可选模型实验 · Optional model labs
 
-模型独立提供，先确认有权使用。此预览仅从本地镜像读取固定包。维护者把两份 ZIP 放在同一目录，在该目录执行 `python3 -m http.server 48739 --bind 127.0.0.1`。C++ 读者可直接使用维护者提供的镜像或校验过的解压目录，无需 Python。运行命令接上 `--model-dir "/绝对路径/fr3"` 或 `--model-dir "/绝对路径/g1"` 可替代下载。C++ 的 PATH 中需有 CMake ≥3.21 来复核文件。启动器通过独立参数调用 CMake，不拼 shell 命令。
+两组实验只用本机文件。已有按 `data/models.json` 准备好的模型目录时，直接使用 `--model-dir DIR`。目录内应有对应的 URDF、网格和来源声明，不能直接传入上游仓库。C++ 校验要求 PATH 中有 CMake 3.21+，已有准备目录或缓存时不需要 Python。
 
-首次命令将包和成员与 data/models.json 比对，成功才显示。再次运行换成 `--offline`，共用用户目录下的 .cache/frameviz-models。可加 `--cache DIR`。默认不联网。中断后重新执行下载，若已启用的目录损坏则新选空缓存并保留原件。只使用可信清单及资源，不要修改摘要来跳过错误。
+首次使用时，选择所需模型，确认使用范围后从以下固定版本获取源码 ZIP，解压后把仓库根目录传给导入器。保留原文件的大小写和换行。只需导入一次，两种语言共用缓存。
+
+- [FR3 + 白色手爪 / Franka Robotics](https://github.com/frankarobotics/franka_description/tree/7aeeddc449edf8d62b594f9e36a81da53e7796f9) · [ZIP](https://github.com/frankarobotics/franka_description/archive/7aeeddc449edf8d62b594f9e36a81da53e7796f9.zip) · 从含 `robots/fr3` 的目录生成显示用 URDF，拆分连杆 0、6、7 的网格。
+- [G1 29 自由度 / Unitree Robotics](https://github.com/unitreerobotics/unitree_ros/tree/be7cab11443e37044c0b548a1073b0012f411133) · [ZIP](https://github.com/unitreerobotics/unitree_ros/archive/be7cab11443e37044c0b548a1073b0012f411133.zip) · 从含 `robots/g1_description` 的目录复制原始 URDF 和 36 份 STL。
+
+```sh
+python3 data/import_model.py fr3 "/path/to/franka_description-7aeeddc449edf8d62b594f9e36a81da53e7796f9"
+python3 data/import_model.py g1 "/path/to/unitree_ros-be7cab11443e37044c0b548a1073b0012f411133"
+```
+
+For first use, choose the upstream ZIP above, review the terms and extract it without changing line endings. Run the corresponding command with the extracted repository root. The one-time offline converter requires only Python 3.9+ standard library. It verifies the original files, prepares the meshes and prints the validated folder. A C++ machine with no Python can use a prepared folder via `--model-dir DIR` instead of `--offline`. Keep all member names and notices intact.
+
+默认缓存为 `~/.cache/frameviz-models`。需要自定义位置时，导入与运行均加 `--cache DIR`。缓存损坏时选择一个新目录重新导入，原件不会被覆盖。本版未提供模型下载服务。`--download` 只复用已验证的缓存，缓存缺失时明确报错并退出，不联网。模型及其许可不属于 FrameViz 的 MIT 授权，公开展示或再分发前请单独确认授权范围。
+
+Use the same `--cache DIR` on import and playback to override the default. Use a fresh cache if a file is damaged. No download service is configured. Even `--download` only reuses a verified cache or exits with instructions, without network access. Third-party terms apply to the models. Review LICENSE, NOTICE where present and SOURCE.txt before use. Confirm permission separately for redistribution.
 
 ### 腕部停住后，两指还在动吗？
 
 选择所用语言运行一行。
 
 ```sh
-.venv/bin/python python/fr3_gripper.py --download
-./build/bin/fr3_gripper --download
+.venv/bin/python python/fr3_gripper.py --offline
+./build/bin/fr3_gripper --offline
 ```
 
 先看灰白手掌和两枚黑色指尖。切换「闭合前」与「最小间距」，#35 和 #60 的腕姿相同，两指**关节原点**间距从 60 mm 降到 20 mm。到 #100 重新张开。右指原点绕 z 旋转 π，因此两边局部 +y 指向相反，乘数均为 +1。不要添加从动列或反转符号。用自己的 time_s、七列 rad 和 fr3_finger_joint1 位移 m 替换 fr3.csv。最小值取首次，之前的最大值取最后一次。这段合成运动没有工件，不测净空或抓力。
@@ -138,8 +154,8 @@ void replay() {
 ### 右手最高时，肩关节转了多少？
 
 ```sh
-.venv/bin/python python/g1_reach.py --download
-./build/bin/g1_reach --download
+.venv/bin/python python/g1_reach.py --offline
+./build/bin/g1_reach --offline
 ```
 
 找到画面左侧右手上的橙色球。球心对应第一条曲线「右手测点上升（记录）」的测点。选「最高点」，对比前后各一帧，#50 的 right_rubber_hand 原点沿固定骨盆坐标系 z 轴比起点高 512.2695 mm，肩俯仰 −1.38 rad。事件按手高首个最大值计算。腰部和右肩、肘也一起运动，末帧回到起点。窄屏可收起曲线再用滚轮放大。面部开口来自源模型。
@@ -160,7 +176,7 @@ cmake --build build --config Release
 
 ### English walkthrough
 
-Use one command per language above with a trusted local mirror or replace --download with --model-dir DIR. C++ uses CMake 3.21+ for verification. Both clients share a content-addressed cache. Run again with --offline. FR3 compares the last maximum before the first minimum. Select #35 then #60. Joint origins move from 60 to 20 mm apart at a fixed wrist. Supply seven angles in radians and one slider in metres. G1 locates the first maximum of hand height, #50, +512.2695 mm at −1.38 rad shoulder pitch. Replace the 29 joint columns by name, preserve seconds, and recompute hand_z_m in world coordinates with the fixed pelvis. Use external world poses for a moving base. The orange sphere marks the hand link origin plotted in the first chart. Both recordings are synthetic. Use plain comma-separated fields and finite decimal numbers with optional sign and exponent. Keep the original column names. Omit comments, quotes, underscores in numbers, empty fields and blank lines.
+After import, use the command for your language above or pass --model-dir DIR for a prepared folder. C++ uses CMake 3.21+ for verification. Both clients share a content-addressed cache. Run again with --offline. FR3 compares the last maximum before the first minimum. Select #35 then #60. Joint origins move from 60 to 20 mm apart at a fixed wrist. Supply seven angles in radians and one slider in metres. G1 locates the first maximum of hand height, #50, +512.2695 mm at −1.38 rad shoulder pitch. Replace the 29 joint columns by name, preserve seconds, and recompute hand_z_m in world coordinates with the fixed pelvis. Use external world poses for a moving base. The orange sphere marks the hand link origin plotted in the first chart. Both recordings are synthetic. Use plain comma-separated fields and finite decimal numbers with optional sign and exponent. Keep the original column names. Omit comments, quotes, underscores in numbers, empty fields and blank lines.
 
 The first G1 curve uses recorded height. After replacing the CSV, rebuild the C++ target to copy the data. Run the matching command above with --check first. It compares every row with the SDK world z at the hand, stops on the first mismatch over 10 µm and prints its zero-based index. Fix the column before replaying. The C++ checker runs without Python.
 

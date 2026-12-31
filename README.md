@@ -1,6 +1,6 @@
 # FrameViz
 
-**0.7.0 preview** · [Install the local kit once](docs/CANDIDATE.md) for drawing, Timeline, URDF and Skeleton. Use `import frameviz as fv` for drawing and `from frameviz import tools as ft` when you need Tools. One C++ SDK supports [selective linking](packages/frameviz-tools/README.md). After release, `pip install frameviz` will include these tools.
+**0.7.0** · [Install once](docs/INSTALLATION.md) for drawing, Timeline, URDF and Skeleton. Use `import frameviz as fv` for drawing and `from frameviz import tools as ft` when you need Tools. One C++ SDK supports [selective linking](packages/frameviz-tools/README.md).
 
 [中文](README.zh-CN.md) · [Website](https://frameviz.qqfly.net/) · [Tutorials](https://frameviz.qqfly.net/docs/) · [Examples](examples/README.md) · [API contract](docs/API_Definition.md) · [Changelog](CHANGELOG.md)
 
@@ -16,14 +16,14 @@ A coding agent can use the same APIs to compare the scene with your code and hel
 
 [Quick start](#python-quick-start-on-macos-and-ubuntu) · [Inspect in the Viewer](docs/VIEWER_INSPECTION.md) · [Working with a coding agent](#working-with-a-coding-agent) · [Point cloud picking](https://frameviz.qqfly.net/docs/picking/#live) · [Trajectory editing in two views](https://frameviz.qqfly.net/docs/target_trajectory/#live)
 
-**0.7.0 development preview** · [Workstation and sharing](docs/REMOTE.md) · [Inspect and copy](docs/VIEWER_INSPECTION.md) · [Agent handoff](#working-with-a-coding-agent)
+**0.7.0** · [Workstation and sharing](docs/REMOTE.md) · [Inspect and copy](docs/VIEWER_INSPECTION.md) · [Agent handoff](#working-with-a-coding-agent)
 
 1. Keep C++ Viz alive in manual mode. Connect Python to that View on the same Host. Bare paths refer to the workstation running the SDK.
 2. Forward HTTP and WS over SSH, open your personal address privately and copy just the selected reference.
 3. With approval, issue one timed invitation per colleague on a trusted network. This includes hidden content and future updates. Delivered data cannot be recalled.
 4. Before changing jobs pause issuance, revoke on every affected View and wait for confirmation. Clearing keeps sharing active.
 
-Public downloads below still target 0.6.0. To try 0.7.0, finish old debugging sessions and use the SDK, Host and Viewer from the same build. See [Windows x64 setup](docs/INSTALLATION.md#windows-x64-preview) and [migration notes](docs/COMPATIBILITY.md#using-the-070-candidate).
+When upgrading to 0.7.0, finish old debugging sessions and use the SDK, Host and Viewer from the same build. See [Windows x64 setup](docs/INSTALLATION.md#windows-x64-preview) and [migration notes](docs/COMPATIBILITY.md#using-the-070-candidate).
 
 **Missing a model?** Open the scene tree at the top left, search for it and right-click for properties. Check visibility and loading on this page separately. A single click selects the item. Press **H** for shortcuts. The orientation axis is on by default. [Python options](examples/python/view_controls.py) · [C++ options](examples/cpp/view_controls.cpp)
 
@@ -41,7 +41,7 @@ Select an image or title to try the demo in your browser. No installation requir
 
 ## Python quick start on macOS and Ubuntu
 
-**FrameViz 0.6.0** · [PyPI](https://pypi.org/project/frameviz/0.6.0/) · [Runtimes and C++ SDKs](https://github.com/qqfly/frameviz/releases/tag/v0.6.0) · [Python and C++ examples (ZIP)](https://github.com/qqfly/frameviz/releases/download/v0.6.0/FrameViz-0.6.0-examples.zip)
+**FrameViz 0.7.0** · [PyPI](https://pypi.org/project/frameviz/0.7.0/) · [Runtimes and C++ SDKs](https://github.com/qqfly/frameviz/releases/tag/v0.7.0) · [Python and C++ examples (ZIP)](https://github.com/qqfly/frameviz/releases/download/v0.7.0/FrameViz-0.7.0-examples.zip)
 
 Use the examples from your installed release. The 0.7 examples require the matching Host and SDK. [Upgrading from 0.5](docs/COMPATIBILITY.md#upgrading-to-06)
 

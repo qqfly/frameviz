@@ -3,14 +3,6 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
-from tempfile import TemporaryDirectory
-import urllib.request
-from zipfile import ZipFile
-
-
-class Direct(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
 
 
 def checked(folder, spec):
@@ -36,42 +28,21 @@ def checked(folder, spec):
 def model(name):
     parser = argparse.ArgumentParser()
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--download", action="store_true")
+    group.add_argument("--download", action="store_true", help="Use a verified cache only. No download endpoint in 0.7.0.")
     group.add_argument("--offline", action="store_true")
     group.add_argument("--model-dir", type=Path)
     parser.add_argument("--cache", type=Path, default=Path.home()/".cache/frameviz-models")
     args = parser.parse_args()
     spec = json.loads(Path(__file__).with_name("models.json").read_text())[name]
-    if args.model_dir:
-        return checked(args.model_dir, spec)
-    dest = args.cache/(name+"-"+spec["sha"])
-    if dest.exists() or dest.is_symlink():
+    dest = args.model_dir or args.cache/(name+"-"+spec["sha"])
+    if not dest.exists() and not dest.is_symlink():
+        why = "No download source configured." if args.download else f"No local model at {dest}."
+        parser.error(f"{why} Run python3 data/import_model.py {name} REPO_ROOT "
+                     "or pass --model-dir DIR for a prepared model. See examples/tools/README.md.")
+    try:
         return checked(dest, spec)
-    if not args.download:
-        parser.error("No cached model. Start the local model mirror and rerun with --download or use --model-dir DIR")
-    args.cache.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(dir=args.cache) as td:
-        archive, stage = Path(td)/"archive.zip", Path(td)/"model"
-        client = urllib.request.build_opener(urllib.request.ProxyHandler({}), Direct())
-        with client.open(spec["url"], timeout=30) as src:
-            body = src.read(spec["size"]+1)
-        if len(body) != spec["size"] or sha256(body).hexdigest() != spec["sha"]:
-            raise ValueError("Model archive checksum mismatch")
-        archive.write_bytes(body)
-        with ZipFile(archive) as z:
-            if sorted(z.namelist()) != sorted(spec["members"]):
-                raise ValueError("Unexpected archive members")
-            for key in z.namelist():
-                if key.startswith("/") or ".." in key.split("/") or "\\" in key or ":" in key:
-                    raise ValueError(f"Unsafe member {key}")
-                z.extract(key, stage)
-        checked(stage, spec)
-        try:
-            stage.rename(dest)
-        except OSError:
-            if not dest.exists():
-                raise
-    return checked(dest, spec)
+    except (OSError, ValueError) as exc:
+        parser.error(f"{exc}. Use --model-dir DIR or import into a fresh --cache DIR.")
 
 
 def recording(path):

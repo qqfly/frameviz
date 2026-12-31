@@ -23,9 +23,9 @@ int main(int argc, char** argv) try {
     tl.viz().setEnvironment("minimal");
     tl.viz().setViewConfig({{"show_axes",false}, {"scene_tree","hidden"}});
     tl.viz().setCameraView({frameviz::CameraPose{{.65f,-3.4f,1.25f}, {0,0,.37f}, {0,0,1}}});
-    tl.points("计划", plan);
-    tl.points("实测", measured);
-    tl.curve("高度差 Δz · 实测 − 计划", difference, "mm");
+    tl.points("规划", plan);
+    tl.points("测量", measured);
+    tl.curve("高度误差 Δz · 测量 − 规划", difference, "mm");
     auto first = std::max_element(difference.begin(), difference.end(),
         [](double a, double b) { return std::abs(a) < std::abs(b); });
     tl.event("峰值", first - difference.begin());

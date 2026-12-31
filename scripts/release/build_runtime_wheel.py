@@ -144,7 +144,7 @@ def windows_runtime(app, host, notices, revision, *, loader=None, runner=None):
 
 
 def standalone_runtime(host, notices, revision):
-    if host.name != 'frameviz-server' or not os.access(host, os.X_OK):
+    if host.name not in ('frameviz-server', 'frameviz-server.exe') or not os.access(host, os.X_OK):
         raise ValueError('Expected an executable named frameviz-server')
     with host.open('rb') as stream:
         header = stream.read(20)
@@ -152,11 +152,16 @@ def standalone_runtime(host, notices, revision):
         platform = 'macosx_11_0_arm64'
     elif header[:6] == b'\x7fELF\x02\x01' and header[18:20] == b'\x3e\x00':
         platform = 'linux_x86_64'
+    elif header[:2] == b'MZ':
+        check_windows_pe(host, dll=False)
+        platform = 'win_amd64'
     else:
-        raise ValueError('Expected an arm64 macOS or x86-64 Linux standalone Host')
+        raise ValueError('Expected an arm64 macOS or x86-64 Linux or Windows standalone Host')
+    if (platform == 'win_amd64') != (host.name == 'frameviz-server.exe'):
+        raise ValueError('Wrong Host filename for this platform')
     if not all((notices / name).is_file() for name in ('LICENSE', 'NOTICE', 'runtime-dependencies.json')):
         raise ValueError('The Host notice directory must include LICENSE, NOTICE and runtime-dependencies.json')
-    files = {'frameviz-server': host}
+    files = {host.name: host}
     for path in sorted(notices.rglob('*')):
         if path.is_file():
             files[f'notices/{path.relative_to(notices).as_posix()}'] = path

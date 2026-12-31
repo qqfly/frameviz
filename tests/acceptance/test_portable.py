@@ -126,7 +126,15 @@ def test_examples_zip_contains_teaching_inputs_and_resolves_links(tmp_path):
         if 'model' in case:
             assert {'data/prepare.py', 'data/prepare.cmake', 'data/models.json', 'cpp/lesson.hpp',
                     'data/samples.py', f"data/{case['model']}.csv"} <= set(case['data'])
-    assert len(required) == 27
+    assert len(required) == 28
+    assert 'data/import_model.py' in required
+    assert not (unpacked/'docs/CANDIDATE.md').exists()
+    for spec in models.values():
+        assert 'url' not in spec and len(spec['upstream']['revision']) == 40
+        assert spec['upstream']['files']['LICENSE'] == spec['members']['LICENSE']['sha']
+    for f in unpacked.rglob('*.md'):
+        text = f.read_text(encoding='utf-8')
+        assert not any(token in text for token in ('CANDIDATE.md', 'Private Mac kit', 'Unreleased. Use the local kit first')), f
     assert {'examples/tools/'+key for key in required} == {
         key for key in manifest['files'] if key.startswith('examples/tools/')}
     assert manifest['documentation_ref'] == 'synthetic-candidate'

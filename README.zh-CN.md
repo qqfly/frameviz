@@ -1,6 +1,6 @@
 # FrameViz
 
-**0.7.0 预览** · [安装一次](docs/CANDIDATE.md)即可绘图、回放曲线、加载 URDF 和显示骨架。绘图用 `import frameviz as fv`，需要时再写 `from frameviz import tools as ft`。同一份 C++ SDK [按需链接](packages/frameviz-tools/README.md)。正式发行后只需 `pip install frameviz`。
+**0.7.0** · [安装一次](docs/INSTALLATION.md)即可绘图、回放曲线、加载 URDF 和显示骨架。绘图用 `import frameviz as fv`，需要时再写 `from frameviz import tools as ft`。同一份 C++ SDK [按需链接](packages/frameviz-tools/README.md)。
 
 [English](README.md) · [官网](https://frameviz.qqfly.net/zh/) · [教程](https://frameviz.qqfly.net/zh/docs/) · [示例源码](examples/README.md) · [API 约定](docs/API_Definition.md) · [更新日志](CHANGELOG.md)
 
@@ -16,14 +16,14 @@ Coding Agent 也能通过这些接口接入，结合项目代码和场景数据�
 
 [快速开始](#在-macos-和-ubuntu-上快速开始) · [在 Viewer 中检查场景](docs/VIEWER_INSPECTION.zh-CN.md) · [与 Coding Agent 协作](#与-coding-agent-协作) · [点云拾取](https://frameviz.qqfly.net/zh/docs/picking/#live) · [双视图轨迹交互](https://frameviz.qqfly.net/zh/docs/target_trajectory/#live)
 
-**0.7.0 开发预览** · [工作站与分享](docs/REMOTE.zh-CN.md) · [检查与引用](docs/VIEWER_INSPECTION.zh-CN.md) · [Agent 交接](#与-coding-agent-协作)
+**0.7.0** · [工作站与分享](docs/REMOTE.zh-CN.md) · [检查与引用](docs/VIEWER_INSPECTION.zh-CN.md) · [Agent 交接](#与-coding-agent-协作)
 
 1. 工作站用配套 C++ SDK 手动开窗并保留 Viz。Python 在同一 Host 接入原 View，裸路径从工作站读取。
 2. 本人用 SSH 转发 HTTP 和 WS 两个端口，私下打开本人地址，选取对象并只复制引用。
 3. 经批准给可信网络中的同事各发一份限时邀请。隐藏内容及后续更新也会交付，已发数据无法追回。
 4. 应用换工单先暂停签发，再撤销所有相关 View 的邀请并等确认。清屏不会停止分享。
 
-下方正式下载仍为 0.6.0。试用 0.7.0 时，请使用同批 SDK、Host 和 Viewer，先结束旧的调试会话。参见 [Windows x64 安装](docs/INSTALLATION.md#windows-x64-preview) 和 [版本迁移](docs/COMPATIBILITY.md#using-the-070-candidate)。
+升级到 0.7.0 时，请使用同批 SDK、Host 和 Viewer，先结束旧的调试会话。参见 [Windows x64 安装](docs/INSTALLATION.md#windows-x64-preview) 和 [版本迁移](docs/COMPATIBILITY.md#using-the-070-candidate)。
 
 **找不到刚加载的模型？** 展开左上角的场景树，搜索对象并右键查看属性。分别检查显示状态和本页加载状态。单击只选中，按 **H** 查看快捷键。右上角方位轴默认显示。[Python 配置示例](examples/python/view_controls.py) · [C++ 配置示例](examples/cpp/view_controls.cpp)
 
@@ -41,7 +41,7 @@ Coding Agent 也能通过这些接口接入，结合项目代码和场景数据�
 
 ## 在 macOS 和 Ubuntu 上快速开始
 
-**FrameViz 0.6.0** · [PyPI](https://pypi.org/project/frameviz/0.6.0/) · [运行时与 C++ SDK](https://github.com/qqfly/frameviz/releases/tag/v0.6.0) · [Python 与 C++ 示例包（ZIP）](https://github.com/qqfly/frameviz/releases/download/v0.6.0/FrameViz-0.6.0-examples.zip)
+**FrameViz 0.7.0** · [PyPI](https://pypi.org/project/frameviz/0.7.0/) · [运行时与 C++ SDK](https://github.com/qqfly/frameviz/releases/tag/v0.7.0) · [Python 与 C++ 示例包（ZIP）](https://github.com/qqfly/frameviz/releases/download/v0.7.0/FrameViz-0.7.0-examples.zip)
 
 请按安装的版本选择示例。0.6 示例需要配套的 Host 和 SDK。[从 0.5 升级](docs/COMPATIBILITY.md#upgrading-to-06)
 
