@@ -69,7 +69,7 @@ jobs:
           $PSNativeCommandUseErrorActionPreference = $true
           cargo metadata --locked --format-version 1 --filter-platform x86_64-pc-windows-msvc --manifest-path packages/frameviz-host-tauri/src-tauri/Cargo.toml | Set-Content -Encoding utf8NoBOM "$env:RUNNER_TEMP/cargo.json"
           python scripts/release/collect_macos_licenses.py --metadata "$env:RUNNER_TEMP/cargo.json" --resources "$env:RUNNER_TEMP/notices"
-          python -m zipfile -c "$env:RUNNER_TEMP/ThirdPartyNotices.zip" "$env:RUNNER_TEMP/notices"
+          python -c "import sys,pathlib,zipfile; r=pathlib.Path(sys.argv[1]); z=zipfile.ZipFile(r/'ThirdPartyNotices.zip','x',zipfile.ZIP_DEFLATED,strict_timestamps=False); files=[p for p in (r/'notices').rglob('*') if p.is_file()]; [z.write(p,p.relative_to(r)) for p in files]; z.close(); assert len(files)>100 and not zipfile.ZipFile(r/'ThirdPartyNotices.zip').testzip()" "$env:RUNNER_TEMP"
           $resources = @{}
           $resources["$env:RUNNER_TEMP/ThirdPartyNotices.zip"] = "ThirdPartyNotices.zip"
           @{build=@{beforeBuildCommand='node --version'}; bundle=@{resources=$resources}} | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8NoBOM "$env:RUNNER_TEMP/built-viewer.json"
