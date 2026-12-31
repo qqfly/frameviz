@@ -58,6 +58,11 @@ function parents(frame: Node3) {
   return chain;
 }
 const handle = (f: Node3) => f.userData.sceneNodeHandle as string;
+const treeIndent = 7;
+const maxIndentLevels = 12;
+const treeParent = (f: Node3) => f.parent?.userData.sceneNodeHandle ? f.parent : null;
+const handleOrder = new Intl.Collator('en', {numeric: true});
+const compareHandles = (a: Node3, b: Node3) => handleOrder.compare(handle(a), handle(b));
 
 /** All temporary graphics live outside Three's scene, including the hit marker. */
 export class Inspector {
@@ -137,6 +142,7 @@ export class Inspector {
 
   private fields = new Map<string, HTMLElement>();
   private rows = new Map<string, HTMLElement>();
+  private ordinals = new Map<string, string>();
   private folded = new Set<string>();
   private guest = false;
   private trusted = false;
@@ -242,6 +248,7 @@ export class Inspector {
     this.select();
     this.list.replaceChildren();
     this.rows.clear();
+    this.ordinals.clear();
     this.folded.clear();
     this.failures.hidden = true;
     this.clearFilters();
@@ -257,8 +264,24 @@ export class Inspector {
     return this.trusted || !this.guest || (f.visible && parents(f).every(p => p.visible));
   }
 
-  private name(f: Node3) {
+  private name(f: Node3): string {
     return ((this.trusted || !this.guest) && f.userData.label) || f.userData.kind+' · '+handle(f);
+  }
+
+  // Use the complete accessible sibling set, before folding or filtering.
+  // These numbers are display hints only. Selection and references use handles.
+  private numberSiblings(siblings: Node3[]) {
+    if (siblings.length < 2 || (this.guest && !this.trusted)) return;
+    const groups = new Map<string, Node3[]>();
+    for (const f of siblings) {
+      const name = this.name(f);
+      if (!groups.has(name)) groups.set(name, []);
+      groups.get(name)!.push(f);
+    }
+    for (const group of groups.values()) {
+      if (group.length < 2) continue;
+      group.forEach((f, i) => this.ordinals.set(handle(f), `${i+1}/${group.length}`));
+    }
   }
 
   private toggle() {
@@ -300,7 +323,20 @@ export class Inspector {
     failed.forEach((_, h) => { const f = frames.get(h); if (f && this.allowed(f)) count++; });
     this.failures.hidden = this.bar.hidden || !count || this.input.active;
     put(this.failures, this.t('020',{n:count}));
-    if (this.panel.hidden) {this.list.replaceChildren();this.rows.clear();return;}
+    this.ordinals.clear();
+    if (this.panel.hidden) {
+      this.list.replaceChildren();
+      this.rows.clear();
+      // Picking in the viewport can open Properties without opening the tree.
+      if (!this.active || (this.guest && !this.trusted)) return;
+      const parent = treeParent(this.active), name = this.name(this.active);
+      const matches: Node3[] = [];
+      for (const f of frames.values()) {
+        if (treeParent(f) === parent && this.name(f) === name) matches.push(f);
+      }
+      this.numberSiblings(matches.sort(compareHandles));
+      return;
+    }
     const q = this.search.value.trim().toLowerCase();
     const filtered = this.failedOnly || !!q;
     const focused = document.activeElement;
@@ -311,27 +347,41 @@ export class Inspector {
     const children = new Map<Node3 | null, Node3[]>();
     frames.forEach(f => {
       if (!this.allowed(f)) return;
-      const key = f.parent?.userData.sceneNodeHandle ? f.parent : null;
+      const key = treeParent(f);
       if (!children.has(key)) children.set(key, []);
       children.get(key)!.push(f);
     });
-    const order=new Intl.Collator('en',{numeric:true});
-    for(const siblings of children.values())siblings.sort((a,b)=>order.compare(handle(a),handle(b)));
+    for (const siblings of children.values()) {
+      this.numberSiblings(siblings.sort(compareHandles));
+    }
     const fragment = document.createDocumentFragment();
     const visit = (parent: Node3 | null, depth: number, hidden: boolean) => {
+      const start = this.rows.size;
+      let lastChild = start;
       for (const f of children.get(parent) ?? []) {
         const h = handle(f);
         const text = this.name(f);
+        const ordinal = this.ordinals.get(h);
+        const label = ordinal ? `${text} ${ordinal}` : text;
         const branch = children.has(f);
         const folded = this.folded.has(h);
-        if ((!this.failedOnly || failed.has(h)) && [text,h,f.userData.kind].join(' ').toLowerCase().includes(q)) {
+        const matches = !q || [text,h,f.userData.kind].join(' ').toLowerCase().includes(q)
+          || (ordinal && label.toLowerCase().includes(q));
+        if ((!this.failedOnly || failed.has(h)) && matches) {
+          lastChild = this.rows.size;
           const row = document.createElement('div');
           fragment.append(row);
           this.rows.set(h, row);
           row.dataset.testid = 'inspect-row';
           row.dataset.handle = h;
           row.className = 'fv-row';
-          row.style.paddingLeft = Math.min(filtered ? 0 : depth * 11, 100)+(branch&&!filtered?0:20) + 'px';
+          const indent = filtered ? 0 : Math.min(depth, maxIndentLevels) * treeIndent;
+          const inset = filtered || branch ? 0 : depth ? 10 : 20;
+          row.style.paddingLeft = indent + inset + 'px';
+          if (!filtered && depth > 0 && depth <= maxIndentLevels) {
+            row.style.setProperty('--fv-parent-x', indent - treeIndent + 10 + 'px');
+            row.classList.add(branch ? 'fv-branch' : 'fv-leaf');
+          }
           row.setAttribute('aria-current', String(f === this.active));
           if (branch && !filtered) {
             const exp = button(row, folded ? '▸' : '▾', () => {
@@ -342,8 +392,9 @@ export class Inspector {
           }
           const main = button(row, '', () => this.select(f));
           element('span', main).textContent = text;
+          if (ordinal) element('span', main, 'fv-ordinal').textContent = ordinal;
           main.className = 'fv-name';
-          main.title=text;
+          main.title=label;
           main.onkeydown=e=>{if(e.key==='ContextMenu'||(e.shiftKey&&e.key==='F10')){e.preventDefault();this.select(f);this.details()}};
           const icon=(id:string,svg:string)=>{
             const badge=element('span',main,'fv-icon','status-'+id);
@@ -357,6 +408,12 @@ export class Inspector {
           row.oncontextmenu = e => { e.preventDefault(); this.select(f); this.details(); };
         }
         if (branch && (filtered || !folded)) visit(f, depth+1, hidden || !f.visible);
+      }
+      // A single stem ends at the last direct child, above its descendants.
+      if (parent && !filtered && depth <= maxIndentLevels) {
+        const row = this.rows.get(handle(parent))!;
+        row.style.setProperty('--fv-stem-x', (depth - 1) * treeIndent + 10 + 'px');
+        row.style.setProperty('--fv-stem', (lastChild - start + 0.5) * 100 + '%');
       }
     };
     visit(null,0,false);
@@ -389,6 +446,7 @@ export class Inspector {
     this.mark.hidden = true;
     this.sample.textContent = this.title.textContent = this.current.textContent = '';
     this.compact.hidden = !frame;
+    this.current.title='';
     this.title.title='';
     this.quick.hidden=true;this.nextLayout=0;
     if (!frame) {
@@ -400,7 +458,7 @@ export class Inspector {
     }
     const h = handle(frame);
     this.rows.get(h)?.setAttribute('aria-current','true');
-    put(this.current, this.name(frame) + ' · ' + h);
+    if (this.panel.hidden) this.invalidate();
     const obj = this.src.objects.get(h);
     if (obj && hit?.point_world) this.anchor = obj.worldToLocal(new THREE.Vector3().fromArray(hit.point_world));
     const key = frame.userData.kind === 'instances' ? 'instance_index' : 'point_index';
@@ -500,8 +558,11 @@ export class Inspector {
     const r = this.reading;
     const stale = this.expired();
     const t=this.t;
-    put(this.title,t('036',{name:this.name(f)}));this.title.title=this.title.textContent!;
-    put(this.current,this.name(f));
+    const ordinal = this.ordinals.get(h);
+    const name = ordinal ? `${ordinal} · ${this.name(f)}` : this.name(f);
+    put(this.title,t('036',{name}));this.title.title=this.title.textContent!;
+    put(this.current,name);
+    this.current.title = name;
     const group=(id:string,show:boolean)=>{
       let section=this.groups.get(id);
       if(!section){

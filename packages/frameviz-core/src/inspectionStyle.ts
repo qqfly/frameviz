@@ -19,10 +19,15 @@ export const inspectionStyle = `
 .fvi .fv-accent,.fvi [data-testid=inspect-focus]:enabled{color:var(--fv-panel);background:var(--fv-accent)}
 .fvi .fv-warn,.fvi .fv-icon[data-testid=status-016]{color:var(--fv-warn)}
 .fvi .fv-list{overflow:auto;min-height:46px;scrollbar-width:thin}
-.fvi .fv-row{border-radius:6px;height:26px;gap:0}
+.fvi .fv-row{position:relative;border-radius:6px;height:26px;gap:0}
+.fvi .fv-row::before,.fvi .fv-branch::after,.fvi .fv-leaf::after{content:"";position:absolute;pointer-events:none;background:var(--fv-line)}
+.fvi .fv-row::before{left:var(--fv-stem-x);top:100%;height:var(--fv-stem,0);width:1px;z-index:1}
+.fvi .fv-branch::after,.fvi .fv-leaf::after{left:var(--fv-parent-x);top:50%;width:4px;height:1px}
+.fvi .fv-leaf::after{width:6px}
 .fvi .fv-row[aria-current=true]{background:var(--fv-tint);color:var(--fv-accent)}
 .fvi .fv-row button{background:none;height:26px;min-height:0;padding:2px;width:20px}
 .fvi .fv-name{flex:1;min-width:0;text-align:left}
+.fvi .fv-ordinal{flex:none;border:1px solid var(--fv-line);border-radius:5px;padding:0 4px;font:600 11px/16px system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .fvi .fv-icon{flex:none;width:15px;height:15px;color:var(--fv-muted);margin-right:4px}
 .fvi small{font-size:11px;display:block;color:var(--fv-muted)}
 .fvi .fv-head{position:sticky;top:-10px;padding:5px 0;background:var(--fv-panel);z-index:1;border-bottom:1px solid var(--fv-line);cursor:grab;touch-action:none;user-select:none}

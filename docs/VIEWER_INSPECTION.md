@@ -8,6 +8,8 @@ In the standard Viewer, press **H** to open or close shortcut help when shortcut
 
 The orientation guide is passive. Open the collapsed scene tree and click a row to select. Right-click or use Properties to open the card. Drag its title to move it or double-click to reset. Scroll the parent chain in Technical details by dragging or using arrows, Home and End.
 
+Branch lines connect parents to children. In the FR3 example, search for `fr3_link7 visual` to see two meshes with the same name under one link. Search for `fr3_link7 visual 2/2` to find the second one. Filtering and folding preserve these numbers. Adding, removing or renaming objects can change them. Use handles in code.
+
 ## Why can’t I see the robot?
 
 1. Open the scene tree **on the affected page**. Search by name, handle or type. Try `loaded_mesh` for an unnamed model. Right-click its row, or select the row and choose **Properties**. You can also start with **Failed to load**. If several models failed, use the parent path to find the right station.
