@@ -23,6 +23,8 @@ cmake --build tools --parallel 3
 hello="$PWD/consumer/bin/01_basic_primitives/hello_world"
 if test "$RUNNER_OS" = macOS;then
   test "$(uname -m)" = arm64
+  python -m pip install playwright
+  python -m playwright install --only-shell chromium
   swiftc "$r/driver/tests/installed-release/macwin.swift" -o "$BUILD/macwin"
   python -m frameviz install-host --path "$r"/packages/*macos-arm64-desktop.tar.xz
   app="$(find "$FRAMEVIZ_HOME" -type d -name FrameViz.app -prune |head -1)"
@@ -37,7 +39,7 @@ else
   mkdir -m 700 "$XDG_RUNTIME_DIR"
   python -u "$r/driver/tests/installed-release/installed.py" standalone
   python -m frameviz install-host --path "$r"/packages/*linux-x86_64-standalone.tar.xz
-  python -m frameviz install-host --path "$r"/packages/*linux-x86_64-desktop.tar.xz
+  xvfb-run -a python -m frameviz install-host --path "$r"/packages/*linux-x86_64-desktop.tar.xz
   xvfb-run -a -s "-screen 0 1280x900x24" python -u "$r/driver/tests/installed-release/installed.py" native
   sudo apt-get install -y "$r"/packages/*.deb
   cmp /usr/bin/frameviz-server sdk/bin/frameviz-server

@@ -11,49 +11,6 @@ env:
   PYTHONUTF8: '1'
   PYTHONUNBUFFERED: '1'
 jobs:
-  linux:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: driver
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.PRODUCT }}
-          path: product
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Fetch hash-pinned release inputs from the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python driver/tests/installed-release/get.py linux-x86_64-standalone runtime-assets
-
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 53028416154
-          name: deb
-          path: deb/
-      - uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: 53028416154
-          name: sdk-ubuntu-22.04
-          path: ubuntu/
-      - name: Assemble and audit the final SDK and platform wheel
-        run: |
-          python -m pip install wheel packaging auditwheel
-          (cd deb && sha256sum -c SHA256SUMS)
-          python driver/tests/installed-release/linux.py
-      - uses: actions/upload-artifact@v4
-        with:
-          name: jammy
-          path: out/
-          if-no-files-found: error
   apple:
     runs-on: macos-15
     timeout-minutes: 20
@@ -82,7 +39,6 @@ jobs:
           name: apple-window
           path: ${{ runner.temp }}/logs/view-*.png
   ubuntu:
-    needs: linux
     strategy:
       fail-fast: false
       matrix:
@@ -109,6 +65,8 @@ jobs:
 
       - uses: actions/download-artifact@v4
         with:
+          github-token: ${{ github.token }}
+          run-id: 53029935585
           name: jammy
           path: packages/
       - run: |
