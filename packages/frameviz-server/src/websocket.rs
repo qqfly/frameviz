@@ -31,7 +31,9 @@ use crate::RegisteredViewer;
 use crate::version::{compatible, client_version_error};
 
 
-pub const PROTOCOL_VERSION: &str = "0.6.0";
+mod shares;
+
+pub const PROTOCOL_VERSION: &str = "0.7.0";
 static DISPATCH: Lazy<Mutex<()>> = Lazy::new(|| Mutex::new(()));
 
 const BUFFER_UPLOAD_TIMEOUT_MS: u64 = 2000;
@@ -87,6 +89,7 @@ pub fn sdk_owner_release() -> Option<watch::Receiver<bool>> {
 }
 
 pub struct ServerDiagnostics {
+    sharing: (String, Option<String>),
     log_writer: Option<LogWriter>,
     log_path: Option<PathBuf>,
     discovery_path: Option<PathBuf>,
@@ -96,6 +99,12 @@ pub struct ServerDiagnostics {
 }
 
 impl ServerDiagnostics {
+    /// Select before accepting any connections. Unknown policies deny requests.
+    pub fn with_sharing(mut self, policy: &str, manager: Option<String>) -> Self {
+        self.sharing = (policy.into(), manager);
+        self
+    }
+
     /// A loopback control listener already bound by this desktop process.
     pub fn with_control_port(mut self, port: Option<u16>) -> Self {
         self.control_port = port;
@@ -141,7 +150,7 @@ pub fn build_diagnostics(port: u16) -> ServerDiagnostics {
         discovery_path,
         http_port: None,
         control_port: None,
-        owner_release: None,
+        owner_release: None, sharing: ("development".into(), None),
     }
 }
 
@@ -163,6 +172,7 @@ const CLIENT_QUEUE_MESSAGES: usize = 32;
 // Allow a full Host scene (512 MiB of raw buffers) plus its metadata.
 const CLIENT_QUEUE_BYTES: usize = 640 * 1024 * 1024;
 
+#[derive(Clone)]
 struct BufferTransfer {
     id: String,
     descriptor: Option<BufferSnapshot>,
@@ -247,6 +257,8 @@ struct ClientState {
     sender: ClientSender,
     pending_upload: Option<PendingUpload>,
     authenticated: bool,  // P0-2: Track authentication status
+    ended: Arc<std::sync::atomic::AtomicBool>,
+    snapshot_end: bool,
     viewer_initialized: bool,
     camera_v2: bool,
     model_status: bool,
@@ -268,6 +280,8 @@ struct LanGrant {
 
 mod bindings;
 mod model_status;
+#[cfg(target_os = "macos")]
+pub use bindings::native_activity;
 pub use bindings::{native_child_closed, native_view_key};
 
 struct ServerState {
@@ -290,6 +304,9 @@ struct ServerState {
     port: u16,
     auth_token: String,  // P0-2: Authentication token
     lan_endpoint: Option<(String, u16)>,
+    shares: shares::Shares,
+    policy: String,
+    manager: Option<String>,
     lan_grants: HashMap<String, LanGrant>,
     viewer_registry: HashMap<String, RegisteredViewer>,  // Viewer name -> info
 }
@@ -316,6 +333,9 @@ impl ServerState {
             port,
             auth_token: generate_auth_token(),
             lan_endpoint: None,
+            policy: diagnostics.sharing.0,
+            manager: diagnostics.sharing.1,
+            shares: Default::default(),
             lan_grants: HashMap::new(),
             viewer_registry: HashMap::new(),
         }
@@ -330,9 +350,12 @@ impl ServerState {
     }
 
     fn remove_client(&mut self, id: usize) {
+        self.bindings.native.remove(&id);
+        self.shares.clients.remove(&id);
+        self.shares.dynamic.remove(&id);
         if let Some(client) = self.clients.remove(&id) {
             self.model_queries.retain(|_, query| query.requester != id);
-            if let Some(view) = client.view_id.as_deref().filter(|_| client.viewer_initialized) {
+            if let Some(view) = client.view_id.as_deref().filter(|_| client.viewer_initialized && !client.read_only) {
                 self.publish_viewer_status(view, client.scene_id.as_deref());
             }
             let views: Vec<_> = self.captures.iter().filter(|(_, (owner,_))| *owner == id)
@@ -359,7 +382,7 @@ impl ServerState {
         client.sender.cancel.send_replace(true);
         // Publish while holding the state lock. A replacement can authenticate
         // before the cancelled connection's reader task finishes.
-        if let Some(view) = client.view_id.clone().filter(|_| client.viewer_initialized) {
+        if let Some(view) = client.view_id.clone().filter(|_| client.viewer_initialized && !client.read_only) {
             let scene = client.scene_id.clone();
             self.publish_viewer_status(&view, scene.as_deref());
         }
@@ -382,7 +405,7 @@ impl ServerState {
 
     fn viewer_ready(&self, view: &str) -> bool {
         self.clients.values().any(|client|
-            client.view_id.as_deref() == Some(view) && self.viewer_has_snapshot(client))
+            !client.read_only && client.view_id.as_deref() == Some(view) && self.viewer_has_snapshot(client))
     }
 
     fn publish_viewer_status(&mut self, view: &str, former_scene: Option<&str>) {
@@ -448,7 +471,7 @@ async fn wait_for_managed_shutdown(
     loop {
         {
             let mut guard = state.lock().await;
-            if guard.clients.is_empty() {
+            if guard.clients.values().all(|c| c.read_only) {
                 // Decide and close admission under the same lock used to
                 // register a connection, so a new client cannot race shutdown.
                 guard.closing = true;
@@ -495,6 +518,9 @@ pub async fn run_server_with_lan(
         return Err("Cannot resolve the standalone Host state directory".into());
     }
     let (log_tx, mut log_rx) = mpsc::unbounded_channel::<LogEntry>();
+    if diagnostics.sharing.0 != "development" && lan.is_some() {
+        return Err("Restricted sharing forbids persistent LAN".into());
+    }
     let mut initial = ServerState::new(Host::new(Some(log_tx)), diagnostics, port);
     if let Some(endpoint) = &lan {
         initial.lan_endpoint = Some((endpoint.http_origin.clone(), endpoint.listener.local_addr()?.port()));
@@ -567,7 +593,7 @@ pub async fn run_server_with_lan(
                 };
                 let state_clone = state.clone();
                 tokio::spawn(async move {
-                    if let Err(err) = handle_connection(stream, state_clone, None).await {
+                    if let Err(err) = handle_connection(stream, state_clone, None, false).await {
                         // Skip logging for handshake failures (normal for port probes)
                         let err_str = err.to_string();
                         if !err_str.contains("handshake") && !err_str.contains("Handshake") {
@@ -586,14 +612,15 @@ pub async fn run_server_with_lan(
                 let state_clone = state.clone();
                 let origin = lan.as_ref().map(|endpoint| endpoint.http_origin.clone());
                 tokio::spawn(async move {
-                    let _ = handle_connection(stream, state_clone, origin).await;
+                    let _ = handle_connection(stream, state_clone, origin, false).await;
                 });
             }
         }
     }
 
     {
-        let guard = state.lock().await;
+        let mut guard = state.lock().await;
+        guard.prune(|_,_| true);
         if let Some(path) = &guard.discovery_path {
             for candidate in [path.clone(), discovery_record_path(path, port)] {
                 if discovery_record_owned(&candidate, port, &guard.auth_token) {
@@ -624,7 +651,7 @@ impl Drop for ConnectionGuard {
     }
 }
 
-async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin: Option<String>) -> Result<(), String> {
+async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin: Option<String>, dynamic: bool) -> Result<(), String> {
     let read_only = remote_origin.is_some();
     let info = Arc::new(std::sync::Mutex::new(ClientHello::default()));
     let info_clone = info.clone();
@@ -635,6 +662,9 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
         ..WebSocketConfig::default()
     });
     let handshake = accept_hdr_async_with_config(stream, move |req: &Request, resp: Response| {
+        if dynamic && !req.headers().contains_key("origin") {
+            return Err(tokio_tungstenite::tungstenite::http::Response::builder().status(403).body(Some("Origin required".into())).unwrap());
+        }
         if let Some(origin) = req.headers().get("origin") {
             let allowed = origin.to_str().ok().is_some_and(|origin| {
                 if let Some(expected) = &remote_origin { return origin == expected; }
@@ -664,6 +694,7 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
     let (queue, receiver) = mpsc::channel(CLIENT_QUEUE_MESSAGES);
     let (cancel, mut cancelled) = tokio::sync::watch::channel(false);
     let sender = ClientSender { queue, cancel, budget: Arc::new(Semaphore::new(CLIENT_QUEUE_BYTES)) };
+    let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
     let client_id = {
         let mut state_guard = state.lock().await;
         if state_guard.closing {
@@ -674,6 +705,11 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
             return Err("Client limit reached".into());
         }
         let id = state_guard.next_id();
+        if hello.mac_webview && !read_only && hello.client_type == ClientType::Viewer {
+            if let Some(view) = hello.view_id.as_deref() {
+                state_guard.bindings.track_native(id, view);
+            }
+        }
         state_guard.clients.insert(
             id,
             ClientState {
@@ -684,7 +720,7 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
                 scene_refs: HashSet::new(),
                 sender: sender.clone(),
                 pending_upload: None,
-                authenticated: false,
+                authenticated: false, ended: ended.clone(), snapshot_end: false,
                 viewer_initialized: false, camera_v2: false, model_status: false, camera_input_since: 0,
                 read_only,
             },
@@ -711,6 +747,7 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
     let (mut ws_sender, mut ws_receiver) = ws_stream.split();
     let mut outgoing = receiver;
 
+    if dynamic { state.lock().await.shares.dynamic.insert(client_id); }
     let mut reader_cancelled = sender.cancel.subscribe();
     let writer_state = state.clone();
     let auth_deadline = time::Instant::now() + Duration::from_secs(5);
@@ -718,7 +755,15 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
         loop {
             let (packet, _permit) = tokio::select! {
                 biased;
-                _ = cancelled.changed() => break,
+                _ = cancelled.changed() => {
+                    // Only emit a terminal close between packets. Never flush a partial transfer.
+                    if ended.load(std::sync::atomic::Ordering::Acquire) {
+                        use tokio_tungstenite::tungstenite::protocol::{CloseFrame,frame::coding::CloseCode};
+                        let close = Message::Close(Some(CloseFrame {code: CloseCode::Library(4003),reason:"Share ended".into()}));
+                        let _ = time::timeout(Duration::from_millis(100),ws_sender.send(close)).await;
+                    }
+                    break;
+                }
                 message = outgoing.recv() => match message {
                     Some(packet) => packet,
                     None => break,
@@ -759,6 +804,11 @@ async fn handle_connection(stream: TcpStream, state: SharedState, remote_origin:
         }
     }
 
+    if dynamic && *reader_cancelled.borrow() {
+        if let Some(writer) = connection.writer.as_mut() {
+            let _ = time::timeout(Duration::from_millis(120), writer).await;
+        }
+    }
     // A transport disconnect (including page refresh) does not destroy a view.
     // A pending native child close can now complete if this was the final page.
     let _dispatch = DISPATCH.lock().await;
@@ -803,14 +853,9 @@ async fn handle_text_message(state: &SharedState, client_id: usize, text: String
             if msg_type == "auth" {
                 if let Some(token) = parsed.get("token").and_then(|v| v.as_str()) {
                     let allowed = {
-                        let guard = state.lock().await;
+                        let mut guard = state.lock().await;
                         if read_only {
-                            guard.clients.get(&client_id)
-                                .filter(|client| client.client_type == ClientType::Viewer)
-                                .and_then(|client| client.view_id.as_ref())
-                                .is_some_and(|view| guard.lan_grants.get(view).is_some_and(|grant|
-                                    guard.view_to_scene.get(view) == Some(&grant.scene)
-                                        && same_token(token, &grant.token)))
+                            guard.authorize_guest(client_id, token)
                         } else {
                             same_token(token, &guard.auth_token)
                         }
@@ -821,6 +866,7 @@ async fn handle_text_message(state: &SharedState, client_id: usize, text: String
                             let mut state_guard = state.lock().await;
                             if let Some(client) = state_guard.clients.get_mut(&client_id) {
                                 client.authenticated = true;
+                                client.snapshot_end = read_only && parsed["snapshot_end"] == true;
                                 client.camera_v2 = parsed["camera_view_v2"].as_bool() == Some(true);
                                 client.model_status = parsed["model_status"].as_bool() == Some(true);
                             }
@@ -844,7 +890,7 @@ async fn handle_text_message(state: &SharedState, client_id: usize, text: String
                         client.scene_id = Some(scene_id.clone());
                     }
                 }
-                if send_init_and_snapshot(state, client_id, &view_id, &scene_id).await.is_ok() {
+                if send_init_and_snapshot(state, client_id, &view_id, &scene_id).await.is_ok() && !read_only {
                     broadcast_event_to_protocol(state, "viewer_ready", json!({ "view_id": view_id, "scene_id": scene_id })).await;
                 }
             } else if !read_only {
@@ -1100,6 +1146,17 @@ async fn handle_protocol_command(state: &SharedState, client_id: usize, mut comm
         return;
     }
 
+    if matches!(name.as_str(), "share_readonly" | "list_shares" | "revoke_share") {
+        let result = state.lock().await.manage(state, &command);
+        return match result {
+            Ok(value) => send_ok_response(state, client_id, &command.id, value).await,
+            Err(e) => send_error_response(state, client_id, &command.id, &e.code, &e.message).await,
+        };
+    }
+    if name == "get_sharing_policy" {
+        let policy = state.lock().await.policy.clone();
+        return send_ok_response(state, client_id, &command.id, json!({"policy":policy})).await;
+    }
     if name == "get_lan_view_link" {
         let result = {
             let mut guard = state.lock().await;
@@ -1263,6 +1320,17 @@ async fn handle_protocol_command(state: &SharedState, client_id: usize, mut comm
                 handle_mapping_updates(state, client_id, &command, &result).await;
                 forward_sync_to_viewers(state, &command, &result, target_scene_id.as_deref(), target_view_id.as_deref()).await;
             }
+            #[cfg(target_os = "macos")]
+            if name == "get_camera_pose" {
+                if let Some(view) = target_view_id.as_deref() {
+                    let guard = state.lock().await;
+                    for (&id, client) in &guard.clients {
+                        if !client.read_only && client.view_id.as_deref() == Some(view) && guard.viewer_has_snapshot(client) {
+                            guard.bindings.notify_native(view, id);
+                        }
+                    }
+                }
+            }
             if let Some(event) = widget_event { broadcast_widget_change(state, event).await; }
         }
         Err(err) => {
@@ -1318,7 +1386,7 @@ fn present_view(state: &mut ServerState, label: &str, view: &str) -> Result<(Str
     for id in &ids {
         let client = state.clients.get_mut(id).unwrap();
         if client.view_id.as_deref() != Some(view) {
-            if let Some(previous) = client.view_id.take().filter(|_| client.viewer_initialized) {
+            if let Some(previous) = client.view_id.take().filter(|_| client.viewer_initialized && !client.read_only) {
                 previous_views.insert(previous);
             }
             client.viewer_initialized = false;
@@ -1714,6 +1782,7 @@ fn map_view_to_scene(state: &mut ServerState, view: &str, scene: &str) {
 }
 
 fn revoke_lan_view(state: &mut ServerState, view: &str) {
+    state.prune(|_, v| v == view);
     state.lan_grants.remove(view);
     for client in state.clients.values_mut() {
         if client.read_only && client.view_id.as_deref() == Some(view) {
@@ -1735,9 +1804,28 @@ fn lan_display_message(message: &Value) -> bool {
         "set_transform" | "set_object_transforms" | "set_parent" | "set_geometry_scale" |
         "set_color" | "set_alpha" | "set_visible" | "set_object_colors" | "set_object_alphas" |
         "set_object_visibilities" | "set_object_metadata" | "clone_object" | "remove_object" |
-        "remove_objects" | "clear_scene" | "destroy_scene" | "set_view_config" | "set_render_mode" |
+        "remove_objects" | "clear_scene" | "destroy_scene" | "set_environment" | "set_view_config" | "set_performance_mode" | "set_render_mode" |
         "set_keyboard_shortcuts"
     ))
+}
+
+fn redact_guest(value: &mut Value) {
+    match value {
+        Value::Object(map) => {
+            for field in ["tags","_target","_callback","manager_key","token","binding_epoch","view_key","scene_key"] {
+                map.remove(field);
+            }
+            // A URL containing credentials cannot be replayed safely without them.
+            if map.get("url").and_then(Value::as_str).is_some_and(|s|
+                s.contains(['?', '#']) || url::Url::parse(s).is_ok_and(|u|
+                    !u.username().is_empty() || u.password().is_some() || u.scheme()=="file")) {
+                map.insert("url".into(), json!("blocked.private"));
+            }
+            for child in map.values_mut() { redact_guest(child); }
+        }
+        Value::Array(values) => values.iter_mut().for_each(redact_guest),
+        _ => {}
+    }
 }
 
 async fn forward_sync_to_viewers(
@@ -1761,7 +1849,7 @@ async fn forward_sync_to_viewers(
         } else { Vec::new() };
         (guard.revision, buffers)
     };
-    let message = json!({
+    let mut message = json!({
         "revision": revision,
         "type": "sync",
         "command": command.name,
@@ -1770,13 +1858,20 @@ async fn forward_sync_to_viewers(
     });
     let lan_visible = lan_display_message(&message);
     let packet = Outbound::new(Vec::new(), buffers, Some(Message::Text(message.to_string())));
-    forward_to_viewers(state, packet, lan_visible, target_scene_id, target_view_id).await;
+    let guest = if lan_visible && state.lock().await.clients.values().any(|c| c.read_only) {
+        redact_guest(&mut message);
+        Some(Outbound::new(Vec::new(), packet.buffers.clone(), Some(Message::Text(message.to_string()))))
+    } else { None };
+    // Existing LAN pages mirror the owner's shortcuts. Timed invitations never do.
+    let legacy_only = command.name == "set_keyboard_shortcuts";
+    forward_to_viewers(state, packet, guest, legacy_only, target_scene_id, target_view_id).await;
 }
 
 async fn forward_to_viewers(
     state: &SharedState,
     packet: Arc<Outbound>,
-    lan_visible: bool,
+    guest: Option<Arc<Outbound>>,
+    legacy_only: bool,
     target_scene_id: Option<&str>,
     target_view_id: Option<&str>,
 ) {
@@ -1794,11 +1889,12 @@ async fn forward_to_viewers(
                 }
                 if client.read_only {
                     let view = client.view_id.as_deref()?;
-                    let grant = state_guard.lan_grants.get(view)?;
-                    if state_guard.view_to_scene.get(view) != Some(&grant.scene)
-                        || !lan_visible
+                    let bound = state_guard.view_to_scene.get(view)?;
+                    if !state_guard.guest_allowed(id, view, bound)
+                        || guest.is_none()
+                        || (legacy_only && state_guard.shares.dynamic.contains(&id))
                         || (target_scene_id.is_none() && target_view_id.is_none())
-                        || target_scene_id.is_some_and(|scene| scene != grant.scene) {
+                        || target_scene_id.is_some_and(|scene| scene != bound) {
                         return None;
                     }
                 }
@@ -1818,7 +1914,8 @@ async fn forward_to_viewers(
             .collect()
     };
     for id in recipients {
-        let _ = state_guard.enqueue_to_client(id, packet.clone());
+        let outgoing = if state_guard.clients[&id].read_only { guest.as_ref().unwrap() } else { &packet };
+        let _ = state_guard.enqueue_to_client(id, outgoing.clone());
     }
 }
 
@@ -1834,27 +1931,38 @@ async fn broadcast_event_to_protocol(state: &SharedState, name: &str, data: Valu
 }
 
 fn snapshot_packet(
-    state: &ServerState, view_id: &str, scene_id: &str, read_only: bool, presentation: &str,
+    state: &ServerState, view_id: &str, scene_id: &str, read_only: bool, trusted: bool, snapshot_end: bool, presentation: &str,
 ) -> Result<Arc<Outbound>, HostError> {
     let snapshot = state.host.build_scene_snapshot(scene_id)?;
     let binaries = collect_snapshot_binaries(state, &snapshot);
-    let view = state.host.view_snapshot(view_id);
-    let init = json!({"type":"init", "view_id":view_id, "scene_id":scene_id, "read_only":read_only});
+    let mut view = state.host.view_snapshot(view_id);
+    if read_only {
+        view["camera_view"] = state.host.camera_view(view_id)?;
+        if trusted {
+            // Only the world camera and optics belong to the shared presentation.
+            // Keep the browser's own input defaults, including its platform mouse preset.
+            view["camera_controls"] = json!({});
+            view["keyboard_shortcuts"] = json!(true);
+        }
+    }
+    let init = json!({"type":"init","trusted":trusted,"snapshot_end":snapshot_end, "view_id":view_id, "scene_id":scene_id, "read_only":read_only});
     let mut controls = view["camera_controls"].clone();
     if let Some(fov) = view["camera_view"]["projection"].get("fov") {
         controls["fov"] = fov.clone(); // Older 0.5 viewers apply the legacy snapshot fields.
     }
-    let message = json!({
+    let mut message = json!({
         "type":"scene_snapshot", "revision":state.revision, "presentation":presentation,
         "binding_epoch":state.target(view_id).map(|t| t["epoch"].clone()),
-        "scene_id":snapshot.scene_id, "objects":snapshot.objects, "buffers":snapshot.buffers,
+        "environment":snapshot.environment, "scene_id":snapshot.scene_id, "objects":snapshot.objects, "buffers":snapshot.buffers,
         "widgets":if read_only { Vec::new() } else { snapshot.widgets },
         "view_config":view["view_config"], "camera_controls":controls, "overlays":view["overlays"],
         "camera_pose":view["camera_pose"], "camera_view":view["camera_view"],
         "render_mode":view["render_mode"], "keyboard_shortcuts":view["keyboard_shortcuts"],
         "pick_config": if read_only { json!({}) } else { view["pick_config"].clone() },
     });
-    Ok(Outbound::new(vec![Message::Text(init.to_string()), Message::Text(message.to_string())], binaries, None))
+    if read_only { redact_guest(&mut message); }
+    let end = snapshot_end.then(|| Message::Text(json!({"type":"snapshot_end"}).to_string()));
+    Ok(Outbound::new(vec![Message::Text(init.to_string()), Message::Text(message.to_string())], binaries, end))
 }
 
 fn execute_protocol_command(
@@ -1884,7 +1992,7 @@ fn execute_protocol_command(
     if capture {
         let view = result["view_id"].as_str().unwrap();
         let scene = result["scene_id"].as_str().unwrap();
-        let packet = snapshot_packet(state, view, scene, false, "")?;
+        let packet = snapshot_packet(state, view, scene, false, false, false, "")?;
         let queued: usize = state.captures.values().map(|(_,packet)| packet.bytes).sum();
         if packet.bytes.saturating_add(queued) > CLIENT_QUEUE_BYTES {
             state.host.handle_command("destroy_view", &mut json!({"view_id":view}))?;
@@ -1898,6 +2006,12 @@ fn execute_protocol_command(
     }
     state.note_camera_command(command);
     state.record_command(client_id, command, &mut result);
+    // Still under the dispatch lock. Expose only the comparison value, never the keys.
+    if name == "get_display_state" {
+        if let Some(target) = command.args["view_id"].as_str().and_then(|v| state.target(v)) {
+            result["binding_epoch"] = target["epoch"].clone();
+        }
+    }
     if name == "get_scene_snapshot" { result["revision"] = json!(state.revision); }
     Ok(result)
 }
@@ -1924,7 +2038,7 @@ fn enqueue_view_snapshot(
             && c.view_id.as_deref() == Some(view_id) && c.scene_id.as_deref() == Some(scene_id))
         .ok_or_else(|| HostError::new("ERR_INVALID_SCOPE", "Authenticated viewer binding required"))?;
     let read_only = client.read_only;
-    if read_only && !guard.lan_grants.get(view_id).is_some_and(|grant| grant.scene == scene_id) {
+    if read_only && !guard.guest_allowed(client_id, view_id, scene_id) {
         return Err(HostError::new("ERR_FORBIDDEN", "LAN view link was revoked"));
     }
     if let Err(error) = check_camera_viewer(guard, client, view_id) {
@@ -1937,7 +2051,7 @@ fn enqueue_view_snapshot(
     let packet = if let Some((_, packet)) = guard.captures.get(view_id) {
         packet.clone()
     } else {
-        snapshot_packet(guard, view_id, scene_id, read_only, &presentation)?
+        snapshot_packet(guard, view_id, scene_id, read_only, guard.shares.dynamic.contains(&client_id), client.snapshot_end, &presentation)?
     };
     guard.enqueue_to_client(client_id, packet)
         .map_err(|_| HostError::new("ERR_VIEWER_DISCONNECTED", "Viewer cannot keep up with its scene"))?;
@@ -1945,7 +2059,7 @@ fn enqueue_view_snapshot(
         guard.bindings.presentations.insert(client_id, presentation);
         client.viewer_initialized = true;
         client.camera_input_since = guard.revision;
-        guard.publish_viewer_status(view_id, None);
+        if !read_only { guard.publish_viewer_status(view_id, None); }
     }
     Ok(())
 }
@@ -2047,6 +2161,9 @@ fn parse_command_envelope(value: &Value) -> Option<CommandEnvelope> {
 
 fn parse_client_hello(req: &Request) -> ClientHello {
     let mut hello = ClientHello::default();
+    // Lifecycle hint only. Authentication and origin checks are unchanged.
+    hello.mac_webview = cfg!(target_os = "macos") &&
+        req.headers().get("origin").is_some_and(|o| o == "tauri://localhost");
     if let Some(query) = req.uri().query() {
         for (key, value) in form_urlencoded::parse(query.as_bytes()) {
             match key.as_ref() {
@@ -2070,6 +2187,7 @@ fn parse_client_hello(req: &Request) -> ClientHello {
 
 #[derive(Default)]
 struct ClientHello {
+    mac_webview: bool,
     client_type: ClientType,
     view_id: Option<String>,
     browser_session: Option<String>,
@@ -2215,7 +2333,7 @@ fn write_discovery_file(
     }
 
     if let Some(http_port) = http_port {
-        println!("[FrameViz] Viewer URL: http://127.0.0.1:{http_port}/?ws_port={port}#token={auth_token}");
+        println!("[FrameViz] Viewer HTTP port {http_port}. Obtain your private URL from the SDK.");
     }
 
     Ok(())
@@ -2486,14 +2604,14 @@ mod backpressure_tests {
             client_type, view_id: view.map(str::to_owned), browser_session: view.map(str::to_owned),
             scene_id: view.map(|_| "original".into()), scene_refs: HashSet::new(),
             sender: ClientSender { queue, cancel, budget: Arc::new(Semaphore::new(CLIENT_QUEUE_BYTES)) },
-            pending_upload: None, authenticated: true, viewer_initialized: false, camera_v2: false, model_status: false, camera_input_since: 0, read_only: false,
+            pending_upload: None, authenticated: true, ended: Default::default(), snapshot_end: false, viewer_initialized: false, camera_v2: false, model_status: false, camera_input_since: 0, read_only: false,
         });
         (id, receiver, cancelled)
     }
 
     async fn check_reconnect_on_full_queue(remove_first: bool) {
         let diagnostics = ServerDiagnostics {
-            log_writer: None, log_path: None, discovery_path: None, http_port: None, control_port: None, owner_release: None,
+            log_writer: None, log_path: None, discovery_path: None, http_port: None, control_port: None, owner_release: None, sharing: ("development".into(), None),
         };
         let mut state = ServerState::new(Host::new(None), diagnostics, 0);
         let (sdk, mut events, _sdk_cancelled) = add_peer(&mut state, ClientType::Protocol, None);
@@ -2555,7 +2673,7 @@ mod backpressure_tests {
     #[tokio::test]
     async fn slow_lan_viewer_does_not_block_ordered_delivery() {
         let diagnostics = ServerDiagnostics {
-            log_writer: None, log_path: None, discovery_path: None, http_port: None, control_port: None, owner_release: None,
+            log_writer: None, log_path: None, discovery_path: None, http_port: None, control_port: None, owner_release: None, sharing: ("development".into(), None),
         };
         let mut state = ServerState::new(Host::new(None), diagnostics, 0);
         state.view_to_scene.insert("view".into(), "scene".into());
@@ -2570,7 +2688,7 @@ mod backpressure_tests {
                 scene_id: Some("scene".into()), scene_refs: HashSet::new(),
                 sender: ClientSender { queue, cancel, budget: Arc::new(Semaphore::new(CLIENT_QUEUE_BYTES)) },
                 pending_upload: None,
-                authenticated: true, viewer_initialized: true, camera_v2: false, model_status: false, camera_input_since: 0, read_only,
+                authenticated: true, ended: Default::default(), snapshot_end: false, viewer_initialized: true, camera_v2: false, model_status: false, camera_input_since: 0, read_only,
             });
             receivers.push((receiver, cancelled));
         }

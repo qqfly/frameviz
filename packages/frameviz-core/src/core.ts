@@ -1,3 +1,5 @@
+import {theme} from './ui.js';
+import { Inspector } from "./Inspector.js";
 import type { Projection } from './CameraProjection.js';
 import { WidgetPanel, type WidgetDefinition } from './WidgetPanel.js';
 import { restoreSceneObject } from './snapshot.js';
@@ -56,8 +58,8 @@ export class FrameVizCore {
   private widgetPanel?: WidgetPanel;
   private widgetPanelEnabled = false;
   private widgetPanelViewEnabled = true;
-  private environmentVisibility: { showGrid?: boolean; showAxes?: boolean } = {};
-  private environmentOverride: { showGrid?: boolean; showAxes?: boolean } = {};
+  private environmentVisibility: { showAxes?: boolean } = {};
+  private environmentOverride: { showAxes?: boolean } = {};
   private keyboardShortcutsEnabled = true;
   private viewKeyboardShortcutsEnabled = true;
   private keydownHandler?: (event: KeyboardEvent) => void;
@@ -68,6 +70,22 @@ export class FrameVizCore {
   private buffers = new Map<string, BufferEntry>();
   private pendingRenders: PendingRender[] = [];
   private deferredMutations = new Map<string, Array<[string, Record<string, unknown>]>>();
+  private viewDark = false;
+  private applyTheme() {
+    const dark = this.options.uiTheme ? this.options.uiTheme === 'dark' : this.viewDark;
+    if (this.options.container) theme(this.options.container, dark);
+    this.options.onTheme?.(dark);
+  }
+  setUiPreferences(uiTheme?: 'light'|'dark', locale?: 'en'|'zh') {
+    this.options.uiTheme = uiTheme;
+    this.applyTheme();
+    this.inspector?.language(locale);
+  }
+  private inspector?: Inspector;
+  setInspectionAccess(guest: boolean, connected = true, trusted = false): void {
+    this.inspector?.access(guest, connected, trusted);
+  }
+
   private pendingLoads = new Map<string, number>();
   private failedModels = new Map<string, string>();
   private modelBounds = new WeakMap<THREE.Object3D, THREE.Box3>();
@@ -75,6 +93,7 @@ export class FrameVizCore {
 
   constructor(options: FrameVizCoreOptions = {}) {
     this.options = options;
+    this.applyTheme();
     this.debug = options.debug === true;
     this.viewId = options.viewId;
     this.keyboardShortcutsEnabled = options.keyboardShortcuts !== false;
@@ -89,16 +108,16 @@ export class FrameVizCore {
         container: options.container,
         canvas: options.canvas,
         performanceMode: options.performanceMode,
-        background: options.background,
       });
-      const { showGrid, showAxes } = this.sceneManager.getEnvironment();
-      this.environmentVisibility = { showGrid, showAxes };
+      const { showAxes } = this.sceneManager.getEnvironment();
+      this.environmentVisibility = { showAxes };
       this.geometryFactory = new GeometryFactory();
       this.labelManager = new LabelManager();
       this.renderModeManager = new RenderModeManager();
       this.cameraController = new CameraController({
         camera: this.sceneManager.camera,
         pointer: this.sceneManager.pointer,
+        surfaceDepth: this.sceneManager.environment.surfaceDepth,
         domElement: this.sceneManager.renderer.domElement,
       });
       this.cameraController.setObjectsProvider(() => this.objects);
@@ -116,11 +135,29 @@ export class FrameVizCore {
         scene: this.sceneManager.scene,
         camera: this.sceneManager.camera,
         pointer: this.sceneManager.pointer,
+        surfaceDepth: this.sceneManager.environment.surfaceDepth,
         domElement: this.sceneManager.renderer.domElement,
         objects: this.objects,
         viewId: this.viewId,
         onEvent: (name, data) => this.emitEvent(name, data),
       });
+      const opt = options.inspection;
+      if (opt?.tree || opt?.axis) {
+        this.inspector = new Inspector(options.container, {...opt, locale: options.locale}, {
+          bounds: h => this.modelStatus(h).world_bounds,
+          scene: this.sceneManager, frames: this.frames, objects: this.objects,
+          view: () => this.viewId, failed: this.failedModels,
+          pending: h => this.pendingLoads.has(h) || this.pendingRenders.some(r => r.handle === h),
+          dragging: () => !!this.gizmoManager?.controls.dragging,
+          cameraReason: () => {
+            if (this.cameraMount) return "028";
+            const c = this.cameraController?.controls;
+            return c?.enabled && this.cameraController?.getConfig().zoom_enabled && c.enablePan && c.enableRotate ? "" : "029";
+          },
+          focus: handle => this.handleCommand("reset_camera", { mode: "fit_object", fit_handle: handle }),
+          hit: event => this.pickingManager?.hitAt(event) ?? null,
+        });
+      }
     }
 
     if (this.keyboardShortcutsEnabled) {
@@ -128,14 +165,13 @@ export class FrameVizCore {
     }
   }
 
-  setEnvironmentVisibilityOverride(override: { showGrid?: boolean; showAxes?: boolean }): void {
+  setEnvironmentVisibilityOverride(override: { showAxes?: boolean }): void {
     this.environmentOverride = override;
     this.applyEnvironmentVisibility();
   }
 
   private applyEnvironmentVisibility(): void {
     this.sceneManager?.setEnvironment({
-      showGrid: this.environmentOverride.showGrid ?? this.environmentVisibility.showGrid,
       showAxes: this.environmentOverride.showAxes ?? this.environmentVisibility.showAxes,
     });
   }
@@ -173,7 +209,7 @@ export class FrameVizCore {
   }
 
   setViewId(viewId: string | undefined): void {
-    if (this.viewId !== viewId) this.cameraViewDirty = false;
+    if (this.viewId !== viewId) { this.cameraViewDirty = false; this.inspector?.bindSnapshot(); this.inspector?.reset(); }
     this.viewId = viewId;
     this.pickingManager?.setViewId(viewId);
   }
@@ -215,6 +251,8 @@ export class FrameVizCore {
   }
 
   dispose(): void {
+    this.inspector?.dispose();
+    this.inspector = undefined;
     if (this.disposed) return;
     this.disposed = true;
     this.disableKeyboardShortcuts();
@@ -270,6 +308,7 @@ export class FrameVizCore {
   private enableKeyboardShortcuts(): void {
     if (this.keydownHandler || typeof window === "undefined") return;
     this.keydownHandler = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (!this.sceneManager || !this.cameraController) return;
       if (!this.areKeyboardShortcutsEnabled()) return;
 
@@ -350,13 +389,22 @@ export class FrameVizCore {
       "add_instances", "load_mesh", "add_text_3d",
     ].includes(name)) {
       this.createFrame(created, args, name === "add_node");
+      const data = this.frames.get(created)!.userData;
+      data.kind = name === "load_mesh" ? "loaded_mesh" : name === "add_text_3d" ? "text3d" : name.slice(4);
+      data.label = args.name;
+      this.inspector?.invalidate();
     }
 
     switch (name) {
-      case "add_node":
-      case "set_object_metadata":
-        // Metadata is authoritative on Host and accompanies interaction events.
+      case "add_node": return;
+      case "set_object_metadata": {
+        const frame = this.frames.get(args.handle as string);
+        if (frame && args.name !== undefined) {
+          frame.userData.label = args.name;
+          this.inspector?.invalidate();
+        }
         return;
+      }
       case "create_buffer": {
         const bufferId = (result as { buffer_id?: string }).buffer_id ?? (args.buffer_id as string);
         if (!bufferId) return;
@@ -653,7 +701,7 @@ export class FrameVizCore {
         this.failedModels.delete(handle);
         const model = args.baked_model
           ? new THREE.ObjectLoader().parseAsync(args.baked_model)
-          : this.meshLoader.load(url, { color: color ? [color[0], color[1], color[2]] : undefined });
+          : this.meshLoader.load(url, { managed: args.managed as Record<string, string> | undefined, color: color ? [color[0], color[1], color[2]] : undefined });
         model
           .then((obj) => {
             if (this.pendingLoads.get(handle) !== token) {
@@ -667,9 +715,12 @@ export class FrameVizCore {
             obj.userData.handle = handle;
             obj.userData.scene_id = args.scene_id;
             if (args.group_id) obj.userData.group_id = args.group_id;
+            this.sceneManager?.environment.loaded(obj);
             this.putDrawable(handle, obj);
             this.pendingLoads.delete(handle);
             this.replayDeferred(handle);
+            this.inspector?.invalidate();
+            this.options.onObjectCountChange?.();
             this.emitEvent('object_ready', { handle, view_id: this.viewId });
           })
           .catch((err) => {
@@ -681,7 +732,9 @@ export class FrameVizCore {
                 : err instanceof Error && err.message === 'A model resource failed to load'
                   ? 'Model resource unavailable' : 'Model loading failed';
               this.failedModels.set(handle, message);
-              this.emitEvent('object_failed', { handle, view_id: this.viewId, message });
+              this.inspector?.invalidate();
+              this.options.onObjectCountChange?.();
+            this.emitEvent('object_failed', { handle, view_id: this.viewId, message });
             }
           });
         return;
@@ -700,6 +753,7 @@ export class FrameVizCore {
         const parent = this.frameParent(result.parent ?? args.parent);
         if (!frame || !parent || parent === frame) return;
         parent.add(frame);
+        this.inspector?.invalidate();
         const drawable = this.objects.get(handle);
         if (drawable) parent.add(drawable);
         this.setFramePose(handle, { pose: result.pose ?? args.local_transform });
@@ -818,7 +872,7 @@ export class FrameVizCore {
         }
         const visible = Boolean(args.visible);
         const frame = this.frames.get(handle);
-        if (frame) frame.visible = visible;
+        if (frame && frame.visible !== visible) { frame.visible = visible; this.inspector?.invalidate(); }
         if (obj) {
           obj.visible = visible;
           (obj as THREE.Object3D & { userData: { userVisible?: boolean } }).userData.userVisible = visible;
@@ -830,6 +884,7 @@ export class FrameVizCore {
         return;
       }
       case "set_view": {
+        this.inspector?.cameraWrite();
         const view = (args.view as string) || "home";
         const fitAll = (args.fit_all as boolean | undefined) !== false;
         this.cameraController?.setView(view as any, fitAll, this.objects);
@@ -875,10 +930,14 @@ export class FrameVizCore {
         }
         return;
       }
+      case "set_environment":
+        this.sceneManager?.environment.apply(result as any, this.objects);
+        return;
       case "set_performance_mode": {
         const mode = (args.mode as 'performance' | 'balanced' | 'quality') || 'balanced';
-        if (!this.sceneManager) return;
+        if (!this.sceneManager || mode === this.sceneManager.performanceMode) return;
 
+        this.inspector?.reset();
         // Save current camera state before rebuilding
         let savedCameraState: { position: THREE.Vector3; target: THREE.Vector3; up: THREE.Vector3 } | null = null;
         if (this.cameraController) {
@@ -895,14 +954,7 @@ export class FrameVizCore {
 
         // Rebind CameraController to new canvas
         if (this.cameraController) {
-          this.cameraController.dispose();
-          this.cameraController = new CameraController({
-            camera: this.sceneManager.camera,
-            pointer: this.sceneManager.pointer,
-            domElement: newCanvas,
-          });
-          this.cameraController.setObjectsProvider(() => this.objects);
-          this.cameraController.setLocked(!!this.cameraMount);
+          this.cameraController.rebindCanvas(newCanvas);
           this.watchCameraView();
 
           // Restore camera state
@@ -937,6 +989,7 @@ export class FrameVizCore {
             scene: this.sceneManager.scene,
             camera: this.sceneManager.camera,
             pointer: this.sceneManager.pointer,
+            surfaceDepth: this.sceneManager.environment.surfaceDepth,
             domElement: newCanvas,
             objects: this.objects,
             viewId: this.viewId,
@@ -1117,22 +1170,23 @@ export class FrameVizCore {
         if (!this.sceneManager) return;
         const config = args.config as Record<string, unknown> | undefined;
         if (config) {
+          if (config.performance_mode) this.handleCommand("set_performance_mode", { mode: config.performance_mode });
+          this.inspector?.configure(config, args.snapshot === true);
+          if (typeof config.ui_theme === 'string') {
+            this.viewDark = config.ui_theme === 'dark';
+            this.applyTheme();
+          }
           if (typeof config.show_widgets === "boolean") {
             this.widgetPanelViewEnabled = config.show_widgets;
             this.setWidgetPanelEnabled(this.widgetPanelEnabled);
           }
           const axesLength = (config.axes_length ?? config.axes_size) as number | undefined;
           const axesRadius = config.axes_radius as number | undefined;
-          const showGrid = config.show_grid ?? config.show_ground;
-          if (typeof showGrid === "boolean") this.environmentVisibility.showGrid = showGrid;
           if (typeof config.show_axes === "boolean") this.environmentVisibility.showAxes = config.show_axes;
           this.applyEnvironmentVisibility();
           this.sceneManager.setEnvironment({
-            gridColor: config.grid_color as number[] | undefined,
-            gridSubColor: config.grid_sub_color as number[] | undefined,
             axesLength,
             axesRadius,
-            background: config.background as number[] | undefined,
           });
           const width = config.width as number | undefined;
           const height = config.height as number | undefined;
@@ -1146,14 +1200,9 @@ export class FrameVizCore {
         if (!this.sceneManager) return;
         const env = this.sceneManager.getEnvironment();
         (result as { config?: Record<string, unknown> }).config = {
-          show_grid: env.showGrid,
-          show_ground: env.showGround,
           show_axes: env.showAxes,
-          grid_color: env.gridColor,
-          grid_sub_color: env.gridSubColor,
           axes_length: env.axesLength,
           axes_radius: env.axesRadius,
-          background: env.background,
         };
         return;
       }
@@ -1172,6 +1221,7 @@ export class FrameVizCore {
         const roots = name === "remove_objects" ? args.handles as string[] : [args.handle as string];
         const handles = Array.isArray(result.removed) ? result.removed as string[] : this.subtreeHandles(roots);
         if (this.cameraMount && handles.includes(this.cameraMount.handle)) this.freezeCamera();
+        this.sceneManager?.environment.forgetProjections(handles);
         for (const handle of handles) this.removeDrawableAndFrame(handle);
         return;
       }
@@ -1217,6 +1267,10 @@ export class FrameVizCore {
           pose: { pos: source.position.toArray(), quat: source.quaternion.toArray() },
           geometry_scale: source.scale.toArray(),
         });
+        Object.assign(this.frames.get(handle)!.userData, {
+          kind: record?.object_type ?? original?.userData.kind, label: record?.name ?? args.name,
+        });
+        this.inspector?.invalidate();
         this.frames.get(handle)!.visible = source.userData.userVisible ?? source.visible;
         cloned.userData.handle = handle;
         cloned.userData.dataSeq = 1;
@@ -1226,12 +1280,14 @@ export class FrameVizCore {
           cloned.userData.group_id = groupId;
         }
         this.putDrawable(handle, cloned);
-        this.emitEvent('object_ready', { handle, view_id: this.viewId });
+        this.options.onObjectCountChange?.();
+            this.emitEvent('object_ready', { handle, view_id: this.viewId });
         return;
       }
       case "clear_scene": {
+        this.sceneManager?.environment.forgetProjections();
         if (this.cameraMount) this.freezeCamera();
-        this.clearSceneContents(!args.view_id || args.view_id === this.viewId);
+        this.clearSceneContents(!args.view_id || args.view_id === this.viewId, "content");
         return;
       }
       case "destroy_scene": {
@@ -1418,12 +1474,12 @@ export class FrameVizCore {
           throw new Error(`Model ${object.handle} has an image that cannot be embedded`);
         }
       }
-      const { url: _, ...data } = object.data;
+      const { url: _, managed: _files, ...data } = object.data;
       return { ...object, data: { ...data, baked_model: baked } };
     });
 
     return {
-      scene_id: snapshot.scene_id, objects, buffers, view_config: snapshot.view_config,
+      scene_id: snapshot.scene_id, environment: snapshot.environment, objects, buffers, view_config: snapshot.view_config,
       camera_pose: snapshot.camera_pose, camera_controls: snapshot.camera_controls,
       camera_view: snapshot.camera_view,
       render_mode: snapshot.render_mode, overlays: snapshot.overlays,
@@ -1479,7 +1535,9 @@ export class FrameVizCore {
     if (this.cameraMount) this.updateMountedCamera();
     else this.cameraController?.controls.update();
     this.sceneManager.updateClipPlanes(this.cameraController?.controls.target);
+    this.sceneManager.environment.update(this.objects);
     this.sceneManager.render();
+    this.inspector?.tick();
     this.renderModeManager?.cleanupHelpers(this.objects);
     if (this.cameraViewDirty) {
       this.cameraViewDirty = false;
@@ -1489,6 +1547,7 @@ export class FrameVizCore {
   }
 
   private applyCameraView(view: Record<string, unknown>): void {
+    this.inspector?.cameraWrite();
     const scene = this.sceneManager;
     const controller = this.cameraController;
     if (!scene || !controller) return;
@@ -1884,6 +1943,7 @@ export class FrameVizCore {
   }
 
   private removeDrawableAndFrame(handle: string): void {
+    this.inspector?.invalidate(handle);
     const bufferIds = [
       ...(this.objects.get(handle)?.userData.bufferIds ?? []),
       ...this.pendingRenders.filter(render => render.handle === handle).flatMap(render => render.bufferIds),
@@ -1917,8 +1977,18 @@ export class FrameVizCore {
     this.releaseUnusedBuffers(bufferIds);
   }
 
-  private clearSceneContents(clearOverlays = true): void {
+  /** Accepted snapshots replace a presentation, even with the same scene id. */
+  clearForSnapshot(binding?: string): void {
+    this.inspector?.bindSnapshot(binding);
+    if (this.cameraMount) this.freezeCamera();
+    this.clearSceneContents();
+  }
+
+  private clearSceneContents(clearOverlays = true, scope: "content" | "binding" = "binding"): void {
+    if (scope === "content") this.inspector?.clearContent();
+    else this.inspector?.reset();
     if (!this.sceneManager) return;
+    if (scope === "binding") this.sceneManager.environment.dispose();
     this.pickingManager?.forgetPick();
     for (const [handle, obj] of this.objects) {
       this.disposeObject(obj);

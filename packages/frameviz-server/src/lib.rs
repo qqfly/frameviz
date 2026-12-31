@@ -15,6 +15,7 @@
 //! ```
 
 mod host;
+mod environment;
 mod widgets;
 mod registry;
 pub mod version;
@@ -51,3 +52,4 @@ pub fn start(port: u16) -> ServerHandle {
 pub fn start_with_config(config: ServerConfig) -> ServerHandle {
     FrameVizServer::with_config(config).start()
 }
+pub mod language;

@@ -25,8 +25,8 @@ int main(int argc, char **argv) try {
   std::string line;
   if (mode == "load-dae") {
     auto source = Viz::connect(url, argv[2]);
-    auto normal = source->loadMesh(argv[3]);
-    auto scaled = source->loadMesh(argv[3], {0, 0, 0}, {0, 0, 0, 1}, {2, 3, 4});
+    auto normal = source->loadMesh(frameviz::WebUrl{argv[3]});
+    auto scaled = source->loadMesh(frameviz::WebUrl{argv[3]}, {0, 0, 0}, {0, 0, 0, 1}, {2, 3, 4});
     std::cout << json::array({normal, scaled}).dump() << std::endl;
     source->close();
     return 0;

@@ -64,7 +64,7 @@ def test_trajectory_samples_and_zero_error(tree_viz):
                          (20.5, "#21   dz +57.5"), (40, "#40   dz +160.0"), (80, "#80   dz +0.0")]:
         state = change(viz, "Sample", sample, text)
         objects = {o["name"]: o for o in state["objects"]}
-        z = [objects[name + " sample"]["world_transform"]["position"][2] for name in ("Plan", "Measured")]
+        z = [objects[name + " sample"]["world_transform"]["position"][2] for name in ("Planned", "Measured")]
         bar = objects["Height error"]
         assert bar["visible"] == (sample not in (0, 80))
         if bar["visible"]:

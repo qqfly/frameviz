@@ -1,0 +1,315 @@
+{
+  "fr3": {
+    "entry": "fr3.urdf",
+    "size": 27323953,
+    "sha": "da9da29f5602cf5af1d6a1c81d6f9ad6840ee7c8044a99b10bdbe32126b0abf1",
+    "members": {
+      "LICENSE": {
+        "size": 12926,
+        "sha": "4b25434e6ec2012e28a484f1d7924a0fd1a8bf232c2be2d50d584d299d04d6d6"
+      },
+      "NOTICE": {
+        "size": 581,
+        "sha": "13991525876741e3dc94c46e0afce111dc0a5c6156c89bbbefd06547b84738fd"
+      },
+      "SOURCE.txt": {
+        "size": 256,
+        "sha": "857c8a75e5ed40014d1730acb0fbd3f678bca253a7b89147b22822445c7d6027"
+      },
+      "arm.urdf": {
+        "size": 3538,
+        "sha": "03ef2d0392bf3c97108033441c0a0fed27822d7c73aca69a31b618722d39c532"
+      },
+      "finger.dae": {
+        "size": 52371,
+        "sha": "12c7bc9b55ffd0d1d0e3442d3e213ecc4fbebbced15259a20195af464f871fcd"
+      },
+      "fr3.urdf": {
+        "size": 4917,
+        "sha": "8a76ec9494e38257bc4175d45cf9c5dab52a4fb72bb2f5e9839253879726cc56"
+      },
+      "hand.dae": {
+        "size": 550371,
+        "sha": "1b50601d3157f810176aba6db7164d6bdb4ec8b6546a8a725baba2fa2a21c58a"
+      },
+      "link0-0.dae": {
+        "size": 3537642,
+        "sha": "0f786def92046472afa6c317fd687cf62fea9bd849754f09e6f6a45aa29dda1b"
+      },
+      "link0-1.dae": {
+        "size": 3550891,
+        "sha": "9d6a2cf954270beb25b262c16708e6c91ab02411b433ec77ccb3a13b8c65c19d"
+      },
+      "link1.dae": {
+        "size": 906843,
+        "sha": "5c5846eabc714aefc82ef051a4d09c4fc1c092bca6258b1290227345dd217fcb"
+      },
+      "link2.dae": {
+        "size": 921715,
+        "sha": "90a1bd38abdc53d0141719cd8e040f788db337b768a845bb6d53c5c52590498f"
+      },
+      "link3.dae": {
+        "size": 2475274,
+        "sha": "1c7a2a8124e39ad07096c0cce8461b0e650f6752900cfd777bf87c181e81749b"
+      },
+      "link4.dae": {
+        "size": 2533228,
+        "sha": "dd134cf13cdaced2b67739e4d9fe2ca011cc533936397d9f6303fc740424e2a2"
+      },
+      "link5.dae": {
+        "size": 3259292,
+        "sha": "cbcabd369e044eba3f1c2cab84b9ed2ebc1b2f424c6104ad9c5d7410e92fabfe"
+      },
+      "link6-0.dae": {
+        "size": 3015570,
+        "sha": "0be032c2c21608a0ba39ab2a6cdb1ce119953c4ce5051ef1482d0803a04f6f70"
+      },
+      "link6-1.dae": {
+        "size": 2247185,
+        "sha": "a1716d5e09c313cfaa088cbb5051e144c9fbd033ae2914541c670bd8c0af4403"
+      },
+      "link7-0.dae": {
+        "size": 1905560,
+        "sha": "f5e9cd8129602515ef3c1a6c3e3c09dd67011da90960283370883d4b0c641861"
+      },
+      "link7-1.dae": {
+        "size": 2344067,
+        "sha": "ccb3daa75b10b609ad25dcb03dfcafd514a0bf7f7aa1a48fcb3f9932ea1198e1"
+      }
+    },
+    "upstream": {
+      "repository": "https://github.com/frankarobotics/franka_description",
+      "revision": "7aeeddc449edf8d62b594f9e36a81da53e7796f9",
+      "files": {
+        "LICENSE": "4b25434e6ec2012e28a484f1d7924a0fd1a8bf232c2be2d50d584d299d04d6d6",
+        "NOTICE": "13991525876741e3dc94c46e0afce111dc0a5c6156c89bbbefd06547b84738fd",
+        "robots/fr3/fr3.urdf.xacro": "8f068b2f9093e36fe7dfb7dbb811eb77b86c2aa4215bb2624217784458031a89",
+        "robots/common/franka_robot.xacro": "5f9adfd8570b2f6fea16fb95fc1453f9a6ae2cb382dfd6d1deaf67efa62f90c2",
+        "robots/common/franka_arm.xacro": "3c19225fa490120bb0276faa83b5d8dedab56d21fc0b64a677d5c61136fde81e",
+        "robots/common/utils.xacro": "b6819d3530d760ae8f4a318348d0125f3a2ae67bf03bfc965060d8388fd060f7",
+        "end_effectors/common/franka_hand.xacro": "6edc70dc552caa2596f40695f17dec8afd4eb489d67e36e5d0327d3ee4705ed1",
+        "end_effectors/common/utils.xacro": "29043c9cbd7aa7e0359c1da12c220e78a8ba2467432381ba1975c6295e3e98cd",
+        "end_effectors/franka_hand/franka_hand_arguments.xacro": "496a3b356b31339edeac05f76e08f1a7a34b5794e81419b8c089db74b1942d2c",
+        "robots/fr3/kinematics.yaml": "44326830a6773dd6611cdf9947045eeb3276ea4e3ca47a05272816c862c8e386",
+        "robots/fr3/joint_limits.yaml": "42e999184f37689568b58f320d062859053f03c62c8b49bf00a00d69f20d7a65",
+        "meshes/robots/fr3/visual/link0.dae": "3c52a112d1610d645934945b80ea8d9bb3d1635f345098480a33a537bd43224e",
+        "meshes/robots/fr3/visual/link1.dae": "5c5846eabc714aefc82ef051a4d09c4fc1c092bca6258b1290227345dd217fcb",
+        "meshes/robots/fr3/visual/link2.dae": "90a1bd38abdc53d0141719cd8e040f788db337b768a845bb6d53c5c52590498f",
+        "meshes/robots/fr3/visual/link3.dae": "1c7a2a8124e39ad07096c0cce8461b0e650f6752900cfd777bf87c181e81749b",
+        "meshes/robots/fr3/visual/link4.dae": "dd134cf13cdaced2b67739e4d9fe2ca011cc533936397d9f6303fc740424e2a2",
+        "meshes/robots/fr3/visual/link5.dae": "cbcabd369e044eba3f1c2cab84b9ed2ebc1b2f424c6104ad9c5d7410e92fabfe",
+        "meshes/robots/fr3/visual/link6.dae": "907b16fea84931f4881174234065bb647700abf105b432c3ff65360e0ad5cf8b",
+        "meshes/robots/fr3/visual/link7.dae": "b9d05ac502ff269b1323705de811d07a8eb9920ce711b32ee0497bf16b74989b",
+        "meshes/robot_ee/franka_hand_white/visual/hand.dae": "1b50601d3157f810176aba6db7164d6bdb4ec8b6546a8a725baba2fa2a21c58a",
+        "meshes/robot_ee/franka_hand_white/visual/finger.dae": "12c7bc9b55ffd0d1d0e3442d3e213ecc4fbebbced15259a20195af464f871fcd"
+      }
+    }
+  },
+  "g1": {
+    "entry": "g1_29dof.urdf",
+    "size": 19175979,
+    "sha": "4dd5ce42b5b3ca81e6d61b4ce05c353918b8cbbb1e83f624cdc6a2b70897b5de",
+    "members": {
+      "LICENSE": {
+        "size": 1558,
+        "sha": "84aac59fd3246e3ddc49d1387644e8fcf43b0def4f0b9fe687f372e90446df2d"
+      },
+      "SOURCE.txt": {
+        "size": 175,
+        "sha": "d7c8cbbe57f6c713b064826a4c3d149439085a2f64d6fa577760b8e9ffc230c2"
+      },
+      "g1_29dof.urdf": {
+        "size": 35180,
+        "sha": "e1dc89366bf96aa33ba4ef211884f6d81320ddd2ac6f8b1ad82986e64008be31"
+      },
+      "meshes/head_link.STL": {
+        "size": 932784,
+        "sha": "005fb67fbd3eff94aa8bf4a6e83238174e9f91b6721f7111594322f223724411"
+      },
+      "meshes/left_ankle_pitch_link.STL": {
+        "size": 71184,
+        "sha": "d49e3abc6f5b12e532062cd575b87b5ef40cd2a3fc18f54a1ca5bba4f773d51d"
+      },
+      "meshes/left_ankle_roll_link.STL": {
+        "size": 653384,
+        "sha": "c4092af943141d4d9f74232f3cfa345afc6565f46a077793b8ae0e68b39dc33f"
+      },
+      "meshes/left_elbow_link.STL": {
+        "size": 88784,
+        "sha": "fa752198accd104d5c4c3a01382e45165b944fbbc5acce085059223324e5bed3"
+      },
+      "meshes/left_hip_pitch_link.STL": {
+        "size": 181684,
+        "sha": "4725168105ee768ee31638ef22b53f6be2d7641bfd7cfefe803488d884776fa4"
+      },
+      "meshes/left_hip_roll_link.STL": {
+        "size": 192184,
+        "sha": "91f25922ee8a7c3152790051bebad17b4d9cd243569c38fe340285ff93a97acf"
+      },
+      "meshes/left_hip_yaw_link.STL": {
+        "size": 296284,
+        "sha": "a16d88aa6ddac8083aa7ad55ed317bea44b1fa003d314fba88965b7ed0f3b55b"
+      },
+      "meshes/left_knee_link.STL": {
+        "size": 854884,
+        "sha": "8d92b9e3d3a636761150bb8025e32514c4602b91c7028d523ee42b3e632de477"
+      },
+      "meshes/left_rubber_hand.STL": {
+        "size": 2287484,
+        "sha": "cff2221a690fa69303f61fce68f2d155c1517b52efb6ca9262dd56e0bc6e70fe"
+      },
+      "meshes/left_shoulder_pitch_link.STL": {
+        "size": 176784,
+        "sha": "f0d1cfd02fcf0d42f95e678eeca33da3afbcc366ffba5c052847773ec4f31d52"
+      },
+      "meshes/left_shoulder_roll_link.STL": {
+        "size": 400284,
+        "sha": "fb9df21687773522598dc384f1a2945c7519f11cbc8bd372a49170316d6eee88"
+      },
+      "meshes/left_shoulder_yaw_link.STL": {
+        "size": 249184,
+        "sha": "1aa97e9748e924336567992181f78c7cd0652fd52a4afcca3df6b2ef6f9e712e"
+      },
+      "meshes/left_wrist_pitch_link.STL": {
+        "size": 85984,
+        "sha": "b251d8e05047f695d0f536cd78c11973cfa4e78d08cfe82759336cc3471de3a9"
+      },
+      "meshes/left_wrist_roll_link.STL": {
+        "size": 356184,
+        "sha": "edc387c9a0ba8c2237e9b296d32531426fabeb6f53e58df45c76106bca74148c"
+      },
+      "meshes/left_wrist_yaw_link.STL": {
+        "size": 318684,
+        "sha": "83f8fb3a726bf9613d65dd14f0f447cb918c3c95b3938042a0c9c09749267d3b"
+      },
+      "meshes/logo_link.STL": {
+        "size": 243384,
+        "sha": "8571a0a19bc4916fa55f91449f51d5fdefd751000054865a842449429d5f155b"
+      },
+      "meshes/pelvis.STL": {
+        "size": 1060884,
+        "sha": "5ba6bbc888e630550140d3c26763f10206da8c8bd30ed886b8ede41c61f57a31"
+      },
+      "meshes/pelvis_contour_link.STL": {
+        "size": 1805184,
+        "sha": "5cc5c2c7a312329e3feeb2b03d3fc09fc29705bd01864f6767e51be959662420"
+      },
+      "meshes/right_ankle_pitch_link.STL": {
+        "size": 71184,
+        "sha": "15be426539ec1be70246d4d82a168806db64a41301af8b35c197a33348c787a9"
+      },
+      "meshes/right_ankle_roll_link.STL": {
+        "size": 653784,
+        "sha": "4b66222ea56653e627711b56d0a8949b4920da5df091da0ceb343f54e884e3a5"
+      },
+      "meshes/right_elbow_link.STL": {
+        "size": 88784,
+        "sha": "1be925d7aa268bb8fddf5362b9173066890c7d32092c05638608126e59d1e2ab"
+      },
+      "meshes/right_hip_pitch_link.STL": {
+        "size": 181284,
+        "sha": "e4f3c99d7f4a7d34eadbef9461fc66e3486cb5442db1ec50c86317d459f1a9c6"
+      },
+      "meshes/right_hip_roll_link.STL": {
+        "size": 192684,
+        "sha": "4c254ef66a356f492947f360dd931965477b631e3fcc841f91ccc46d945d54f6"
+      },
+      "meshes/right_hip_yaw_link.STL": {
+        "size": 296284,
+        "sha": "e479c2936ca2057e9eb2f7dff6c189b7419d7b8484dea0b298cbb36a2a6aa668"
+      },
+      "meshes/right_knee_link.STL": {
+        "size": 852284,
+        "sha": "63c4008449c9bbe701a6e2b557b7a252e90cf3a5abcf54cee46862b9a69f8ec8"
+      },
+      "meshes/right_rubber_hand.STL": {
+        "size": 2192684,
+        "sha": "99533b778bca6246144fa511bb9d4e555e075c641f2a0251e04372869cd99d67"
+      },
+      "meshes/right_shoulder_pitch_link.STL": {
+        "size": 176784,
+        "sha": "24cdb387e0128dfe602770a81c56cdce3a0181d34d039a11d1aaf8819b7b8c02"
+      },
+      "meshes/right_shoulder_roll_link.STL": {
+        "size": 401884,
+        "sha": "962b97c48f9ce9e8399f45dd9522e0865d19aa9fd299406b2d475a8fc4a53e81"
+      },
+      "meshes/right_shoulder_yaw_link.STL": {
+        "size": 249984,
+        "sha": "a0b76489271da0c72461a344c9ffb0f0c6e64f019ea5014c1624886c442a2fe5"
+      },
+      "meshes/right_wrist_pitch_link.STL": {
+        "size": 79584,
+        "sha": "d22f8f3b3127f15a63e5be1ee273cd5075786c3142f1c3d9f76cbf43d2a26477"
+      },
+      "meshes/right_wrist_roll_link.STL": {
+        "size": 356084,
+        "sha": "a7ee9212ff5b94d6cb7f52bb1bbf3f352194d5b598acff74f4c77d340c5b344f"
+      },
+      "meshes/right_wrist_yaw_link.STL": {
+        "size": 341484,
+        "sha": "bc9dece2d12509707e0057ba2e48df8f3d56db0c79410212963a25e8a50f61a6"
+      },
+      "meshes/torso_link.STL": {
+        "size": 2232984,
+        "sha": "e96d023f0368a4e3450b86ca5d4f10227d8141156a373e7da8cb3c93266523e0"
+      },
+      "meshes/waist_roll_link.STL": {
+        "size": 24184,
+        "sha": "34f0aa73f41131230be4d25876c944fdf6c24d62553f199ff8b980c15e8913df"
+      },
+      "meshes/waist_support_link.STL": {
+        "size": 150484,
+        "sha": "1fae9e1bb609848a1667d32eed8d6083ae443538a306843056a2a660f1b2926a"
+      },
+      "meshes/waist_yaw_link.STL": {
+        "size": 336284,
+        "sha": "2883f20e03f09b669b5b4ce10677ee6b5191c0934b584d7cbaef2d0662856ffb"
+      }
+    },
+    "upstream": {
+      "repository": "https://github.com/unitreerobotics/unitree_ros",
+      "revision": "be7cab11443e37044c0b548a1073b0012f411133",
+      "files": {
+        "LICENSE": "84aac59fd3246e3ddc49d1387644e8fcf43b0def4f0b9fe687f372e90446df2d",
+        "robots/g1_description/g1_29dof.urdf": "e1dc89366bf96aa33ba4ef211884f6d81320ddd2ac6f8b1ad82986e64008be31",
+        "robots/g1_description/meshes/head_link.STL": "005fb67fbd3eff94aa8bf4a6e83238174e9f91b6721f7111594322f223724411",
+        "robots/g1_description/meshes/left_ankle_pitch_link.STL": "d49e3abc6f5b12e532062cd575b87b5ef40cd2a3fc18f54a1ca5bba4f773d51d",
+        "robots/g1_description/meshes/left_ankle_roll_link.STL": "c4092af943141d4d9f74232f3cfa345afc6565f46a077793b8ae0e68b39dc33f",
+        "robots/g1_description/meshes/left_elbow_link.STL": "fa752198accd104d5c4c3a01382e45165b944fbbc5acce085059223324e5bed3",
+        "robots/g1_description/meshes/left_hip_pitch_link.STL": "4725168105ee768ee31638ef22b53f6be2d7641bfd7cfefe803488d884776fa4",
+        "robots/g1_description/meshes/left_hip_roll_link.STL": "91f25922ee8a7c3152790051bebad17b4d9cd243569c38fe340285ff93a97acf",
+        "robots/g1_description/meshes/left_hip_yaw_link.STL": "a16d88aa6ddac8083aa7ad55ed317bea44b1fa003d314fba88965b7ed0f3b55b",
+        "robots/g1_description/meshes/left_knee_link.STL": "8d92b9e3d3a636761150bb8025e32514c4602b91c7028d523ee42b3e632de477",
+        "robots/g1_description/meshes/left_rubber_hand.STL": "cff2221a690fa69303f61fce68f2d155c1517b52efb6ca9262dd56e0bc6e70fe",
+        "robots/g1_description/meshes/left_shoulder_pitch_link.STL": "f0d1cfd02fcf0d42f95e678eeca33da3afbcc366ffba5c052847773ec4f31d52",
+        "robots/g1_description/meshes/left_shoulder_roll_link.STL": "fb9df21687773522598dc384f1a2945c7519f11cbc8bd372a49170316d6eee88",
+        "robots/g1_description/meshes/left_shoulder_yaw_link.STL": "1aa97e9748e924336567992181f78c7cd0652fd52a4afcca3df6b2ef6f9e712e",
+        "robots/g1_description/meshes/left_wrist_pitch_link.STL": "b251d8e05047f695d0f536cd78c11973cfa4e78d08cfe82759336cc3471de3a9",
+        "robots/g1_description/meshes/left_wrist_roll_link.STL": "edc387c9a0ba8c2237e9b296d32531426fabeb6f53e58df45c76106bca74148c",
+        "robots/g1_description/meshes/left_wrist_yaw_link.STL": "83f8fb3a726bf9613d65dd14f0f447cb918c3c95b3938042a0c9c09749267d3b",
+        "robots/g1_description/meshes/logo_link.STL": "8571a0a19bc4916fa55f91449f51d5fdefd751000054865a842449429d5f155b",
+        "robots/g1_description/meshes/pelvis.STL": "5ba6bbc888e630550140d3c26763f10206da8c8bd30ed886b8ede41c61f57a31",
+        "robots/g1_description/meshes/pelvis_contour_link.STL": "5cc5c2c7a312329e3feeb2b03d3fc09fc29705bd01864f6767e51be959662420",
+        "robots/g1_description/meshes/right_ankle_pitch_link.STL": "15be426539ec1be70246d4d82a168806db64a41301af8b35c197a33348c787a9",
+        "robots/g1_description/meshes/right_ankle_roll_link.STL": "4b66222ea56653e627711b56d0a8949b4920da5df091da0ceb343f54e884e3a5",
+        "robots/g1_description/meshes/right_elbow_link.STL": "1be925d7aa268bb8fddf5362b9173066890c7d32092c05638608126e59d1e2ab",
+        "robots/g1_description/meshes/right_hip_pitch_link.STL": "e4f3c99d7f4a7d34eadbef9461fc66e3486cb5442db1ec50c86317d459f1a9c6",
+        "robots/g1_description/meshes/right_hip_roll_link.STL": "4c254ef66a356f492947f360dd931965477b631e3fcc841f91ccc46d945d54f6",
+        "robots/g1_description/meshes/right_hip_yaw_link.STL": "e479c2936ca2057e9eb2f7dff6c189b7419d7b8484dea0b298cbb36a2a6aa668",
+        "robots/g1_description/meshes/right_knee_link.STL": "63c4008449c9bbe701a6e2b557b7a252e90cf3a5abcf54cee46862b9a69f8ec8",
+        "robots/g1_description/meshes/right_rubber_hand.STL": "99533b778bca6246144fa511bb9d4e555e075c641f2a0251e04372869cd99d67",
+        "robots/g1_description/meshes/right_shoulder_pitch_link.STL": "24cdb387e0128dfe602770a81c56cdce3a0181d34d039a11d1aaf8819b7b8c02",
+        "robots/g1_description/meshes/right_shoulder_roll_link.STL": "962b97c48f9ce9e8399f45dd9522e0865d19aa9fd299406b2d475a8fc4a53e81",
+        "robots/g1_description/meshes/right_shoulder_yaw_link.STL": "a0b76489271da0c72461a344c9ffb0f0c6e64f019ea5014c1624886c442a2fe5",
+        "robots/g1_description/meshes/right_wrist_pitch_link.STL": "d22f8f3b3127f15a63e5be1ee273cd5075786c3142f1c3d9f76cbf43d2a26477",
+        "robots/g1_description/meshes/right_wrist_roll_link.STL": "a7ee9212ff5b94d6cb7f52bb1bbf3f352194d5b598acff74f4c77d340c5b344f",
+        "robots/g1_description/meshes/right_wrist_yaw_link.STL": "bc9dece2d12509707e0057ba2e48df8f3d56db0c79410212963a25e8a50f61a6",
+        "robots/g1_description/meshes/torso_link.STL": "e96d023f0368a4e3450b86ca5d4f10227d8141156a373e7da8cb3c93266523e0",
+        "robots/g1_description/meshes/waist_roll_link.STL": "34f0aa73f41131230be4d25876c944fdf6c24d62553f199ff8b980c15e8913df",
+        "robots/g1_description/meshes/waist_support_link.STL": "1fae9e1bb609848a1667d32eed8d6083ae443538a306843056a2a660f1b2926a",
+        "robots/g1_description/meshes/waist_yaw_link.STL": "2883f20e03f09b669b5b4ce10677ee6b5191c0934b584d7cbaef2d0662856ffb"
+      }
+    }
+  }
+}

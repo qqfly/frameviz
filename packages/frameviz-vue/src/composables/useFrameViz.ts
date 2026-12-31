@@ -144,6 +144,7 @@ export function useFrameViz(options: UseFrameVizOptions = {}) {
             }
 
             socket.onclose = () => {
+                for (const core of state.coreInstances.values()) core.setInspectionAccess(true, false)
                 clearTimeout(authTimer)
                 state.isConnected.value = false
                 state.presentation = undefined
@@ -220,6 +221,7 @@ export function useFrameViz(options: UseFrameVizOptions = {}) {
             }
 
             if (msg.type === 'init') {
+                for (const core of state.coreInstances.values()) core.setInspectionAccess(msg.read_only === true)
                 state.presentation = undefined
                 if (msg.scene_id) {
                     for (const core of state.coreInstances.values()) {

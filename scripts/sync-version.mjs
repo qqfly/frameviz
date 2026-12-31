@@ -15,7 +15,9 @@ if(args.includes('--bump')) {
 }
 if(args.includes('--release')) config.release_version=args[args.indexOf('--release')+1] ?? ''
 const version=config.protocol_version,min=config.min_compatible_version,errors=[]
-const release=config.release_version ?? version
+if(!/^\d+\.\d+\.\d+$/.test(version) || !config.release_version || !min)
+ throw new Error('version.json requires release_version, protocol_version and min_compatible_version')
+const release=config.release_version
 const match=release.match(releasePattern)
 if(!match)throw new Error('Use a semantic release version such as 0.5.0 or 0.5.0-rc.1')
 const [,releaseBase,prerelease,serial]=match
@@ -62,6 +64,34 @@ for (const file of [
 edit('templates/frameviz-template-external-app/package.json',[
  [/"@frameviz\/vue": "[^"]+"/, '"@frameviz/vue": "' + release + '"'],
 ])
+const tools='packages/frameviz-tools'
+for(const file of ['examples/tools/cpp/CMakeLists.txt',tools+'/tests/CMakeLists.txt'])
+ edit(file,[[/find_package\(frameviz [\d.]+ EXACT CONFIG REQUIRED COMPONENTS timeline skeleton urdf\)/,'find_package(frameviz '+releaseBase+' EXACT CONFIG REQUIRED COMPONENTS timeline skeleton urdf)']])
+edit(tools+'/README.md',[[/^# FrameViz Tools · \S+/m,'# FrameViz Tools · '+release],[/frameviz==[\w.]+/,'frameviz=='+pythonRelease]])
+edit('examples/tools/README.md',[[/配套 FrameViz [\w.]+/,'配套 FrameViz '+pythonRelease]])
+edit('examples/DOWNLOAD.md',[[/FrameViz-[\w.]+-examples.zip/,'FrameViz-'+pythonRelease+'-examples.zip']])
+const casesPath=path.join(root,'examples/tools/cases.json')
+const cases=JSON.parse(fs.readFileSync(casesPath,'utf8'))
+const ids=['timeline_points','timeline_callback','trajectory_error','urdf_pose','robot_replay','fr3_gripper','g1_reach']
+const build=fs.readFileSync(path.join(root,'examples/tools/cpp/CMakeLists.txt'),'utf8')
+const pack=fs.readFileSync(path.join(root,'scripts/release/build_examples_zip.py'),'utf8')
+if(cases.length!==ids.length)errors.push('examples/tools/cases.json: expected seven pairs')
+for(const id of ids) {
+ const row=cases.find(r=>r.id===id)
+ if(!row || row.python!=='python/'+id+'.py' || row.cpp!=='cpp/'+id+'/main.cpp' ||
+    ![row.python,row.cpp,...row.data].every(p=>fs.existsSync(path.join(root,'examples/tools',p))) ||
+    !build.match(/foreach\(id ([^)]+)\)/)?.[1].split(/\s+/).includes(id) ||
+    !pack.match(/^TOOLS = \((.+)\)$/m)?.[1].includes("'"+id+"'")) {
+   errors.push(id+': missing example, build or archive entry')
+   continue
+ }
+ const expected=['frameviz=='+pythonRelease]
+ if(check) {
+   if(JSON.stringify(row.dependencies)!==JSON.stringify(expected))errors.push(id+': dependencies')
+ } else row.dependencies=expected
+}
+if(!check)fs.writeFileSync(casesPath,JSON.stringify(cases,null,2)+'\n')
+
 function walk(dir) {
  for(const entry of fs.readdirSync(dir,{withFileTypes:true})) {
   if(entry.isSymbolicLink() || ['node_modules','.cache','.venv','.local','target','build','dist','dist-acceptance','.git'].includes(entry.name))continue

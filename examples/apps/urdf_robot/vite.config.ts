@@ -10,7 +10,7 @@ export default defineConfig({
     build: {
         target: 'esnext',
         minify: false,
-        sourcemap: true,
+        sourcemap: false,
     },
     clearScreen: false,
 })

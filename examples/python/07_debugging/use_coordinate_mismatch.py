@@ -35,7 +35,8 @@ def build(viz):
     # One producer forgot the world-to-base conversion. Keep these inputs unchanged
     # so that switching hypotheses never applies a correction twice.
     received = {"Left": relative(BASES["Left"], TABLE), "Right": TABLE}
-    viz.set_view_config(show_axes=False, show_grid=False)
+    viz.set_environment("minimal")
+    viz.set_view_config(show_axes=False)
     viz.set_camera_view(eye=[1.1, -3.6, 3.0], target=[0.23, 0, 0.32])
     viz.add_box(SIZE, pose=pose(TABLE), color="#94a3b8", name="World table",
                 tags={"case": "coordinate_mismatch", "source": "world"})

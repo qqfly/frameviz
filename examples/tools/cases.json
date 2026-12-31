@@ -1,0 +1,119 @@
+[
+  {
+    "id": "timeline_points",
+    "python": "python/timeline_points.py",
+    "cpp": "cpp/timeline_points/main.cpp",
+    "data": [],
+    "dependencies": [
+      "frameviz==0.7.0"
+    ],
+    "targets": [
+      "frameviz::timeline"
+    ],
+    "expect": "#50 = 1 m, #51 = 0.9996 m, 1 s -> #71; type 25 or 35 and press Enter"
+  },
+  {
+    "id": "timeline_callback",
+    "python": "python/timeline_callback.py",
+    "cpp": "cpp/timeline_callback/main.cpp",
+    "data": [],
+    "dependencies": [
+      "frameviz==0.7.0"
+    ],
+    "targets": [
+      "frameviz::timeline"
+    ],
+    "expect": "SDK sphere at #50, z = 1 m"
+  },
+  {
+    "id": "trajectory_error",
+    "python": "python/trajectory_error.py",
+    "cpp": "cpp/trajectory_error/main.cpp",
+    "data": [],
+    "dependencies": [
+      "frameviz==0.7.0"
+    ],
+    "targets": [
+      "frameviz::timeline"
+    ],
+    "expect": "#40 = 160 mm; --negative gives -160 mm"
+  },
+  {
+    "id": "urdf_pose",
+    "python": "python/urdf_pose.py",
+    "cpp": "cpp/urdf_pose/main.cpp",
+    "data": [
+      "data/two_link.urdf"
+    ],
+    "dependencies": [
+      "frameviz==0.7.0"
+    ],
+    "targets": [
+      "frameviz::urdf"
+    ],
+    "expect": "tool0 = (0.3, 0.4, 0) m"
+  },
+  {
+    "id": "robot_replay",
+    "python": "python/robot_replay.py",
+    "cpp": "cpp/robot_replay/main.cpp",
+    "data": [
+      "data/two_link.urdf",
+      "data/arm_motion.csv"
+    ],
+    "dependencies": [
+      "frameviz==0.7.0"
+    ],
+    "targets": [
+      "frameviz::timeline",
+      "frameviz::urdf"
+    ],
+    "expect": "#100 stopped, tool0 = (0.3, 0.4, 0) m"
+  },
+  {
+    "id": "fr3_gripper",
+    "python": "python/fr3_gripper.py",
+    "cpp": "cpp/fr3_gripper/main.cpp",
+    "data": [
+      "data/fr3.csv",
+      "data/models.json",
+      "data/prepare.py",
+      "data/import_model.py",
+      "data/prepare.cmake",
+      "cpp/lesson.hpp",
+      "data/samples.py"
+    ],
+    "dependencies": [
+      "frameviz==0.7.0"
+    ],
+    "targets": [
+      "frameviz::timeline",
+      "frameviz::urdf"
+    ],
+    "model": "fr3",
+    "expect": "60 -> 20 mm"
+  },
+  {
+    "id": "g1_reach",
+    "python": "python/g1_reach.py",
+    "cpp": "cpp/g1_reach/main.cpp",
+    "data": [
+      "data/g1.csv",
+      "data/models.json",
+      "data/prepare.py",
+      "data/import_model.py",
+      "data/prepare.cmake",
+      "cpp/lesson.hpp",
+      "data/samples.py"
+    ],
+    "dependencies": [
+      "frameviz==0.7.0"
+    ],
+    "targets": [
+      "frameviz::timeline",
+      "frameviz::urdf"
+    ],
+    "model": "g1",
+    "expect": "right_rubber_hand relative z, mm"
+  }
+]

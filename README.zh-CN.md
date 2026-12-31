@@ -1,14 +1,31 @@
 # FrameViz
 
+**0.7.0** · [安装一次](docs/INSTALLATION.md)即可绘图、回放曲线、加载 URDF 和显示骨架。绘图用 `import frameviz as fv`，需要时再写 `from frameviz import tools as ft`。同一份 C++ SDK [按需链接](packages/frameviz-tools/README.md)。
+
 [English](README.md) · [官网](https://frameviz.qqfly.net/zh/) · [教程](https://frameviz.qqfly.net/zh/docs/) · [示例源码](examples/README.md) · [API 约定](docs/API_Definition.md) · [更新日志](CHANGELOG.md)
 
-FrameViz 是一个面向 Python 和 C++ 的三维可视化与调试工具。
+**用 Python 或 C++ 绘制和调试三维数据。** 保留已有算法，画出它算出的点云或轨迹。点一下曲线上的峰值，就能看到对应时刻的姿态。
+
+- 只有坐标时，用基础 SDK 对照[网格和实体地面](docs/ENVIRONMENT.md)。
+- 用内置 Tools 沿着[两秒的轨迹](examples/tools/README.md)找顶点。为什么只过去半秒就到最高处了？不用下载模型。
+- 已有获准模型时，做[机器人练习](examples/tools/data/README.md)，量 FR3 两指间距或 G1 右手抬升量。
 
 **多个程序可以同时查询和修改同一个三维场景。** 原程序保持运行时，你可以从[另一个终端接入](#检查正在运行的场景)，读取对象的世界坐标、调整位姿或添加标注。
 
 Coding Agent 也能通过这些接口接入，结合项目代码和场景数据，协助排查问题、验证修改。
 
-[快速开始](#在-macos-和-ubuntu-上快速开始) · [与 Coding Agent 协作](#与-coding-agent-协作) · [点云拾取](https://frameviz.qqfly.net/zh/docs/picking/#live) · [双视图轨迹交互](https://frameviz.qqfly.net/zh/docs/target_trajectory/#live)
+[快速开始](#在-macos-和-ubuntu-上快速开始) · [在 Viewer 中检查场景](docs/VIEWER_INSPECTION.zh-CN.md) · [与 Coding Agent 协作](#与-coding-agent-协作) · [点云拾取](https://frameviz.qqfly.net/zh/docs/picking/#live) · [双视图轨迹交互](https://frameviz.qqfly.net/zh/docs/target_trajectory/#live)
+
+**0.7.0** · [工作站与分享](docs/REMOTE.zh-CN.md) · [检查与引用](docs/VIEWER_INSPECTION.zh-CN.md) · [Agent 交接](#与-coding-agent-协作)
+
+1. 工作站用配套 C++ SDK 手动开窗并保留 Viz。Python 在同一 Host 接入原 View，裸路径从工作站读取。
+2. 本人用 SSH 转发 HTTP 和 WS 两个端口，私下打开本人地址，选取对象并只复制引用。
+3. 经批准给可信网络中的同事各发一份限时邀请。隐藏内容及后续更新也会交付，已发数据无法追回。
+4. 应用换工单先暂停签发，再撤销所有相关 View 的邀请并等确认。清屏不会停止分享。
+
+升级到 0.7.0 时，请使用同批 SDK、Host 和 Viewer，先结束旧的调试会话。参见 [Windows x64 安装](docs/INSTALLATION.md#windows-x64-preview) 和 [版本迁移](docs/COMPATIBILITY.md#using-the-070-candidate)。
+
+**找不到刚加载的模型？** 展开左上角的场景树，搜索对象并右键查看属性。分别检查显示状态和本页加载状态。单击只选中，按 **H** 查看快捷键。右上角方位轴默认显示。[Python 配置示例](examples/python/view_controls.py) · [C++ 配置示例](examples/cpp/view_controls.cpp)
 
 ## 交互调试案例
 
@@ -24,7 +41,7 @@ Coding Agent 也能通过这些接口接入，结合项目代码和场景数据�
 
 ## 在 macOS 和 Ubuntu 上快速开始
 
-**FrameViz 0.6.0** · [PyPI](https://pypi.org/project/frameviz/0.6.0/) · [运行时与 C++ SDK](https://github.com/qqfly/frameviz/releases/tag/v0.6.0) · [Python 与 C++ 示例包（ZIP）](https://github.com/qqfly/frameviz/releases/download/v0.6.0/FrameViz-0.6.0-examples.zip)
+**FrameViz 0.7.0** · [PyPI](https://pypi.org/project/frameviz/0.7.0/) · [运行时与 C++ SDK](https://github.com/qqfly/frameviz/releases/tag/v0.7.0) · [Python 与 C++ 示例包（ZIP）](https://github.com/qqfly/frameviz/releases/download/v0.7.0/FrameViz-0.7.0-examples.zip)
 
 请按安装的版本选择示例。0.6 示例需要配套的 Host 和 SDK。[从 0.5 升级](docs/COMPATIBILITY.md#upgrading-to-06)
 
@@ -40,7 +57,9 @@ python3 -m venv .venv
 .venv/bin/python -c 'import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()'
 ```
 
-`pip install frameviz` 已包含本机 Host 和浏览器 Viewer。`fv.open()` 优先使用发行版本相同的桌面 App，否则打开浏览器。无桌面 Ubuntu 会打印私有 Viewer 链接。安装完成后，浏览器方式可以离线启动。
+`pip install frameviz` 已包含本机 Host 和浏览器 Viewer。`fv.open()` 优先使用发行版本相同的桌面 App，否则打开浏览器。无桌面时用 `viz.get_viewer_url()` 私下取址。安装完成后，浏览器方式可以离线启动。
+
+在标准 Viewer 中，启用快捷键后，按 **H** 可展开或收起快捷键帮助。
 
 如需原生窗口，可额外运行 `.venv/bin/python -m frameviz install-host`，然后重跑示例。需要下载时，命令会获取并校验配套 App。见[安装说明](docs/INSTALLATION.md#optional-desktop-app)。
 
@@ -59,7 +78,7 @@ FrameViz 支持点云、网格、坐标系和运动轨迹等三维数据，可�
 | 线段 | `add_lines` | `addLines` | 顶点，可选线段索引 |
 | 盒、球、圆柱、圆锥、箭头、平面 | `add_box`、`add_sphere` 等 | `addBox`、`addSphere` 等 | 尺寸、位姿、颜色 |
 | 索引网格 | `add_mesh` | `addMesh` | 顶点、三角形/多边形面，可选法线和逐顶点/逐面颜色 |
-| 模型文件 | `load_mesh` | `loadMesh` | 服务提供的 STL / DAE URL |
+| 模型文件 | `load_mesh` | `loadMesh` | 本地 STL、DAE 或网页 URL |
 | 重复图元 | `add_instances` | `addInstances` | 盒/球/坐标系，逐实例位置、四元数、缩放和 RGB |
 | 三维标注 / 屏幕文字 | `add_text_3d` / `add_text_2d` | `addText3D` / `addText2D` | 文字、世界坐标 / 屏幕像素坐标 |
 
@@ -97,6 +116,12 @@ with closing(fv.connect(view_id=view_id)) as source:
 独立脚本在末尾调用 `viz.keep_running()`，按 Ctrl+C 结束。IPython 中可直接继续输入，结束时调用 `viz.close()`。使用浏览器时，普通视图可复用当前页面，共享场景的新视图默认另开一页。详见[窗口模式](docs/INSTALLATION.md#python-on-macos-and-ubuntu)与[故障排查](docs/TROUBLESHOOTING.md)。
 
 ### 与 Coding Agent 协作
+
+配套预览 frameviz-live 1.1.3。在本人页点选，复制整行，再交给另行获准的 Agent。可以复制后才连接。用 `get_display_state()` 或 `getDisplayState()` 一次核对 view、scene、binding 与非空 `binding_epoch` 原串相等、唯一 handle 和 type。普通对象和整组只有这五项。单项还要核对 `instance_index` 或 `point_index` 的类型、零基范围和 `data_seq`。属性卡的位姿与 AABB 属于整组。历史读数不能定位当前项。匹配后重读当前位姿。换批、对象消失或窗口不符就停下，核对现场后重选。旧四项或六项请用新版重选。缺少字段支持时先配齐版本。引用不授予权限，也不证明来源。
+
+点中一个实例或点只定位组内单项。按句柄隐藏、移动或删除会影响整组。只处理单项时，先核实有可靠的单项操作。做不到就说明限制，保持场景不变。整组操作须获明确授权，切勿用不完整数据重建整批。
+
+要指明某只料箱或某个点，打开 **场景树**，选择 **点击选取**，单击目标。如果面板尚未打开，点 **属性**。核对选中项和批次后，点 **复制对象引用**。[查看机器人排障与单项引用交接步骤](docs/VIEWER_INSPECTION.zh-CN.md)。
 
 > 程序报告碰撞，但我从这个角度看不清。能在当前窗口里帮我标出来吗？
 
@@ -195,12 +220,12 @@ second.set_camera_view(eye=(0.01, 0, 8), target=(0, 0, 0.4), up=(0, 1, 0))
 
 对应示例：[多视图](examples/python/02_camera_views/use_multi_view.py)（加 `--independent` 对照场景隔离）、[相机控制与适配对象](examples/python/02_camera_views/use_camera_controls_fit_object.py)。
 
-### 模型 URL 与文字标注
+### 模型与文字标注
 
-通过 HTTP 服务提供的 URL 加载 **STL 或 DAE** 模型。模型由浏览器/Viewer 直接拉取，因此 Python 所在机器上的本地路径不能直接当 URL 使用，跨域服务也需要允许 Viewer 访问。三维标注固定在世界坐标中，二维文字按屏幕像素定位。
+裸路径从调用端读取，完整 HTTP(S) 由每页请求。网页相对地址改用 `viz.load_mesh(url="/assets/arm.stl")`。见[个人 SSH、模型迁移和限时只读邀请](docs/REMOTE.zh-CN.md)。
 
 ```python
-model = viz.load_mesh("http://127.0.0.1:8000/model.stl", color=(0.2, 0.55, 0.8))
+model = viz.load_mesh("model.stl", color=(0.2, 0.55, 0.8))
 label = viz.add_text_3d("Loaded STL", pos=(0, 0, 1.5), color="black")
 viz.update_text_3d(label, text="Updated", pos=(0.5, 0, 1.5))
 viz.add_text_2d("Status: ready", x=32, y=540, color="black")
@@ -274,10 +299,14 @@ Windows 将 `.venv/bin/python` 替换为 `.venv/Scripts/python.exe`。运行隔�
 
 ## 兼容范围与限制
 
-FrameViz 0.6.0 使用 **0.6.0 协议**。请同步升级所有组件并重新编译 C++ 程序。目标平台为 Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64，Ubuntu 实体显卡验收仍待完成。
+本分支的 0.7.0 使用 **0.7.0 协议**。请同步升级所有组件并重新编译 C++ 程序。目标平台为 Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64，Ubuntu 实体显卡验收仍待完成。
 
-FrameViz 面向本地单用户使用。
+默认在本机开发。只向可信网络上的获准人员发放只读邀请。访客能收到隐藏对象和原始几何数据。Windows x64 桌面支持仍待真机验收。
 
 [架构](docs/ARCHITECTURE.md) · [兼容性](docs/COMPATIBILITY.md) · [验证说明](docs/VALIDATION.md) · [发布检查](docs/RELEASING.md) · [贡献指南](CONTRIBUTING.md) · [安全反馈](SECURITY.md)
 
 版权 **qqfly**，采用 [MIT](LICENSE) 许可证。第三方署名与许可见 [NOTICE](NOTICE) 和 [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES)。
+
+## Environment · 场景环境
+
+`viz.set_environment("studio")` · `viz.set_ground(z=-0.78)` · [Python / C++ and migration / 迁移](docs/ENVIRONMENT.md)

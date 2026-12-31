@@ -25,7 +25,8 @@ int main(int argc, char **argv) {
         auto viz = frameviz::Viz::open("", "Vue embedded scene", 800, 600, true, std::nullopt, 0);
         const auto host = frameviz::readDiscoveryFile();
         if (!host || host->token.empty() || !host->port) throw std::runtime_error("No local FrameViz discovery record");
-        viz->setViewConfig({{"show_axes", false}, {"show_grid", false}, {"background", {1, 1, 1}}});
+        viz->setEnvironment("minimal");
+        viz->setViewConfig({{"show_axes", false}});
         viz->addBox({0.95f, 0.75f, 0.9f}, {-0.7f, 0, 0.45f}, {0, 0, 0, 1}, {0.2f, 0.5f, 0.87f});
         viz->addSphere(0.38f, {0.85f, 0, 0.38f}, {0, 0, 0, 1}, {0.95f, 0.62f, 0.18f});
         viz->setCameraView({frameviz::CameraPose{{4, -6, 4}, {0, 0, 0.4f}, {0, 0, 1}}});

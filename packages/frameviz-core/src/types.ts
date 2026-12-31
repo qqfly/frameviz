@@ -18,12 +18,17 @@ export interface CreateViewResult {
 }
 
 export interface FrameVizCoreOptions {
+  /** Per-viewport opt-in. Picking and focus require the tree. */
+  locale?: 'zh' | 'en';
+  uiTheme?: 'light' | 'dark';
+  onObjectCountChange?: () => void;
+  onTheme?: (dark: boolean) => void;
+  inspection?: { tree?: boolean; axis?: boolean; pick?: boolean; focus?: boolean };
   container?: HTMLElement;
   canvas?: HTMLCanvasElement;
   overlay?: HTMLElement;
   viewId?: string;
   performanceMode?: 'performance' | 'balanced' | 'quality';
-  background?: number;  // Initial background color (hex, e.g., 0x1e1e2a)
   keyboardShortcuts?: boolean;
   onKeyboardShortcutsChange?: (enabled: boolean) => void;
   showWidgetPanel?: boolean;

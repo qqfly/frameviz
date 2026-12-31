@@ -1,3 +1,4 @@
+import { SceneEnvironment } from './Environment.js';
 import * as THREE from 'three';
 import { CSS2DRenderer } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { CameraProjection, LensPass, type Projection, type RenderCamera } from './CameraProjection.js';
@@ -31,7 +32,6 @@ const PERF_CONFIGS: Record<PerformanceMode, {
 export interface SceneManagerOptions {
   container: HTMLElement;
   canvas?: HTMLCanvasElement;
-  background?: number;
   cameraFov?: number;
   cameraNear?: number;
   cameraFar?: number;
@@ -41,17 +41,10 @@ export interface SceneManagerOptions {
 }
 
 export interface ViewEnvironmentConfig {
-  showGrid?: boolean;
-  showGround?: boolean;
   showAxes?: boolean;
-  gridSize?: number;
-  gridDivisions?: number;
-  gridColor?: number[];
-  gridSubColor?: number[];
   axesLength?: number;
   axesRadius?: number;
   axesSize?: number; // Legacy alias for axesLength
-  background?: number[];
 }
 
 /**
@@ -75,24 +68,15 @@ export class SceneManager {
 
   private objects = new Map<string, THREE.Object3D>();
   private buffers = new Map<string, ArrayBuffer>();
-  private gridHelper?: THREE.GridHelper;
+  readonly environment: SceneEnvironment;
+  performanceMode: PerformanceMode;
   private axesHelper?: THREE.Object3D;
-  private showGrid: boolean = false;
+
   private showAxes: boolean = true;
   private debug: boolean = false;
   private adaptiveClipPlanes: boolean = true;  // Disabled when caller sets explicit cameraNear/cameraFar
   private adaptiveFarFloor: number = 1000;
-  private envConfig: Required<Pick<ViewEnvironmentConfig, "gridSize" | "gridDivisions" | "axesLength" | "axesRadius">> & {
-    gridColor: number;
-    gridSubColor: number;
-  } = {
-    gridSize: 10,
-    gridDivisions: 10,
-    axesLength: 0.2,
-    axesRadius: 0.002,
-    gridColor: 0x444444,
-    gridSubColor: 0x333333,
-  };
+  private envConfig = { axesLength: 0.2, axesRadius: 0.002 };
 
   constructor(options: SceneManagerOptions) {
     this.container = options.container;
@@ -108,7 +92,7 @@ export class SceneManager {
 
     // Initialize scene
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(options.background ?? 0xffffff);
+    this.scene.background = new THREE.Color(0xffffff);
 
     // Initialize camera - Z-up coordinate system
     const aspect = this.container.clientWidth / this.container.clientHeight;
@@ -137,6 +121,7 @@ export class SceneManager {
 
     // Initialize WebGL renderer with performance mode and fallback
     const perfMode = options.performanceMode ?? 'balanced';
+    this.performanceMode = perfMode;
     this.renderer = this.createRenderer(perfMode, options.canvas);
     // Pass false as 3rd arg: do NOT set inline width/height on the canvas.
     // We set responsive styles below instead.
@@ -168,7 +153,7 @@ export class SceneManager {
     this.container.appendChild(this.labelRenderer.domElement);
 
     // Setup default lighting
-    this.setupLighting();
+    this.environment = new SceneEnvironment(this.scene);
 
     // Setup scene helpers
     this.setupHelpers();
@@ -289,42 +274,7 @@ export class SceneManager {
    * Setup default lighting for the scene.
    * Creates ambient light, directional lights from multiple angles.
    */
-  private setupLighting(): void {
-    // Ambient light for overall brightness
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-    this.scene.add(ambientLight);
-
-    // Main directional light
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    directionalLight.position.set(5, 10, 7);
-    this.scene.add(directionalLight);
-
-    // Fill light from opposite side
-    const fillLight = new THREE.DirectionalLight(0xffffff, 0.4);
-    fillLight.position.set(-5, -5, 5);
-    this.scene.add(fillLight);
-
-    // Top light for better depth perception
-    const topLight = new THREE.DirectionalLight(0xffffff, 0.3);
-    topLight.position.set(0, 0, 10);
-    this.scene.add(topLight);
-  }
-
-  /**
-   * Setup scene helpers (grid and axes).
-   */
   private setupHelpers(): void {
-    // Grid helper - rotated for Z-up coordinate system
-    this.gridHelper = new THREE.GridHelper(
-      this.envConfig.gridSize,
-      this.envConfig.gridDivisions,
-      this.envConfig.gridColor,
-      this.envConfig.gridSubColor
-    );
-    this.gridHelper.rotation.x = Math.PI / 2; // Rotate to Z-up
-    this.gridHelper.visible = this.showGrid;
-    this.scene.add(this.gridHelper);
-
     // Axes helper (RGB = XYZ) - match primitive axes style
     this.axesHelper = this.createAxesHelper();
     this.axesHelper.visible = this.showAxes;
@@ -354,75 +304,27 @@ export class SceneManager {
   }
 
   setEnvironment(config: ViewEnvironmentConfig): void {
-    if (config.background) {
-      const c = config.background;
-      this.scene.background = new THREE.Color(c[0], c[1], c[2]);
-    }
-    const showGrid = config.showGrid ?? config.showGround;
-    if (showGrid !== undefined && this.gridHelper) {
-      this.showGrid = showGrid;
-      this.gridHelper.visible = this.showGrid;
-    }
     if (config.showAxes !== undefined && this.axesHelper) {
       this.showAxes = config.showAxes;
       this.axesHelper.visible = this.showAxes;
     }
 
-    let rebuildGrid = false;
-    if (config.gridSize !== undefined) {
-      this.envConfig.gridSize = config.gridSize;
-      rebuildGrid = true;
-    }
-    if (config.gridDivisions !== undefined) {
-      this.envConfig.gridDivisions = config.gridDivisions;
-      rebuildGrid = true;
-    }
-    if (config.gridColor) {
-      this.envConfig.gridColor = new THREE.Color(
-        config.gridColor[0],
-        config.gridColor[1],
-        config.gridColor[2]
-      ).getHex();
-      rebuildGrid = true;
-    }
-    if (config.gridSubColor) {
-      this.envConfig.gridSubColor = new THREE.Color(
-        config.gridSubColor[0],
-        config.gridSubColor[1],
-        config.gridSubColor[2]
-      ).getHex();
-      rebuildGrid = true;
-    }
-    if (rebuildGrid) {
-      if (this.gridHelper) {
-        this.scene.remove(this.gridHelper);
-      }
-      this.gridHelper = new THREE.GridHelper(
-        this.envConfig.gridSize,
-        this.envConfig.gridDivisions,
-        this.envConfig.gridColor,
-        this.envConfig.gridSubColor
-      );
-      this.gridHelper.rotation.x = Math.PI / 2;
-      this.gridHelper.visible = this.showGrid;
-      this.scene.add(this.gridHelper);
-    }
-
     let rebuildAxes = false;
-    if (config.axesLength !== undefined) {
-      this.envConfig.axesLength = config.axesLength;
-      rebuildAxes = true;
-    } else if (config.axesSize !== undefined) {
-      this.envConfig.axesLength = config.axesSize;
+    const length = config.axesLength ?? config.axesSize;
+    if (length !== undefined && length !== this.envConfig.axesLength) {
+      this.envConfig.axesLength = length;
       rebuildAxes = true;
     }
-    if (config.axesRadius !== undefined) {
+    if (config.axesRadius !== undefined && config.axesRadius !== this.envConfig.axesRadius) {
       this.envConfig.axesRadius = config.axesRadius;
       rebuildAxes = true;
     }
     if (rebuildAxes) {
       if (this.axesHelper) {
         this.scene.remove(this.axesHelper);
+        this.axesHelper.traverse(o => {
+          if (o instanceof THREE.Mesh) { o.geometry.dispose(); o.material.dispose(); }
+        });
       }
       this.axesHelper = this.createAxesHelper();
       this.axesHelper.visible = this.showAxes;
@@ -431,20 +333,11 @@ export class SceneManager {
   }
 
   getEnvironment(): ViewEnvironmentConfig {
-    const gridColor = new THREE.Color(this.envConfig.gridColor);
-    const gridSubColor = new THREE.Color(this.envConfig.gridSubColor);
-    const background = this.scene.background as THREE.Color | null;
     return {
-      showGrid: this.showGrid,
-      showGround: this.showGrid,
       showAxes: this.showAxes,
-      gridSize: this.envConfig.gridSize,
-      gridDivisions: this.envConfig.gridDivisions,
-      gridColor: [gridColor.r, gridColor.g, gridColor.b],
-      gridSubColor: [gridSubColor.r, gridSubColor.g, gridSubColor.b],
       axesLength: this.envConfig.axesLength,
       axesRadius: this.envConfig.axesRadius,
-      background: background ? [background.r, background.g, background.b] : undefined,
+
     };
   }
 
@@ -722,7 +615,7 @@ export class SceneManager {
    * Returns the new canvas element so callers can rebind event listeners.
    */
   setPerformanceMode(mode: PerformanceMode): HTMLCanvasElement {
-    const config = PERF_CONFIGS[mode];
+    this.performanceMode = mode;
 
     // Remove old renderer from DOM
     const oldCanvas = this.renderer.domElement;
@@ -732,6 +625,7 @@ export class SceneManager {
     this.lensPass?.dispose();
     this.lensPass = undefined;
     this.renderer.dispose();
+    this.renderer.forceContextLoss?.();
 
     // Create new renderer with updated performance mode
     const newRenderer = this.createRenderer(mode);
@@ -763,10 +657,12 @@ export class SceneManager {
    * Dispose all resources.
    */
   dispose(): void {
+    this.environment.dispose();
     this.lensPass?.dispose();
     this.clearScene();
     this.clearBuffers();
     this.renderer.dispose();
+    this.renderer.forceContextLoss?.();
     this.container.removeChild(this.renderer.domElement);
     this.container.removeChild(this.labelRenderer.domElement);
   }

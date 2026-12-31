@@ -1,5 +1,7 @@
 # Interaction
 
+In the standard Viewer, press **H** to open or close shortcut help when shortcuts are enabled.
+
 Cameras, picking settings and Gizmos belong to a View. Moving a 3D object changes it in every View of the same Scene. Clicking or dragging it only triggers that View's input callbacks by default.
 
 To handle picks across Views of the same Scene, use `viz.on_pick(handler, scope="scene")` in Python or `viz->onPick(handler, frameviz::EventScope::Scene)` in C++. The same choice applies to transforms and `key_down`. Two pages showing one View share its inputs. Widget changes are scene-wide.

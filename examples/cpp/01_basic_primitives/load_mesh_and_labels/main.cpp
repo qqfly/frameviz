@@ -7,12 +7,13 @@ using namespace frameviz;
 
 int main(int argc, char **argv) {
     if (argc != 2) {
-        std::cerr << "Usage: load_mesh_and_labels HTTP_MODEL_URL (see examples/README.md for the built-in sample)\n";
+        std::cerr << "Usage: load_mesh_and_labels FILE_OR_HTTP_URL (see examples/README.md for the built-in sample)\n";
         return 2;
     }
     const frameviz::example::Interrupt interrupt;
     auto viz = Viz::open("ws://127.0.0.1:9527", "Model and labels");
-    viz->setViewConfig({{"background", {1, 1, 1}}, {"show_axes", false}});
+    viz->setEnvironment("minimal");
+    viz->setViewConfig({{"show_axes", false}});
     SceneNodeOptions modelOptions;
     modelOptions.name = "Loaded mesh";
     const auto model = viz->loadMesh(argv[1], {0, 0, 0}, {0, 0, 0, 1}, {1, 1, 1},

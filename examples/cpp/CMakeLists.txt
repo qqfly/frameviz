@@ -4,7 +4,7 @@ project(FrameVizCppExamples LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(frameviz 0.6.0 CONFIG QUIET)
+find_package(frameviz 0.7.0 CONFIG QUIET)
 if(NOT TARGET frameviz::cpp)
     if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../packages/frameviz-cpp/CMakeLists.txt")
         add_subdirectory(../../packages/frameviz-cpp frameviz-cpp-build)
@@ -58,3 +58,9 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../vue/open_scene.cpp")
     set_target_properties(open_vue_scene PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/vue")
 endif()
+
+add_executable(environment environment.cpp)
+target_link_libraries(environment PRIVATE frameviz::cpp)
+
+add_executable(view_controls EXCLUDE_FROM_ALL view_controls.cpp)
+target_link_libraries(view_controls PRIVATE frameviz::cpp)

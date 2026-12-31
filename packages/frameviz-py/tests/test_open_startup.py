@@ -77,7 +77,7 @@ def test_viewer_address_is_read_after_cold_start(context,monkeypatch):
     assert '#token=temporary-test-token' in opened[0]
 
 
-@pytest.mark.parametrize('app_release', [None, '0.6.0'])
+@pytest.mark.parametrize('app_release', [None, '0.7.0'])
 def test_omitted_mode_warns_and_opens_browser_without_matching_app(
     context, monkeypatch, tmp_path, app_release,
 ):
@@ -86,9 +86,9 @@ def test_omitted_mode_warns_and_opens_browser_without_matching_app(
     app = tmp_path / 'frameviz'
     if app_release:
         app.touch(mode=0o755)
-    monkeypatch.setattr(host._host_install, '_sdk_release', lambda: '0.6.1')
+    monkeypatch.setattr(host._host_install, '_sdk_release', lambda: '0.7.1')
     monkeypatch.setattr(host._host_install, '_read_build_info', lambda _: {
-        'role': 'desktop', 'release': app_release, 'protocol': '0.6.0',
+        'role': 'desktop', 'release': app_release, 'protocol': '0.7.0',
     })
     monkeypatch.setattr(host._host_install, '_ASSET_MANIFEST', tmp_path / 'no-manifest.json')
     monkeypatch.setattr(host, '_get_repo_root', lambda: None)
@@ -99,7 +99,7 @@ def test_omitted_mode_warns_and_opens_browser_without_matching_app(
     monkeypatch.setattr(implementation, '_try_open_tauri_window', lambda *a, **k: pytest.fail('Native window attempted'))
     browser = MagicMock(return_value=True)
     monkeypatch.setattr(implementation.webbrowser, 'open', browser)
-    with pytest.warns(RuntimeWarning, match='0.6.1.*browser.*install-host') as warnings:
+    with pytest.warns(RuntimeWarning, match='0.7.1.*browser.*install-host') as warnings:
         implementation.open()
     if app_release:
         assert f'App {app_release} differs' in str(warnings[0].message)
@@ -112,10 +112,10 @@ def test_automatic_native_skips_older_app_and_starts_matching_release(context, m
     matching = tmp_path / 'new-frameviz'
     for app in (older, matching):
         app.touch(mode=0o755)
-    monkeypatch.setattr(host._host_install, '_sdk_release', lambda: '0.6.1')
+    monkeypatch.setattr(host._host_install, '_sdk_release', lambda: '0.7.1')
     monkeypatch.setattr(host._host_install, 'installed_runtimes', lambda _: iter(()))
     monkeypatch.setattr(host._host_install, '_read_build_info', lambda path: {
-        'role': 'desktop', 'release': '0.6.0' if path == older else '0.6.1', 'protocol': '0.6.0',
+        'role': 'desktop', 'release': '0.7.0' if path == older else '0.7.1', 'protocol': '0.7.0',
     })
     monkeypatch.setattr(host, '_get_repo_root', lambda: None)
     monkeypatch.setattr(host, '_get_tauri_app_candidates', lambda _: [])
@@ -187,7 +187,7 @@ def test_windows_runtime_errors_explain_installed_app_path(monkeypatch, tmp_path
         host.start_host(timeout=.1)
     message = str(error.value)
     assert "$env:FRAMEVIZ_TAURI_APP" in message
-    assert 'frameviz.exe' in message and '#windows-x64-trial' in message
+    assert 'frameviz.exe' in message and 'win_amd64' in message
     if missing_override:
         assert 'missing.exe' in message
 
@@ -199,13 +199,14 @@ def test_source_and_installed_runtime_search_respects_explicit_host_path(tmp_pat
     assert host.find_host_executable()==binary
 
 
-def test_headless_default_prints_link_without_launching_a_window(context,monkeypatch,capsys):
+def test_headless_default_protects_link_without_launching_a_window(context,monkeypatch,capsys):
     client,discovery=context
     discovery.write_text(json.dumps({'viewer_url':'http://127.0.0.1:18182/','ws_url':client.url,'token':'temporary-test-token'}))
     monkeypatch.setattr(host,'_desktop_available',lambda:False)
     monkeypatch.setattr(implementation.webbrowser,'open',lambda *a:pytest.fail('Desktop browser launched'))
     implementation.open()
-    assert '#token=temporary-test-token' in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert 'get_viewer_url' in output and 'temporary-test-token' not in output
 
 
 def test_disabled_autostart_does_not_start_next_to_an_unknown_default_service(context,monkeypatch):
@@ -263,8 +264,67 @@ def test_public_open_exposes_manual_callback_mode(context,monkeypatch):
 def test_explicit_environment_endpoint_is_not_replaced_by_discovery(context, monkeypatch):
     _, discovery = context
     discovery.write_text(json.dumps({
-        "ws_url": "ws://127.0.0.1:18355", "port": 18355, "pid": os.getpid(), "version": "0.6.0",
+        "ws_url": "ws://127.0.0.1:18355", "port": 18355, "pid": os.getpid(), "version": "0.7.0",
     }))
     monkeypatch.setattr(internal, "_resolve_discovery_port", lambda _: 18355)
     monkeypatch.setenv("FRAMEVIZ_HOST", "ws://127.0.0.1:9527")
     assert implementation._resolve_connection_url(None) == "ws://127.0.0.1:9527"
+
+
+@pytest.mark.parametrize("desktop,ssh", [(False, False), (True, False), (True, True)])
+@pytest.mark.parametrize("mode", [None, 0, 1, 2, *list(__import__("frameviz").WindowMode)],
+                         ids=["auto","0","1","2","manual","browser","prefer"])
+def test_remote_window_policy(context, monkeypatch, capsys, desktop, ssh, mode):
+    if ssh:
+        monkeypatch.setenv("SSH_CONNECTION", "local fixture")
+        monkeypatch.setenv("DISPLAY", "test:0")
+    monkeypatch.setattr(host, "_desktop_available", lambda: desktop)
+    mismatch = MagicMock(return_value=(None, "Desktop release mismatch"))
+    monkeypatch.setattr(host, "_automatic_desktop_runtime", mismatch)
+    browser, native = MagicMock(), MagicMock(return_value=True)
+    monkeypatch.setattr(implementation, "_open_browser_view", browser)
+    monkeypatch.setattr(implementation, "_try_open_tauri_window", native)
+    monkeypatch.setattr(implementation, "_wait_for_viewer", MagicMock(side_effect=[False,True]))
+    implementation.open(window_mode=mode)
+    assert mismatch.call_count == int(desktop and mode is None)
+    assert browser.call_count == int(desktop and mode in (None,1))
+    assert native.call_count == int(desktop and mode == 2)
+    output = capsys.readouterr()
+    assert "temporary-test-token" not in output.out + output.err
+
+
+@pytest.mark.parametrize("mode,desktop,standalone", [
+    (None, True, False), (2, True, False), (1, True, True), (0, True, True),
+    (None, False, True), (2, False, True), (1, False, True), (0, False, True),
+])
+def test_windows_cold_routing(context, monkeypatch, mode, desktop, standalone):
+    client, _ = context
+    monkeypatch.setattr(host.sys, 'platform', 'win32')
+    monkeypatch.setattr(host, '_desktop_available', lambda: desktop)
+    client.connect.side_effect = [ConnectionError("cold"), None]
+    launch = MagicMock(return_value=client.url)
+    browser, native = MagicMock(), MagicMock(return_value=True)
+    monkeypatch.setattr(host, 'start_host', launch)
+    monkeypatch.setattr(implementation, '_open_browser_view', browser)
+    monkeypatch.setattr(implementation, '_try_open_tauri_window', native)
+    monkeypatch.setattr(implementation, '_wait_for_viewer', MagicMock(side_effect=[False, True]))
+    implementation.open(window_mode=mode)
+    assert launch.call_count == 1 and launch.call_args.kwargs['prefer_browser'] is standalone
+    assert browser.call_count == int(desktop and mode == 1)
+    assert native.call_count == int(desktop and mode in (None, 2))
+
+
+@pytest.mark.parametrize("version", ["0.5.0", "0.7.0"])
+def test_windows_live_peer_selection(context, monkeypatch, version):
+    client, path = context
+    monkeypatch.setattr(host.sys, "platform", "win32")
+    monkeypatch.setattr(host, "_is_port_open", lambda *a: True)
+    monkeypatch.setattr(internal, "_is_port_open", lambda *a: True)
+    monkeypatch.setattr(host, "start_host", lambda **kw: pytest.fail("duplicate Host"))
+    path.write_text(json.dumps(dict(pid=os.getpid(), port=18460, version=version)))
+    if version == "0.5.0":
+        with pytest.raises(ProtocolError):
+            implementation.open()
+    else:
+        implementation.open()
+        client.connect.assert_called_once()

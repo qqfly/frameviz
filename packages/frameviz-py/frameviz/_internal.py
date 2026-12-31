@@ -174,6 +174,11 @@ def _get_tauri_exec_candidates(repo_root: Optional[Path]) -> List[Path]:
                     / "packages/frameviz-host-tauri/src-tauri/target/debug/frameviz.exe",
                 ]
             )
+        for key in ("ProgramW6432", "ProgramFiles", "LOCALAPPDATA"):
+            if root := os.environ.get(key):
+                path = Path(root) / "FrameViz" / "frameviz.exe"
+                if path.is_absolute() and path not in candidates:
+                    candidates.append(path)
         return candidates
 
     if repo_root:

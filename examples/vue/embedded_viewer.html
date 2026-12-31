@@ -29,7 +29,7 @@ createApp({setup(){return()=>h('div',[
     ]),
     h('section',{class:'stage'},mounted.value?h(FrameVizViewer,{
       class:'viewer',name:'readme-vue',viewId,authToken:sessionToken,
-      autoStartHost:false,showAxes:false,showGrid:false,background:0xffffff,
+      autoStartHost:false,showAxes:false,
       onReady:core=>window.showcase.core=core,
       onRegistered:info=>{window.showcase.info=info;status.value='Connected';},
       onError:error=>{window.showcase.error=error.message;status.value='Connection error';},

@@ -1,13 +1,13 @@
 <template>
   <div class="control-panel">
-    <h2>控制面板</h2>
+    <h2>{{ t('122') }}</h2>
     <p class="description">
-      使用滑块控制 3D 立方体的位置、旋转和颜色。
+      {{ t('123') }}
     </p>
 
     <div class="control-group">
       <div class="control-label">
-        <span>位置 X</span>
+        <span>{{ t('124a') }}</span>
         <span class="control-value">{{ posX.toFixed(1) }}</span>
       </div>
       <input type="range" v-model.number="posX" min="-3" max="3" step="0.1" @input="updateTransform">
@@ -15,7 +15,7 @@
 
     <div class="control-group">
       <div class="control-label">
-        <span>位置 Y</span>
+        <span>{{ t('124b') }}</span>
         <span class="control-value">{{ posY.toFixed(1) }}</span>
       </div>
       <input type="range" v-model.number="posY" min="-3" max="3" step="0.1" @input="updateTransform">
@@ -23,7 +23,7 @@
 
     <div class="control-group">
       <div class="control-label">
-        <span>位置 Z</span>
+        <span>{{ t('124c') }}</span>
         <span class="control-value">{{ posZ.toFixed(1) }}</span>
       </div>
       <input type="range" v-model.number="posZ" min="0" max="3" step="0.1" @input="updateTransform">
@@ -31,7 +31,7 @@
 
     <div class="control-group">
       <div class="control-label">
-        <span>旋转 (Z轴)</span>
+        <span>{{ t('125') }}</span>
         <span class="control-value">{{ rotZ }}°</span>
       </div>
       <input type="range" v-model.number="rotZ" min="-180" max="180" step="5" @input="updateTransform">
@@ -39,21 +39,23 @@
 
     <div class="control-group">
       <div class="control-label">
-        <span>颜色</span>
+        <span>{{ t('126a') }}</span>
       </div>
       <input type="color" v-model="colorHex" @input="updateColor">
     </div>
 
-    <button @click="reset" class="reset-btn">重置</button>
+    <button @click="reset" class="reset-btn">{{ t('126b') }}</button>
 
     <div class="info" v-if="boxHandle">
-      <div class="info-label">物体 Handle:</div>
+      <div class="info-label">{{ t('127') }}:</div>
       <div class="info-value">{{ boxHandle }}</div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { messages } from '@frameviz/vue'
+const t=messages()
 import { ref } from 'vue'
 
 const props = defineProps<{
@@ -114,12 +116,12 @@ function reset() {
 h2 {
   font-size: 18px;
   margin: 0;
-  color: #4cc9f0;
+  color: #75e2d2;
 }
 
 .description {
   font-size: 12px;
-  color: #888;
+  color: #b5c5d7;
   line-height: 1.5;
   margin: 0;
 }
@@ -137,7 +139,7 @@ h2 {
 }
 
 .control-value {
-  color: #4cc9f0;
+  color: #75e2d2;
   font-family: monospace;
 }
 
@@ -154,7 +156,7 @@ input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 16px;
   height: 16px;
-  background: #4cc9f0;
+  background: #75e2d2;
   border-radius: 50%;
   cursor: pointer;
 }
@@ -162,7 +164,7 @@ input[type="range"]::-webkit-slider-thumb {
 input[type="range"]::-moz-range-thumb {
   width: 16px;
   height: 16px;
-  background: #4cc9f0;
+  background: #75e2d2;
   border-radius: 50%;
   cursor: pointer;
   border: none;
@@ -182,7 +184,7 @@ input[type="color"] {
   padding: 10px;
   border: none;
   border-radius: 4px;
-  background: #4cc9f0;
+  background: #75e2d2;
   color: #000;
   font-size: 14px;
   cursor: pointer;
@@ -201,12 +203,12 @@ input[type="color"] {
 }
 
 .info-label {
-  color: #888;
+  color: #b5c5d7;
   margin-bottom: 4px;
 }
 
 .info-value {
-  color: #4cc9f0;
+  color: #75e2d2;
   font-family: monospace;
   word-break: break-all;
 }

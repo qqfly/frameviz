@@ -38,11 +38,12 @@ def sdk_protocol(source):
     return values[0]
 
 
-def build_info(binary, role):
+def build_info(binary, role, *, runner=None):
     # Older desktop builds ignore unknown flags. --version makes those builds
     # exit without opening a native window. Only newer builds return JSON.
-    result = subprocess.run([binary, '--build-info', '--version'], capture_output=True, text=True,
-                            check=True, timeout=10)
+    command = ([runner] if runner else []) + [binary, '--build-info', '--version']
+    result = subprocess.run(command, capture_output=True, text=True,
+                            check=True, timeout=120 if runner else 10)
     try:
         info = json.loads(result.stdout)
         if info['role'] != role:

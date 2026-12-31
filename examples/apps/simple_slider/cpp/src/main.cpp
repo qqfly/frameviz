@@ -283,6 +283,10 @@ private:
 
         try {
             state_.viz->clear();
+            // Frame the entire work surface before the first drawable.
+            state_.viz->setCameraView({frameviz::CameraPose{
+                {5.0f, -6.0f, 5.0f}, {0.0f, 0.0f, 0.3f}, {0.0f, 0.0f, 1.0f}
+            }});
             state_.viz->addAxes(1.0f);
             state_.viz->addPlane(
                 6.0f,
@@ -389,7 +393,14 @@ private:
 
 } // namespace
 
+#ifdef _WIN32
+#include <ixwebsocket/IXNetSystem.h>
+#endif
 int main(int argc, char* argv[]) {
+#ifdef _WIN32
+    if (!ix::initNetSystem()) return 2;
+    struct Cleanup { ~Cleanup() { ix::uninitNetSystem(); } } network;
+#endif
     int ui_port = 9621;
     std::string viewer_name = "simple_slider_viewer";
     std::string frameviz_url = "ws://127.0.0.1:9527";
@@ -423,6 +434,7 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
+    std::cout << "FRAMEVIZ_READY 0.7.0 simple_slider " << ui_port << std::endl;
     backend.run();
     backend.stop();
 

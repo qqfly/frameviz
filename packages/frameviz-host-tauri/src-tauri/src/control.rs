@@ -270,7 +270,9 @@ pub fn open_view_window(
 
     // Try to create window, with fallback for decorations=false
     match builder.build() {
-        Ok(_) => {
+        Ok(_child) => {
+            #[cfg(target_os = "macos")]
+            watch_page(_child);
             eprintln!("[FrameViz] Created window '{}' with decorations={}, position={:?}", view_id, decorations, x.and_then(|x| Some((x, y.unwrap_or(0)))));
             Ok("created".to_string())
         },
@@ -290,7 +292,9 @@ pub fn open_view_window(
                 );
 
                 match fallback_builder.build() {
-                    Ok(_) => {
+                    Ok(_child) => {
+                        #[cfg(target_os = "macos")]
+                        watch_page(_child);
                         eprintln!("[FrameViz] Created window '{}' with fallback decorations=true", view_id);
                         Ok("created".to_string())
                     },
@@ -352,6 +356,9 @@ fn close_view_window(app: &AppHandle, view_id: String, key: &str) -> Result<Stri
     // The SDK releases its logical View first. Never look up a successor by name.
     let label = format!("{}_{}", window_label_for_view(&view_id), key);
     let window = app.get_webview_window(&label).ok_or("window not found")?;
+    #[cfg(target_os = "macos")]
+    window.destroy().map_err(|err| format!("destroy window: {err}"))?;
+    #[cfg(not(target_os = "macos"))]
     window.close().map_err(|err| format!("close window: {err}"))?;
     Ok("closed".into())
 }
@@ -481,4 +488,43 @@ mod tests {
         assert_eq!(control_port_from_env(), 1234);
         std::env::remove_var("FRAMEVIZ_TAURI_CONTROL_PORT");
     }
+}
+
+// Independent of the page's own timers. Never replace a stalled native
+// window with a browser or mistake a live process for a rendered scene.
+#[cfg(target_os = "macos")]
+fn watch_page(child: tauri::WebviewWindow) {
+    // A covered WKWebView may suspend socket delivery even with a live Host.
+    // Request scheduling only on demand. Never show, focus, redraw, retry or
+    // manufacture a response. The original Viewer deadlines still apply.
+    let port = child.state::<AppState>().ws_port;
+    if let Some((_, key)) = child.label().rsplit_once('_') {
+        if let Some(mut activity) = frameviz_server::websocket::native_activity(port, key) {
+            let app = child.app_handle().clone();
+            let label = child.label().to_owned();
+            tauri::async_runtime::spawn(async move {
+                while activity.recv().await.is_some() {
+                    let Some(view) = app.get_webview_window(&label) else { break };
+                    let _ = view.eval("void 0");
+                }
+            });
+        }
+    }
+    use std::time::{Duration, Instant};
+    std::thread::spawn(move || {
+        let until = Instant::now() + Duration::from_secs(8);
+        let (tx, rx) = std::sync::mpsc::channel();
+        while Instant::now() < until {
+            let ready = tx.clone();
+            let _ = child.eval_with_callback("!!window.__FRAMEVIZ_CORE__", move |v| {
+                if v == "true" { let _ = ready.send(()); }
+            });
+            if rx.recv_timeout(Duration::from_millis(250)).is_ok() { return; }
+        }
+        let message = if frameviz_server::language::chinese() { "视图启动失败，请重新打开视图。" } else { "The viewer could not start. Reopen the view." };
+        eprintln!("{message}");
+        let _ = child.set_title(message);
+        std::thread::sleep(Duration::from_secs(2));
+        let _ = child.destroy();
+    });
 }

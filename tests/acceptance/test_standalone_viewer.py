@@ -79,17 +79,12 @@ def test_embedded_viewer_and_authenticated_url_without_source_or_display(standal
     info, _, log, discovery = standalone
     assert info['host'] == '127.0.0.1'
     assert info['http_port'] != info['port']
-    assert info['version'] == '0.6.0'
+    assert info['version'] == '0.7.0'
     assert not (discovery.stat().st_mode & 0o077)
     with urlopen(info['viewer_url'], timeout=3) as response:
         html = response.read().decode()
         assert 'FrameViz' in html and '<script' in html
-    urls = [line.split('Viewer URL: ', 1)[1].strip() for line in log.read_text().splitlines() if 'Viewer URL: ' in line]
-    assert len(urls) == 1
-    link = urlsplit(urls[0])
-    assert parse_qs(link.fragment)['token'] == [info['token']]
-    assert parse_qs(link.query)['ws_port'] == [str(info['port'])]
-    assert 'token' not in parse_qs(link.query)
+    assert info["token"] not in log.read_text() and "#token=" not in log.read_text()
     assert urlsplit(info['viewer_url']).fragment == ''
 
 
@@ -299,9 +294,12 @@ def check_keyboard_shortcuts(info):
                     return page
 
                 first, second = open_view(disabled), open_view(other)
-                hint = first.locator('#shortcuts-hint')
+                for page in (first, second):
+                    assert page.locator('#info, #objects, #shortcuts-hint').count() == 0
+                def wait_enabled(enabled):
+                    first.wait_for_function("flag => window.__FRAMEVIZ_CORE__.areKeyboardShortcutsEnabled() === flag", arg=enabled)
                 panel = first.locator('#shortcuts')
-                assert not hint.is_visible()
+                wait_enabled(False)
                 first.keyboard.press('h')
                 first.keyboard.press('w')
                 for key in ('h', 'w'):
@@ -310,13 +308,16 @@ def check_keyboard_shortcuts(info):
                         filter_fn=lambda data: data['view_id'] == disabled.view_id and data['key'] == key,
                     )
                 assert not panel.is_visible()
-                assert first.locator('#render-mode').inner_text().endswith('solid')
+                assert first.evaluate("window.__FRAMEVIZ_CORE__.renderModeManager.getCurrentMode()") == 'solid'
+                assert first.locator('#render-mode').inner_text() in ('Display mode · Solid', '显示模式 · 实体')
 
                 second.keyboard.press('h')
                 assert second.locator('#shortcuts').is_visible()
                 second.keyboard.press('w')
-                second.wait_for_function("document.querySelector('#render-mode').textContent.includes('wireframe')")
+                second.wait_for_function("""()=>window.__FRAMEVIZ_CORE__.renderModeManager.getCurrentMode()==='wireframe' &&
+                    ['Display mode · Wireframe','显示模式 · 线框'].includes(document.querySelector('#render-mode').textContent)""", timeout=5000)
 
+                assert second.locator('#render-mode').inner_text() in ('Display mode · Wireframe', '显示模式 · 线框')
                 value = first.locator('input[type=number]')
                 value.fill('0.25')
                 value.press('Enter')
@@ -324,29 +325,30 @@ def check_keyboard_shortcuts(info):
                 assert disabled.get_widget_value(widget) == .25
 
                 disabled.enable_keyboard_shortcuts(True)
-                hint.wait_for(state='visible')
+                wait_enabled(True)
                 first.keyboard.press('h')
                 panel.wait_for(state='visible')
                 disabled.enable_keyboard_shortcuts(False)
-                hint.wait_for(state='hidden')
+                wait_enabled(False)
                 assert not panel.is_visible()
 
                 first.reload()
                 first.wait_for_function("document.documentElement.dataset.sceneReady === 'true'")
-                assert hint.count() == 1 and not hint.is_visible()
+                wait_enabled(False)
+                assert first.locator('#info, #objects, #shortcuts-hint').count() == 0
                 first.keyboard.press('h')
                 assert not panel.is_visible()
                 assert second.locator('#shortcuts').is_visible()
 
                 disabled.enable_keyboard_shortcuts(True)
-                hint.wait_for(state='visible')
+                wait_enabled(True)
                 first.reload()
                 first.wait_for_function("document.documentElement.dataset.sceneReady === 'true'")
                 first.keyboard.press('h')
                 panel.wait_for(state='visible')
                 # Direct Core consumers use the same gate as the default Viewer.
                 first.evaluate('window.__FRAMEVIZ_CORE__.setKeyboardShortcutsEnabled(false)')
-                assert not hint.is_visible() and not panel.is_visible()
+                assert not panel.is_visible()
                 first.keyboard.press('h')
                 assert not panel.is_visible()
     finally:

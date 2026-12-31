@@ -15,7 +15,7 @@ createApp(() => h('main', { style: 'height: 100%' }, [
   h('button', { onClick: () => helpers.value = !helpers.value }, 'Toggle scene helpers'),
   h('output', registered.value ? 'Registered' : 'Connecting'),
   h(FrameVizViewer, { name: 'widget_test', viewId, showWidgetPanel: show.value,
-    showGrid: helpers.value, showAxes: helpers.value,
+    showAxes: helpers.value,
     onReady: (core) => { window.fixtureCore = core; },
     onRegistered: () => { registered.value = true }, style: 'height: 500px' }),
 ])).mount('#app');

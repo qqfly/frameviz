@@ -17,7 +17,8 @@ def main():
         parser.error("--page must be a loopback HTTP URL without credentials, query or fragment")
     viz = fv.open(title="Vue embedded scene", window_mode=0)
     try:
-        viz.set_view_config(show_axes=False, show_grid=False, background=(1, 1, 1))
+        viz.set_environment("minimal")
+        viz.set_view_config(show_axes=False)
         viz.add_box(size=(0.95, 0.75, 0.9), pos=(-0.7, 0, 0.45), color=(0.2, 0.5, 0.87))
         viz.add_sphere(radius=0.38, pos=(0.85, 0, 0.38), color=(0.95, 0.62, 0.18))
         viz.set_camera_view(eye=(4, -6, 4), target=(0, 0, 0.4))

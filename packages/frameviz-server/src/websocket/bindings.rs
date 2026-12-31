@@ -5,9 +5,19 @@ use super::*;
 pub(super) struct Bindings {
     scenes: HashMap<String, String>,
     views: HashMap<String, ViewLease>,
+    // Retain the immutable window key until transport close, even after destroy_view.
+    pub(super) native: HashMap<usize, String>,
     observers: HashMap<usize, Value>,
     pub(super) presentations: HashMap<usize, String>,
     uploads: HashMap<String, (usize, Option<String>)>,
+}
+
+impl Bindings {
+    pub(super) fn track_native(&mut self, id: usize, view: &str) {
+        if let Some(lease) = self.views.get(view) {
+            self.native.insert(id, lease.key.clone());
+        }
+    }
 }
 
 struct ViewLease {
@@ -16,6 +26,8 @@ struct ViewLease {
     creator: Option<usize>,
     allow_attach: bool,
     native_closed: bool,
+    #[cfg(target_os = "macos")]
+    activity: Option<mpsc::Sender<()>>,
 }
 
 pub(super) fn identity() -> String {
@@ -44,6 +56,8 @@ impl ServerState {
                 creator,
                 allow_attach: false,
                 native_closed: false,
+                #[cfg(target_os = "macos")]
+                activity: None,
             });
     }
 
@@ -87,7 +101,7 @@ impl ServerState {
                 lease.native_closed
                     && lease.creator.is_none()
                     && !self.clients.values().any(|c| {
-                        c.authenticated && c.viewer_initialized && c.view_id.as_ref() == Some(id)
+                        c.authenticated && !c.read_only && c.viewer_initialized && c.view_id.as_ref() == Some(id)
                     })
                     && !self
                         .bindings
@@ -326,6 +340,7 @@ impl ServerState {
                 } else {
                     self.register_binding(&v, &s, create.then_some(id));
                     if !create {
+                        revoke_lan_view(self, &v);
                         self.bindings.views.get_mut(&v).unwrap().epoch = identity();
                     }
                     map_view_to_scene(self, &v, &s);
@@ -375,6 +390,31 @@ fn local_host(port: u16) -> Option<SharedState> {
     HOSTS.lock().ok()?.get(&port)?.upgrade()
 }
 
+// Tauri-only bridge. A queued notification contains neither data nor a
+// response. Retiring the lease also retires the exact window's subscription.
+#[cfg(target_os = "macos")]
+#[doc(hidden)]
+pub fn native_activity(port: u16, key: &str) -> Option<mpsc::Receiver<()>> {
+    let host = local_host(port)?;
+    let mut state = host.blocking_lock();
+    let lease = state.bindings.views.values_mut().find(|v| v.key == key && !v.native_closed)?;
+    let (tx, rx) = mpsc::channel(1);
+    lease.activity = Some(tx);
+    Some(rx)
+}
+
+#[cfg(target_os = "macos")]
+impl Bindings {
+    pub(super) fn notify_native(&self, view: &str, viewer: usize) {
+        let Some(lease) = self.views.get(view) else { return };
+        if self.native.get(&viewer) == Some(&lease.key) {
+            if let Some(tx) = &lease.activity {
+                let _ = tx.try_send(());
+            }
+        }
+    }
+}
+
 /// Called by the native control thread when choosing the child window label.
 pub fn native_view_key(port: u16, view: &str) -> Option<String> {
     let host = local_host(port)?;
@@ -389,8 +429,15 @@ pub async fn native_child_closed(port: u16, key: &str) {
     };
     let _dispatch = DISPATCH.lock().await;
     let mut state = host.lock().await;
+    // A suspended WKWebView may never send a close frame. Only a native
+    // Destroyed notification retires transports of this exact window.
+    let closed: Vec<_> = state.bindings.native.iter()
+        .filter_map(|(&id, k)| (k == key).then_some(id)).collect();
+    for id in closed { state.cancel_client(id); }
     if let Some(lease) = state.bindings.views.values_mut().find(|v| v.key == key) {
         lease.native_closed = true;
+        #[cfg(target_os = "macos")]
+        { lease.activity = None; }
         state.collect_unused();
     }
 }

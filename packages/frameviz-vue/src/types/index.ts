@@ -12,13 +12,14 @@ export interface FrameVizViewerProps {
     /** Auto-start host when not running (requires host hook support) */
     autoStartHost?: boolean
     /** Background color (hex number, e.g., 0x1a1a2e) */
-    background?: number
-    /** Show grid helper */
-    showGrid?: boolean
+
     /** Show axes helper */
     showAxes?: boolean
     /** Show the scene controls panel. Defaults to false. */
     showWidgetPanel?: boolean
+    uiTheme?: 'light'|'dark'
+    locale?: 'en'|'zh'
+    inspection?: { tree?: boolean; axis?: boolean; pick?: boolean; focus?: boolean }
     /** Enable keyboard shortcuts (space/home/W/ctrl+num) */
     enableKeyboardShortcuts?: boolean
 }

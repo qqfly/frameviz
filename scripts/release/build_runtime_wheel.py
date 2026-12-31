@@ -98,8 +98,53 @@ def linux_runtime(desktop_archive, host, revision):
     return 'linux_x86_64', {'desktop.tar.xz': desktop_archive, 'frameviz-server': host}, native
 
 
+def check_windows_pe(path, *, dll):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f'Expected a regular PE file: {path}')
+    with path.open('rb') as stream:
+        dos = stream.read(64)
+        if len(dos) != 64 or dos[:2] != b'MZ':
+            raise ValueError(f'Invalid DOS header: {path}')
+        stream.seek(struct.unpack_from('<I', dos, 60)[0])
+        header = stream.read(26)
+        if (len(header) != 26 or header[:6] != b'PE\0\0\x64\x86'
+                or header[24:26] != b'\x0b\x02'
+                or struct.unpack_from('<H', header, 22)[0] & 0x2002 != (0x2002 if dll else 2)):
+            raise ValueError(f'Wrong PE32+ x64 image type: {path}')
+
+
+def windows_runtime(app, host, notices, revision, *, loader=None, runner=None):
+    """Package the two independently runnable x64 executables, never an MSI."""
+    files, native = {}, []
+    for binary, role, name in ((app, 'desktop', 'frameviz.exe'),
+                               (host, 'standalone', 'frameviz-server.exe')):
+        if binary.name != name or binary.is_symlink() or not binary.is_file():
+            raise ValueError(f'Expected a regular {name}')
+        check_windows_pe(binary, dll=False)
+        if role == "desktop":
+            needs_loader = b"webview2loader.dll\x00" in binary.read_bytes().lower()
+            if needs_loader and not loader:
+                raise ValueError("This desktop build imports WebView2Loader.dll")
+            if loader:
+                if loader.name != "WebView2Loader.dll" or loader.resolve().parent != app.resolve().parent:
+                    raise ValueError("Expected WebView2Loader.dll next to frameviz.exe")
+                check_windows_pe(loader, dll=True)
+                files[loader.name] = loader
+        info = build_info(binary, role, runner=runner)
+        if role == "desktop" and loader:
+            info["loader_sha256"] = file_hash(loader)
+        files[name] = binary
+        native.append(dict(info, sha256=file_hash(binary), source_revision=revision))
+    if any(not (notices / key).is_file() for key in ('LICENSE', 'NOTICE', 'runtime-dependencies.json')):
+        raise ValueError('Missing Windows runtime license inventory')
+    for path in sorted(notices.rglob('*')):
+        if path.is_file():
+            files['notices/' + path.relative_to(notices).as_posix()] = path
+    return 'win_amd64', files, native
+
+
 def standalone_runtime(host, notices, revision):
-    if host.name != 'frameviz-server' or not os.access(host, os.X_OK):
+    if host.name not in ('frameviz-server', 'frameviz-server.exe') or not os.access(host, os.X_OK):
         raise ValueError('Expected an executable named frameviz-server')
     with host.open('rb') as stream:
         header = stream.read(20)
@@ -107,11 +152,16 @@ def standalone_runtime(host, notices, revision):
         platform = 'macosx_11_0_arm64'
     elif header[:6] == b'\x7fELF\x02\x01' and header[18:20] == b'\x3e\x00':
         platform = 'linux_x86_64'
+    elif header[:2] == b'MZ':
+        check_windows_pe(host, dll=False)
+        platform = 'win_amd64'
     else:
-        raise ValueError('Expected an arm64 macOS or x86-64 Linux standalone Host')
+        raise ValueError('Expected an arm64 macOS or x86-64 Linux or Windows standalone Host')
+    if (platform == 'win_amd64') != (host.name == 'frameviz-server.exe'):
+        raise ValueError('Wrong Host filename for this platform')
     if not all((notices / name).is_file() for name in ('LICENSE', 'NOTICE', 'runtime-dependencies.json')):
         raise ValueError('The Host notice directory must include LICENSE, NOTICE and runtime-dependencies.json')
-    files = {'frameviz-server': host}
+    files = {host.name: host}
     for path in sorted(notices.rglob('*')):
         if path.is_file():
             files[f'notices/{path.relative_to(notices).as_posix()}'] = path
@@ -119,7 +169,19 @@ def standalone_runtime(host, notices, revision):
     return platform, files, [info]
 
 
-def build_wheel(sdk, output, platform, runtime, native, revision):
+def verify_tools(source):
+    """The SDK wheel must be self-contained before native binaries are added."""
+    page = 'frameviz/tools/index.html'
+    for name in ('frameviz/py.typed', page, 'frameviz/tools/__init__.py',
+                 'frameviz/tools/_timeline.py', 'frameviz/tools/_page.py',
+                 'frameviz/tools/_urdf.py', 'frameviz/tools/_skeleton.py'):
+        if source.namelist().count(name) != 1 or (name != 'frameviz/py.typed' and not source.read(name)):
+            raise ValueError(f'Invalid SDK member: {name}')
+    if source.read(page) != (Path(__file__).resolve().parents[2] / 'packages/frameviz-py' / page).read_bytes():
+        raise ValueError('Timeline page does not match this source tree')
+
+
+def build_wheel(sdk, output, platform, runtime, native, revision, *, source_digest=None):
     if not re.fullmatch(r'[a-f0-9]{40}', revision):
         raise ValueError('Use a full FrameViz source commit SHA')
     with WheelFile(sdk) as source:
@@ -133,9 +195,15 @@ def build_wheel(sdk, output, platform, runtime, native, revision):
         wire = sdk_protocol(source.read('frameviz/client.py').decode('utf-8'))
         for item in native:
             check_pair(str(version), wire, item)
+        verify_tools(source)
         provenance = {'source_revision': revision, 'platform': platform,
                       'sdk_release': str(version), 'sdk_protocol': wire,
                       'sdk_wheel_sha256': file_hash(sdk), 'runtimes': native}
+
+        if source_digest:
+            if not re.fullmatch(r'[a-f0-9]{64}', source_digest):
+                raise ValueError("Invalid candidate source SHA-256")
+            provenance.update(candidate_source_sha256=source_digest, revision_kind="base-commit")
 
         distribution = sdk.name.removesuffix('-py3-none-any.whl')
         destination = output / f'{distribution}-py3-none-{platform}.whl'
@@ -174,11 +242,17 @@ def main():
     parser.add_argument('sdk', type=Path)
     parser.add_argument('output', type=Path)
     inputs = parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument('--windows-app', type=Path)
+    parser.add_argument('--windows-loader', type=Path)
+    parser.add_argument('--windows-runner', type=Path, help='Local PE runner for cross-build probes')
+    parser.add_argument('--windows-host', type=Path)
+    parser.add_argument('--windows-notices', type=Path)
     inputs.add_argument('--mac-app', type=Path)
     inputs.add_argument('--linux-desktop', type=Path, help='Local Linux candidate AppDir archive')
     inputs.add_argument('--standalone-host', type=Path, help='Package only the Host with its embedded browser Viewer')
     parser.add_argument('--linux-host', type=Path, help='Standalone Host paired with --linux-desktop')
     parser.add_argument('--standalone-notices', type=Path)
+    parser.add_argument('--candidate-source-sha256')
     parser.add_argument('--source-revision', required=True, help='Source revision for the SDK build receipt')
     parser.add_argument('--runtime-source-revision', help='Revision in the existing native build receipt, if different')
     args = parser.parse_args()
@@ -186,7 +260,15 @@ def main():
         revision = args.runtime_source_revision or args.source_revision
         if not re.fullmatch(r'[a-f0-9]{40}', revision):
             raise ValueError('Use a full runtime source commit SHA')
-        if args.mac_app:
+        if not args.windows_app and (args.windows_host or args.windows_notices or args.windows_runner or args.windows_loader):
+            parser.error('Windows runtime options require --windows-app')
+        if args.windows_app:
+            if not args.windows_host or not args.windows_notices or args.linux_host or args.standalone_notices:
+                parser.error('Use --windows-app with --windows-host and --windows-notices')
+            platform, files, native = windows_runtime(
+                args.windows_app, args.windows_host, args.windows_notices, revision,
+                loader=args.windows_loader, runner=args.windows_runner)
+        elif args.mac_app:
             if args.linux_host:
                 parser.error('--linux-host requires --linux-desktop')
             platform, files, native = mac_runtime(args.mac_app, revision)
@@ -198,7 +280,7 @@ def main():
             platform, files, native = linux_runtime(args.linux_desktop, args.linux_host, revision)
         else:
             parser.error('--linux-desktop requires --linux-host')
-        print(build_wheel(args.sdk, args.output, platform, files, native, args.source_revision))
+        print(build_wheel(args.sdk, args.output, platform, files, native, args.source_revision, source_digest=args.candidate_source_sha256))
     except (OSError, KeyError, TypeError, ValueError, tarfile.TarError, subprocess.SubprocessError) as error:
         parser.error(str(error))
 

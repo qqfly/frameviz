@@ -77,7 +77,7 @@ def probe_cases(executables):
         shutil.copy2(executables / 'probe_fixture.exe', directory / 'frameviz.exe')
     (root / 'pnpm-workspace.yaml').write_text('packages: []')
     (root / 'version.json').write_text(json.dumps(
-        dict(project_id='qqfly.frameviz', protocol_version='0.6.0')))
+        dict(project_id='qqfly.frameviz', protocol_version='0.7.0')))
     find = executables / 'find_host.exe'
     clean = {k: v for k, v in os.environ.items() if not k.upper().startswith('FRAMEVIZ_')}
     selected = subprocess.check_output([find], cwd=root, env=clean, text=True, timeout=8)

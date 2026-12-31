@@ -103,8 +103,8 @@ int main() {
         auto &robot = *overview;
         // Frame the arm to the left of the slider panel.
         robot.setCameraView({CameraPose{{3.07f, -2.47f, 2.47f}, {1.33f, 0.38f, 0.50f}, {0, 0, 1}}, 42});
-        robot.setViewConfig({{"show_grid", false}, {"show_axes", false},
-                             {"background", {0.96, 0.97, 0.98}}});
+        robot.setEnvironment("minimal");
+        robot.setViewConfig({{"show_axes", false}});
         const auto joints = buildArm(robot);
         buildTargets(robot);
 
@@ -115,7 +115,7 @@ int main() {
         camera.fov = 64;
         InitialViewOptions initial;
         initial.camera_view = camera;
-        initial.view_config = json{{"show_grid", false}, {"show_axes", false}, {"show_widgets", false}};
+        initial.view_config = json{{"show_axes", false}, {"show_widgets", false}};
         initial.x = 658;
         initial.y = 76;
         auto wrist = Viz::open(robot, "Wrist camera", 500, windowHeight, true, 2, true, initial);

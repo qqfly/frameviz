@@ -32,7 +32,8 @@ def reason(point, filled):
 
 
 def build(viz):
-    viz.set_view_config(show_grid=False, show_axes=False)
+    viz.set_environment("minimal")
+    viz.set_view_config(show_axes=False)
     viz.set_camera_view(eye=[1.65, -3.3, 2.1], target=[0.05, 0, 0.43])
     shell = viz.add_node(name="Basket")
     for name, center, size in BASKET:

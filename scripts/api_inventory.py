@@ -14,4 +14,5 @@ commands.update(['get_model_status','present_view','get_resource_counts','get_re
 texts={key:'\n'.join((ROOT/name).read_text() for name in names) for key,names in sources.items()}
 rows=['# Static API inventory','','This table records command-name literals in the implementation. Presence does not prove equivalent signatures, rendering, compatibility, or test coverage. Use the versioned API contract and actual acceptance receipts.','','| Command | Host | Core | Python | C++ |','|---|---|---|---|---|']
 for command in sorted(commands):rows.append('| `'+command+'` | '+' | '.join('present' if re.search(r'[\"\x27]'+re.escape(command)+r'[\"\x27]',text) else 'not directly referenced' for text in texts.values())+' |')
+rows.extend(['', '[Viewer settings](VIEWER_INSPECTION.md) · [查看端配置](VIEWER_INSPECTION.zh-CN.md) · Python `set_view_config` / C++ `setViewConfig` / `InitialViewOptions::view_config`'])
 (ROOT/'docs/API_SUPPORT.md').write_text('\n'.join(rows)+'\n');print('command names:',len(commands))

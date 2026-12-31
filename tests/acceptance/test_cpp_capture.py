@@ -36,11 +36,13 @@ def test_installed_cpp_captures_existing_scene(tree_viz, tmp_path):
     assert info["token"] not in html.read_text()
 
     with sync_playwright() as pw:
-        options = {"args": ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]}
+        options = {"args": ["--enable-automation", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]}
         if chrome := os.environ.get("FRAMEVIZ_TEST_CHROME"):
             options["executable_path"] = chrome
-        browser = pw.chromium.launch(**options)
-        page = browser.new_context(offline=True).new_page()
+        browser = pw.chromium.launch(headless=True, **options)
+        flags = browser.new_browser_cdp_session().send("Browser.getBrowserCommandLine")["arguments"]
+        assert any(flag.split("=")[0] == "--headless" for flag in flags)
+        page = browser.new_context(offline=True, locale="en-US").new_page()
         network = []
         page.on("request", lambda request: network.append(request.url)
                 if request.url.startswith(("http:", "https:")) else None)
@@ -48,6 +50,6 @@ def test_installed_cpp_captures_existing_scene(tree_viz, tmp_path):
         page.goto(html.as_uri())
         page.get_by_role("button", name="Play", exact=True).click()
         page.get_by_role("button", name="Pause", exact=True).wait_for()
-        page.get_by_role("slider", name="Animation progress").press("End")
+        page.get_by_role("slider", name="Playback position", exact=True).press("End")
         assert not network
         browser.close()

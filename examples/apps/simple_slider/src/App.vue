@@ -1,10 +1,10 @@
 <template>
   <div class="app">
     <header class="header">
-      <h1>Simple Slider App (Backend-Controlled)</h1>
+      <h1>{{ t('121') }}</h1>
       <div class="status">
         <span :class="['status-dot', isConnected ? 'connected' : 'disconnected']"></span>
-        FrameViz {{ isConnected ? 'Connected' : 'Disconnected' }}
+        FrameViz {{ isConnected ? t('130a') : t('130b') }}
       </div>
     </header>
 
@@ -23,24 +23,28 @@
           name="simple_slider_viewer"
           :view-id="viewId"
           @error="onViewerError"
+          @ready="cores[0] = $event"
           @registered="onViewerRegistered"
         />
       </section>
     </main>
 
     <footer class="footer">
-      <span>FrameViz Simple Slider Demo (UI to Backend to FrameViz)</span>
-      <span v-if="viewerInfo.viewId">View: {{ viewerInfo.viewId }}</span>
-      <span v-if="viewerInfo.sceneId">Scene: {{ viewerInfo.sceneId }}</span>
+      <span>{{ t('128') }}</span>
+      <span v-if="viewerInfo.viewId">{{ t('129a') }}: {{ viewerInfo.viewId }}</span>
+      <span v-if="viewerInfo.sceneId">{{ t('129b') }}: {{ viewerInfo.sceneId }}</span>
       <span :class="backendConnected ? 'status-online' : 'status-offline'">
-        Backend: {{ backendConnected ? 'Connected' : 'Disconnected' }}
+        {{ t('129d') }}: {{ backendConnected ? t('130a') : t('130b') }}
       </span>
-      <span v-if="boxHandle">Box: {{ boxHandle }}</span>
+      <span v-if="boxHandle">{{ t('129c') }}: {{ boxHandle }}</span>
     </footer>
   </div>
 </template>
 
 <script setup lang="ts">
+import { messages } from '@frameviz/vue'
+const t=messages()
+document.title=t('121')
 import { ref, onMounted, onUnmounted } from 'vue'
 import { FrameVizViewer, useFrameViz } from '@frameviz/vue'
 import ControlPanel from './components/ControlPanel.vue'
@@ -62,7 +66,7 @@ const backendConnected = ref(false)
 let backendSocket: WebSocket | null = null
 let shouldReconnect = true
 
-const launcherPort = Number(new URLSearchParams(window.location.search).get('business_port'))
+const launcherPort = Number((window as any).__DEMO_PORT__ ?? new URLSearchParams(window.location.search).get('business_port'))
 const BACKEND_WS_URL = Number.isInteger(launcherPort) && launcherPort > 0 && launcherPort <= 65535
   ? `ws://127.0.0.1:${launcherPort}`
   : import.meta.env.VITE_SIMPLE_SLIDER_BACKEND_WS_URL || DEFAULT_BACKEND_WS_URL
@@ -117,7 +121,7 @@ function getStorage(): Storage | null {
 function connectBackend() {
   if (backendSocket && backendSocket.readyState === WebSocket.OPEN) return
 
-  const businessToken = new URLSearchParams(window.location.hash.slice(1)).get('business_token')
+  const businessToken = (window as any).__DEMO_KEY__ ?? new URLSearchParams(window.location.hash.slice(1)).get('business_token')
   if (!businessToken) { console.error('[App] business_token is required in the URL fragment'); return }
   backendSocket = new WebSocket(BACKEND_WS_URL)
 
@@ -197,6 +201,22 @@ onUnmounted(() => {
   shouldReconnect = false
   backendSocket?.close()
 })
+
+// A registered View alone is insufficient. Wait for the demo's drawables.
+const cores: any[] = []
+let check: number | undefined
+onMounted(() => {
+  document.documentElement.dataset.vueMounted = '1'
+  if ((window as any).__DEMO_TEST__) (window as any).__DEMO_CORES__ = cores
+  if (!(window as any).__DEMO_PORT__) return
+  check = window.setInterval(() => {
+    if (backendConnected.value && boxHandle.value && cores[0]?.objects.has(boxHandle.value)) {
+      document.documentElement.dataset.demoReady = '1'
+      clearInterval(check)
+    }
+  }, 150)
+})
+onUnmounted(() => clearInterval(check))
 </script>
 
 <style scoped>
@@ -205,7 +225,7 @@ onUnmounted(() => {
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background: #1a1a2e;
+  background: #1d2631;
   color: #eee;
 }
 
@@ -214,8 +234,8 @@ onUnmounted(() => {
   justify-content: space-between;
   align-items: center;
   padding: 16px 24px;
-  background: #16213e;
-  border-bottom: 1px solid #0f3460;
+  background: #24303c;
+  border-bottom: 1px solid #14554f;
 }
 
 .header h1 {
@@ -254,8 +274,8 @@ onUnmounted(() => {
 
 .sidebar {
   width: 300px;
-  background: #16213e;
-  border-right: 1px solid #0f3460;
+  background: #24303c;
+  border-right: 1px solid #14554f;
   overflow-y: auto;
   padding: 20px;
 }
@@ -278,10 +298,10 @@ onUnmounted(() => {
   display: flex;
   justify-content: space-between;
   padding: 8px 24px;
-  background: #16213e;
-  border-top: 1px solid #0f3460;
+  background: #24303c;
+  border-top: 1px solid #14554f;
   font-size: 12px;
-  color: #888;
+  color: #b5c5d7;
   gap: 12px;
 }
 

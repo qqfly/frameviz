@@ -111,12 +111,8 @@ def main() -> int:
     )
 
     try:
-        viz.set_view_config(
-            show_grid=False,
-            show_ground=False,
-            show_axes=True,
-            background=[0.04, 0.05, 0.08],
-        )
+        viz.set_environment("minimal", background=[0.04, 0.05, 0.08])
+        viz.set_view_config(show_axes=True)
         viz.set_camera_controls(
             zoom_to_cursor=False,
             zoom_sensitivity=args.zoom_sensitivity,

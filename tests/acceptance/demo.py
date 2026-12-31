@@ -22,7 +22,7 @@ def populate(client,scene,view,model=False):
     viz.add_points(np.array([[0,0,0],[0,1,0],[1,1,1]],np.float32),size=10,color=(.8,.1,.6))
     model_handle=None
     if model:
-        model_handle=viz.load_mesh('/demo.stl',color=(.2,.8,.3));viz.set_transform(model_handle,pos=(0,2,0))
+        model_handle=viz.load_mesh(url='/demo.stl',color=(.2,.8,.3));viz.set_transform(model_handle,pos=(0,2,0))
     viz.set_camera_view(eye=(7,-9,7),target=(0,1,0))
     return viz,model_handle
 def main():

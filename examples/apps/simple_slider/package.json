@@ -1,6 +1,6 @@
 {
   "name": "simple-slider-app",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,19 +8,16 @@
     "dev:all:py": "node ./scripts/dev-stack.mjs --mode web --backend py",
     "dev:all:cpp": "node ./scripts/dev-stack.mjs --mode web --backend cpp",
     "dev": "vite",
-    "dev:tauri": "node ./scripts/tauri-dev.mjs",
-    "tauri:dev:all": "pnpm tauri:dev:all:py",
-    "tauri:dev:all:py": "node ./scripts/dev-stack.mjs --mode tauri --backend py",
-    "tauri:dev:all:cpp": "node ./scripts/dev-stack.mjs --mode tauri --backend cpp",
-    "tauri:dev": "node ./scripts/tauri-run.mjs",
     "build": "vite build",
-    "tauri:build": "node ./scripts/tauri-build.mjs",
-    "tauri:build:app": "tauri build --bundles app",
     "backend:py:install": "python3 -m pip install -r ./python/requirements.txt",
-    "backend:cpp:build": "cmake -S ./cpp -B ./cpp/build && cmake --build ./cpp/build",
+    "backend:cpp:build": "cmake -S ./cpp -B ./cpp/build -DFRAMEVIZ_BUILD_TESTS=OFF && cmake --build ./cpp/build --config Release",
     "backend:cpp:run": "./cpp/build/bin/simple_slider_backend",
     "backend:cpp": "./cpp/build/bin/simple_slider_backend",
-    "backend:py": "python3 ./python/backend_simple_slider.py"
+    "backend:py": "python3 ./python/backend_simple_slider.py",
+    "tauri:dev": "node ./scripts/tauri-run.mjs",
+    "tauri:build": "node ./scripts/tauri-build.mjs",
+    "tauri:dev:all:cpp": "node ./scripts/tauri-run.mjs",
+    "tauri:dev:all": "node ./scripts/tauri-run.mjs"
   },
   "dependencies": {
     "@frameviz/vue": "workspace:*",

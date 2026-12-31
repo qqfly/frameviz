@@ -1,6 +1,6 @@
 [package]
 name = "simple-slider-app"
-version = "0.6.0"
+version = "0.7.0"
 description = "FrameViz Simple Slider App (Embedded UI)"
 authors = ["qqfly"]
 edition = "2021"
@@ -11,6 +11,8 @@ build = "build.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+rand = "0.8"
+libc = "0.2"
 tauri = { version = "2", features = ["devtools"] }
 frameviz-server = { path = "../../../../packages/frameviz-server" }
 tokio = { version = "1", features = ["rt-multi-thread", "sync"] }

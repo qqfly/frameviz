@@ -33,36 +33,26 @@ class TestViewConfig:
         """Test setting all view configuration parameters."""
         viz, mock_server = mock_viz
         viz.set_view_config(
-            show_grid=True,
-            show_ground=True,
             show_axes=False,
-            grid_color="red",
-            grid_sub_color="#00ff00",
             axes_length=1.5,
             axes_radius=0.01,
-            background="black",
         )
 
         cmd = mock_server.get_last_command()
         assert cmd["name"] == "set_view_config"
         config = cmd["args"]["config"]
-        assert config["show_grid"] is True
-        assert config["show_ground"] is True
         assert config["show_axes"] is False
-        assert config["grid_color"] == [1.0, 0.0, 0.0]
-        assert config["grid_sub_color"] == [0.0, 1.0, 0.0]
         assert config["axes_length"] == 1.5
         assert config["axes_radius"] == 0.01
-        assert config["background"] == [0.0, 0.0, 0.0]
 
     def test_set_view_config_partial(self, mock_viz):
         """Test setting partial view configuration."""
         viz, mock_server = mock_viz
-        viz.set_view_config(show_grid=True)
+        viz.set_view_config(show_axes=True)
 
         cmd = mock_server.get_last_command()
         assert cmd["name"] == "set_view_config"
-        assert cmd["args"]["config"] == {"show_grid": True}
+        assert cmd["args"]["config"] == {"show_axes": True}
 
     def test_set_view_config_axes_size_alias(self, mock_viz):
         """Test that axes_size acts as an alias for axes_length."""
@@ -77,11 +67,17 @@ class TestViewConfig:
         viz, mock_server = mock_viz
         mock_server.configure_response(
             "get_view_config",
-            {"config": {"show_grid": True, "background": [0, 0, 0]}}
+            {"config": {"show_axes": True}}
         )
         config = viz.get_view_config()
-        assert config["show_grid"] is True
-        assert config["background"] == [0, 0, 0]
+        assert config["show_axes"] is True
+
+    def test_environment_patch(self, mock_viz):
+        v, host = mock_viz
+        v.set_ground(z=-.3, grid_spacing=.15)
+        assert host.get_last_command()["args"]["patch"] == {"ground":{"z":-.3,"grid_spacing":.15}}
+        with pytest.raises(TypeError, match="set_ground"):
+            v.set_view_config(show_grid=True)
 
     def test_get_view_config_empty(self, mock_viz):
         """Test getting view configuration when response is empty."""
@@ -610,7 +606,7 @@ class TestLoadMesh:
     def test_load_mesh_basic(self, mock_viz):
         """Test loading mesh from URL."""
         viz, mock_server = mock_viz
-        handle = viz.load_mesh("/assets/model.dae")
+        handle = viz.load_mesh(url="/assets/model.dae")
         assert handle == "mesh_2"
         
         cmd = mock_server.get_last_command()

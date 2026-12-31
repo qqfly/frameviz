@@ -46,6 +46,19 @@
       background: rgba(128, 0, 0, 0.7);
     }
 
+    #reconnect {
+      position: fixed;
+      left: 10px;
+      padding: 8px 14px;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      background: #19232f;
+      color: white;
+      cursor: pointer;
+      z-index: 101;
+    }
+    #reconnect:hover, #reconnect:focus-visible { background: #12655f; }
+
     #overlay-2d {
       position: fixed;
       top: 0;
@@ -54,17 +67,6 @@
       height: 100vh;
       pointer-events: none;
       z-index: 50;
-    }
-
-    #info {
-      position: fixed;
-      bottom: 10px;
-      left: 10px;
-      padding: 8px 16px;
-      background: rgba(0, 0, 0, 0.7);
-      border-radius: 4px;
-      font-size: 12px;
-      max-width: 400px;
     }
 
     #shortcuts {
@@ -98,44 +100,58 @@
       padding-top: 8px;
       border-top: 1px solid rgba(255, 255, 255, 0.2);
     }
+    /* Keep the inspection strip available alongside long forms and help. */
+    #shortcuts.visible { max-width: calc(100vw - 200px); max-height: 42vh; overflow: auto; }
+    body:has(#shortcuts.visible) #container .frameviz-widget-panel {
+      top: calc(42vh + 24px) !important; max-height: calc(58vh - 36px) !important;
+    }
+    @media (max-width: 560px) {
+      #container .frameviz-widget-panel {
+        top: 106px !important; max-height: calc(100% - 120px) !important;
+        max-width: 42vw;
+      }
+      #shortcuts.visible { top: 106px; max-width: 42vw; box-sizing: border-box; }
+      body:has(#shortcuts.visible) #container .frameviz-widget-panel {
+        top: calc(42vh + 116px) !important; max-height: calc(58vh - 128px) !important;
+      }
+    }
+
     html[data-capture] #status,
-    html[data-capture] #shortcuts,
-    html[data-capture] #info { display: none; }
+    html[data-capture] #shortcuts { display: none; }
+    #status,#shortcuts,#reconnect,#shortcuts kbd{background:var(--fv-panel)!important;color:var(--fv-ink);border:1px solid var(--fv-line);border-radius:9px;box-shadow:0 4px 16px #12345612;font:12px/1.6 system-ui}
+    #status{padding:5px 10px;max-width:65vw;overflow-wrap:anywhere}
+    #status.connected{color:var(--fv-accent)}
+    #status.disconnected{color:var(--fv-warn)}
+    #shortcuts{max-width:260px}
+    #container .frameviz-widget-panel{border:1px solid var(--fv-line);box-shadow:0 6px 24px #18314c1a}
   </style>
 </head>
 
 <body>
   <div id="container"></div>
   <div id="overlay-2d"></div>
-  <div id="status" class="disconnected">🔴 Disconnected</div>
+  <div id="status" class="disconnected"></div>
   <div id="shortcuts">
-    <strong>快捷键</strong><br>
-    <kbd>H</kbd> 显示/隐藏此面板<br>
-    <kbd>Space</kbd> Home视角 (适应所有对象)<br>
-    <strong>视角切换 (Ctrl+数字):</strong><br>
-    <kbd>Ctrl+0</kbd> Home <kbd>Ctrl+1</kbd> 正面 <kbd>Ctrl+2</kbd> 左侧<br>
-    <kbd>Ctrl+3</kbd> 顶部 <kbd>Ctrl+4</kbd> 后面 <kbd>Ctrl+5</kbd> 右侧 <kbd>Ctrl+6</kbd> 底部<br>
-    <kbd>W</kbd> 切换渲染模式 (solid/wireframe/points)<br>
-    <div id="render-mode">Mode: ■ solid</div>
-    <div id="gizmo-mode" style="display:none">Gizmo: ↔ translate</div>
+    <strong data-i="076"></strong><br>
+    <span data-i="077"></span><br><span data-i="078"></span><br>
+    <strong data-i="079"></strong><br>
+    <div id="views"></div><span data-i="081"></span>
+    <div id="render-mode"></div><div id="gizmo-mode" style="display:none"></div>
   </div>
-  <div id="info">
-    <strong>FrameViz Web Viewer</strong><br>
-    <small id="shortcuts-hint">按 <kbd
-        style="background:rgba(255,255,255,0.2);padding:1px 4px;border-radius:2px;font-family:monospace;">H</kbd>
-      显示快捷键<br></small>
-    <span id="objects">Objects: 0</span>
-  </div>
-
   <script type="module">
-    import { FrameVizCore, applySceneSnapshot as replaySnapshot } from '@frameviz/core';
+    import { preferred,messages,theme,FrameVizCore, applySceneSnapshot as replaySnapshot } from '@frameviz/core';
     import { hostVersionError } from '@frameviz/protocol';
 
-    const PROTOCOL_VERSION = '0.6.0';
+    const PROTOCOL_VERSION = '0.7.0';
     const container = document.getElementById('container');
     const overlay2d = document.getElementById('overlay-2d');
+    const t=messages();
+    document.documentElement.lang=preferred();
+    theme(document.body,false);
+    document.querySelectorAll('[data-i]').forEach(el=>{el.textContent=t(el.dataset.i,{modifier:'Ctrl'})});
+    document.getElementById('views').textContent=Array.from('abcdefg',(key,i)=>i+' '+t('080'+key)).join(' · ');
     const statusEl = document.getElementById('status');
-    const objectsEl = document.getElementById('objects');
+    statusEl.textContent=t('082');
     const renderModeEl = document.getElementById('render-mode');
     const gizmoModeEl = document.getElementById('gizmo-mode');
 
@@ -143,7 +159,6 @@
     const injectedViewId = window.__FRAMEVIZ_VIEW_ID__;
     const injectedWsPort = window.__FRAMEVIZ_WS_PORT__;
     const injectedPerfMode = window.__FRAMEVIZ_PERFORMANCE_MODE__;
-    const injectedBackground = window.__FRAMEVIZ_BACKGROUND__;
     const capture = urlParams.get('capture') === '1';
     if (capture) document.documentElement.dataset.capture = 'true';
     const isTauri = typeof window.__TAURI__ !== 'undefined';
@@ -153,19 +168,48 @@
     const wsPortParam = urlParams.get('ws_port');
     const wsPort = Number(injectedWsPort || wsPortParam || 9527) || 9527;
     const performanceMode = injectedPerfMode || urlParams.get('performance_mode') || 'balanced';
-    const backgroundParam = injectedBackground || urlParams.get('background');
     let sceneId = null;
     let readOnly = false;
+    let retries = 0, retryTimer, stableTimer, awaitingEnd = false, trusted = false;
+    const resume = document.createElement('button');
+    resume.textContent = t('093');
+    resume.id = 'reconnect';
+    resume.hidden = true;
+    document.body.appendChild(resume);
+    resume.onclick = () => {
+      clearTimeout(retryTimer);
+      resume.hidden = true;
+      connect();
+    };
 
-    // Parse background color from URL param (hex like "1e1e2a" or "0x1e1e2a")
-    function parseBackgroundColor(bg) {
-      if (!bg) return null;
-      const hex = bg.replace(/^(0x|#)/, '');
-      const num = parseInt(hex, 16);
-      if (isNaN(num)) return null;
-      return num;
+    // A timed grant cannot survive rebinding. Only reuse a pose after fresh
+    // authorization and a complete snapshot, never a selection or scene data.
+    let guestBaseline, interrupted, poseExpiry;
+    function discardPose() {
+      clearTimeout(poseExpiry);
+      interrupted = undefined;
     }
-    const initialBackground = parseBackgroundColor(backgroundParam);
+
+    function synchronized() {
+      if (readOnly && trusted && !capture && awaitingEnd) {
+        const camera = core?.getCameraView();
+        if (camera?.projection.type === 'perspective') {
+          const key = JSON.stringify([viewId, sceneId, camera.projection, camera.clipping]);
+          guestBaseline = { key, pose: core.getCameraPose() };
+          if (interrupted?.key === key && performance.now() < interrupted.until) {
+            core.handleCommand('set_camera_view', { camera_view: interrupted.pose });
+          }
+        }
+      }
+      discardPose();
+      awaitingEnd = false;
+      document.documentElement.dataset.sceneReady = 'true';
+      if (readOnly) core?.setInspectionAccess(true, true, trusted);
+      statusEl.textContent = t('083',{view:viewId,scene:sceneId});
+      statusEl.className = 'connected';
+      clearTimeout(stableTimer);
+      stableTimer = setTimeout(() => { retries = 0; }, 10000);
+    }
 
     document.title = `FrameViz - ${viewId}`;
 
@@ -183,7 +227,7 @@
     function updateRenderModeDisplay() {
       if (!renderModeEl) return;
       const icons = { solid: '■', wireframe: '▤', points: '⋮⋮' };
-      renderModeEl.textContent = `Mode: ${icons[currentRenderMode]} ${currentRenderMode}`;
+      renderModeEl.textContent = t('073a')+' · '+t(({solid:'073b',wireframe:'073c',points:'073d'})[currentRenderMode]||'073b');
     }
 
     function updateGizmoModeDisplay() {
@@ -194,24 +238,17 @@
       }
       const icons = { translate: '↔', rotate: '↻', scale: '⤢' };
       const mode = GIZMO_MODES[currentGizmoModeIndex] || 'translate';
-      gizmoModeEl.textContent = `Gizmo: ${icons[mode]} ${mode}`;
+      gizmoModeEl.textContent = t('074a')+' · '+t(({translate:'074b',rotate:'074c',scale:'074d'})[mode]||'074b');
       gizmoModeEl.style.display = 'block';
     }
 
-    function updateObjectCount() {
-      if (!objectsEl || !core) return;
-      objectsEl.textContent = `Objects: ${core.getObjectCount({ grouped: true })}`;
-    }
-
     const shortcutsPanel = document.getElementById('shortcuts');
-    const shortcutsHint = document.getElementById('shortcuts-hint');
 
     function toggleShortcutsPanel() {
       if (core?.areKeyboardShortcutsEnabled()) shortcutsPanel.classList.toggle('visible');
     }
 
     function updateShortcutsVisibility(enabled) {
-      shortcutsHint.hidden = !enabled;
       if (!enabled) shortcutsPanel.classList.remove('visible');
     }
 
@@ -274,8 +311,7 @@
       sceneId = snapshot.scene_id;
       replaySnapshot(core, snapshot);
       if (capture) window.__FRAMEVIZ_CAPTURE_SNAPSHOT__ = snapshot;
-      document.documentElement.dataset.sceneReady = "true";
-      updateObjectCount();
+      if (!awaitingEnd) synchronized();
     }
 
     function restoreObject(obj) {
@@ -380,7 +416,6 @@
       const { command, args, result } = msg;
       core.handleCommand(command, args, result || {});
       updateUiState(command, args || {});
-      updateObjectCount();
     }
 
     function showInactiveView(message) {
@@ -395,7 +430,7 @@
 
     function updateUiState(command, args) {
       if (command === 'destroy_view' && args.view_id === viewId) {
-        showInactiveView('View closed');
+        showInactiveView(t('085'));
       }
       if (command === 'set_render_mode') {
         currentRenderMode = args.mode || currentRenderMode;
@@ -422,7 +457,7 @@
       }
       if (command === 'destroy_scene') {
         sceneId = null;
-        statusEl.textContent = `🟢 ${viewId} (no scene)`;
+        statusEl.textContent = viewId+' · '+t('084');
         core?.clearBuffers();
         pendingBinaryQueue.length = 0;
       }
@@ -469,7 +504,6 @@
 
       core.handleCommand(name, args || {}, {});
       updateUiState(name, args || {});
-      updateObjectCount();
     }
 
     function decodeBase64(data) {
@@ -534,7 +568,7 @@
         const error = msg.ok ? hostVersionError(msg.protocol_version) : 'Authentication failed: invalid token';
         if (error) {
           connectionStopped = true;
-          statusEl.textContent = error;
+          statusEl.textContent = msg.ok ? t(error.includes('older')?'095':error.includes('newer')?'096':'094',{local:PROTOCOL_VERSION,remote:msg.protocol_version}) : t('087');
           statusEl.className = 'disconnected';
           ws.close();
         }
@@ -544,13 +578,17 @@
         core?.handleCommand('clear_scene', {});
         core?.restoreWidgets([]);
         core?.setViewId(undefined);
-        showInactiveView(msg.error || 'View unavailable');
-        updateObjectCount();
+        showInactiveView(t('086'));
         return;
       }
       if (msg.type === 'init') {
         presentation = undefined;
         readOnly = msg.read_only === true;
+        awaitingEnd = msg.snapshot_end === true;
+        trusted = msg.trusted === true;
+        guestBaseline = undefined;
+        if (!trusted || !readOnly) discardPose();
+        core?.setInspectionAccess(readOnly, !readOnly);
         core?.setWidgetPanelEnabled(!readOnly && !capture);
         document.documentElement.dataset.sceneReady = 'false';
         if (core) core.sceneRevision = 0;
@@ -567,11 +605,12 @@
         }
         sceneId = msg.scene_id;
         core?.setViewId(viewId);
-        statusEl.textContent = `🟢 ${viewId} → ${sceneId}`;
-        statusEl.className = 'connected';
+        statusEl.textContent = t('088');
+        statusEl.className = 'disconnected';
         return;
       }
 
+      if (msg.type === 'snapshot_end' && awaitingEnd) { synchronized(); return; }
       if (msg.type === 'scene_snapshot') {
         applySceneSnapshot(msg);
         presentation = msg.presentation;
@@ -595,28 +634,64 @@
       const sessionQuery = browserSession ? `&browser_session=${encodeURIComponent(browserSession)}` : '';
       const wsHost = urlParams.get('remote') === '1' ? location.hostname : '127.0.0.1';
       const wsUrl = `ws://${wsHost}:${wsPort}?type=viewer&view_id=${encodeURIComponent(viewId)}${sessionQuery}`;
+      resume.hidden = true;
       ws = new WebSocket(wsUrl);
       ws.binaryType = 'arraybuffer';
       console.log(`[FrameViz] Connecting as view=${viewId}`);
 
+      let token;
       ws.onopen = () => {
         if (connectionStopped) { ws.close(); return; }
-        const token = window.__FRAMEVIZ_AUTH_TOKEN__ || new URLSearchParams(location.hash.slice(1)).get('token');
-        if (!token) { statusEl.textContent = 'Authentication token required'; ws.close(); return; }
-        ws.send(JSON.stringify({ type: 'auth', token, camera_view_v2: true, model_status: true }));
-        statusEl.textContent = `🟢 ${viewId} (waiting...)`;
-        statusEl.className = 'connected';
+        token = window.__FRAMEVIZ_AUTH_TOKEN__ || new URLSearchParams(location.hash.slice(1)).get('token');
+        if (interrupted?.token !== token) discardPose();
+        if (!token) {
+          connectionStopped = true;
+          statusEl.textContent = t('089');
+          statusEl.className = 'disconnected';
+          ws.close();
+          return;
+        }
+        ws.send(JSON.stringify({ type: 'auth', token, camera_view_v2: true, model_status: true, snapshot_end: true }));
+        statusEl.textContent = t('088');
+        statusEl.className = 'disconnected';
         if (window.parent !== window) {
           window.parent.postMessage({ type: 'frameviz-ready', viewId }, window.location.origin);
         }
       };
 
-      ws.onclose = () => {
+      ws.onclose = event => {
+        if (event.code === 4003) {
+          statusEl.textContent = t('090');
+          statusEl.className = 'disconnected';
+          document.documentElement.dataset.sceneReady = 'false';
+          connectionStopped = true;
+        }
+        if (connectionStopped) discardPose();
+        else if (guestBaseline && document.documentElement.dataset.sceneReady === 'true') {
+          const pose = core.getCameraPose();
+          // Ignore drift from repeated OrbitControls updates on a stationary page.
+          if (pose && ['eye', 'target', 'up'].some(field => pose[field].some((n, i) => {
+            const start = guestBaseline.pose[field][i];
+            return Math.abs(n - start) > 1e-9 * Math.max(1, Math.abs(start));
+          }))) {
+            interrupted = { token, key: guestBaseline.key, pose, until: performance.now() + 15000 };
+            poseExpiry = setTimeout(discardPose, 15000);
+          }
+        }
+        guestBaseline = undefined;
+        core?.setInspectionAccess(true, false);
         if (connectionStopped) return;
-        statusEl.textContent = '🔴 Disconnected';
+        clearTimeout(stableTimer);
+        pendingBinaryQueue.length = 0;
+        document.documentElement.dataset.sceneReady = 'false';
+        statusEl.textContent = t('091');
         statusEl.className = 'disconnected';
-        console.log('[FrameViz] Disconnected, retrying in 2s...');
-        setTimeout(connect, 2000);
+        resume.hidden = false;
+        const remote = urlParams.get('remote') === '1';
+        if (!remote || retries < 6) {
+          retryTimer = setTimeout(connect, remote ? Math.min(4000, 1000 * 2 ** retries++) : 2000);
+        } else statusEl.textContent += ' · '+t('092');
+        resume.style.top = (statusEl.getBoundingClientRect().bottom + 8) + 'px';
       };
 
       ws.onerror = (err) => {
@@ -644,10 +719,11 @@
 
     window.addEventListener('resize', () => {
       core?.resize();
+      if (!resume.hidden) resume.style.top = (statusEl.getBoundingClientRect().bottom + 8) + 'px';
     });
 
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.isComposing || e.keyCode === 229 || e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
       const key = e.key.toLowerCase();
       sendEvent('key_down', {
@@ -667,7 +743,7 @@
     });
 
     window.addEventListener('message', (e) => {
-      if (e.data && e.data.type === 'keydown') {
+      if (e.data && e.data.type === 'keydown' && !e.data.isComposing && e.data.keyCode !== 229) {
         const { key, ctrlKey, metaKey } = e.data;
         const hasCtrl = ctrlKey || metaKey;
         const k = key.toLowerCase();
@@ -771,8 +847,9 @@
         overlay: overlay2d,
         viewId,
         performanceMode,
+        onTheme: dark=>theme(document.body,dark),
+        inspection: capture ? undefined : { tree: true, axis: true, pick: true, focus: true },
         showWidgetPanel: !capture,
-        background: initialBackground,  // Pass background from URL param
         onKeyboardShortcutsChange: updateShortcutsVisibility,
         onEvent: (name, data) => sendEvent(name, data),
         onCommand: (name, args) => sendCommand(name, args),
@@ -783,7 +860,10 @@
       // Stop answering queries immediately; a retained hidden document must
       // not make the SDK believe its closed page is still available.
       window.addEventListener('pagehide', (event) => {
+        core?.setInspectionAccess(true, false);
         connectionStopped = true;
+        guestBaseline = undefined;
+        discardPose();
         cancelAnimationFrame(animationFrame);
         ws?.close();
         pendingBinaryQueue.length = 0;

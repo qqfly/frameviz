@@ -17,19 +17,24 @@ find_dependency(Threads REQUIRED)
 if(NOT TARGET ixwebsocket::ixwebsocket)
     # First, try to find the bundled ixwebsocket library in the SDK installation
     set(_IXWEBSOCKET_LIB_DIR "@PACKAGE_CMAKE_INSTALL_LIBDIR@")
-    find_library(IXWEBSOCKET_LIBRARY
+    # A consumer can switch SDKs in the same build directory. Keep its
+    # IXWEBSOCKET_LIBRARY untouched. CMake 3.16 predates NO_CACHE.
+    unset(_frameviz_ix_search CACHE)
+    find_library(_frameviz_ix_search
         NAMES ixwebsocket libixwebsocket
         PATHS "${_IXWEBSOCKET_LIB_DIR}"
         NO_DEFAULT_PATH
     )
 
-    if(IXWEBSOCKET_LIBRARY)
+    set(_frameviz_ix_library "${_frameviz_ix_search}")
+    unset(_frameviz_ix_search CACHE)
+    if(_frameviz_ix_library)
         if(@FRAMEVIZ_IXWEBSOCKET_NEEDS_ZLIB@)
             find_dependency(ZLIB)
         endif()
         add_library(ixwebsocket::ixwebsocket STATIC IMPORTED)
         set_target_properties(ixwebsocket::ixwebsocket PROPERTIES
-            IMPORTED_LOCATION "${IXWEBSOCKET_LIBRARY}"
+            IMPORTED_LOCATION "${_frameviz_ix_library}"
             INTERFACE_LINK_LIBRARIES "Threads::Threads"
         )
         if(@FRAMEVIZ_IXWEBSOCKET_NEEDS_ZLIB@)
@@ -41,7 +46,7 @@ if(NOT TARGET ixwebsocket::ixwebsocket)
             set_property(TARGET ixwebsocket::ixwebsocket APPEND PROPERTY
                 INTERFACE_LINK_LIBRARIES wsock32 ws2_32 shlwapi)
         endif()
-        message(STATUS "FrameViz: Using bundled ixwebsocket at ${IXWEBSOCKET_LIBRARY}")
+        message(STATUS "FrameViz: Using bundled ixwebsocket at ${_frameviz_ix_library}")
     else()
         # Fallback: try system IXWebSocket
         find_dependency(IXWebSocket QUIET)
@@ -49,6 +54,7 @@ if(NOT TARGET ixwebsocket::ixwebsocket)
             message(FATAL_ERROR "FrameViz C++ SDK requires ixwebsocket library, but it was not found in the SDK installation (${_IXWEBSOCKET_LIB_DIR}). The SDK installation may be corrupted.")
         endif()
     endif()
+    unset(_frameviz_ix_library)
 endif()
 
 # Include targets
@@ -59,4 +65,35 @@ if(TARGET frameviz::frameviz-cpp AND NOT TARGET frameviz::cpp)
     add_library(frameviz::cpp ALIAS frameviz::frameviz-cpp)
 endif()
 
+# A plain find_package exposes the core alone. Only resolve the dependencies
+# of requested components, even when all archives are installed together.
+set(frameviz_cpp_FOUND TRUE)
+unset(frameviz_NOT_FOUND_MESSAGE)
+foreach(_fv_part IN LISTS frameviz_FIND_COMPONENTS)
+    if(_fv_part STREQUAL "cpp")
+        continue()
+    endif()
+    set(frameviz_${_fv_part}_FOUND FALSE)
+    if(_fv_part MATCHES "^(timeline|skeleton|urdf)$" AND @FRAMEVIZ_BUILD_TOOLS@)
+        include("${CMAKE_CURRENT_LIST_DIR}/frameviz-skeleton-targets.cmake")
+        if(_fv_part STREQUAL "timeline")
+            include("${CMAKE_CURRENT_LIST_DIR}/frameviz-timeline-targets.cmake")
+        elseif(_fv_part STREQUAL "urdf")
+            if(NOT APPLE AND NOT TARGET LibXml2::LibXml2)
+                find_package(LibXml2 QUIET)
+            endif()
+            if(APPLE OR TARGET LibXml2::LibXml2)
+                include("${CMAKE_CURRENT_LIST_DIR}/frameviz-urdf-targets.cmake")
+            elseif(frameviz_FIND_REQUIRED_urdf)
+                set(frameviz_NOT_FOUND_MESSAGE "URDF requires LibXml2 development files (libxml2-dev on Ubuntu).")
+            endif()
+        endif()
+        if(TARGET frameviz::${_fv_part})
+            set(frameviz_${_fv_part}_FOUND TRUE)
+        endif()
+    elseif(frameviz_FIND_REQUIRED_${_fv_part})
+        set(frameviz_NOT_FOUND_MESSAGE "Unavailable FrameViz component: ${_fv_part}")
+    endif()
+endforeach()
+unset(_fv_part)
 check_required_components(frameviz)

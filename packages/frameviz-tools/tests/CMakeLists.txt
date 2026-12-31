@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.18)
+project(tools_contracts LANGUAGES CXX)
+find_package(frameviz 0.7.0 EXACT CONFIG REQUIRED COMPONENTS timeline skeleton urdf)
+add_executable(stress stress.cpp)
+target_link_libraries(stress PRIVATE frameviz::timeline)
+add_executable(models models.cpp)
+target_link_libraries(models PRIVATE frameviz::urdf frameviz::timeline)
+
+add_executable(selection selection.cpp)
+target_link_libraries(selection PRIVATE frameviz::timeline)

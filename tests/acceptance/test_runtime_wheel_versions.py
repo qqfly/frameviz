@@ -41,6 +41,9 @@ def test_can_stamp_a_release_candidate_without_changing_the_protocol(tmp_path):
         'packages/frameviz-cpp/include/frameviz/types.hpp', 'packages/frameviz-cpp/CMakeLists.txt',
         'packages/frameviz-web-viewer/index.html',
     ]
+    files += ['packages/frameviz-tools/README.md', 'packages/frameviz-tools/tests/CMakeLists.txt',
+              'examples/DOWNLOAD.md', 'scripts/release/build_examples_zip.py']
+    files += [str(p.relative_to(repo)) for p in (repo/'examples/tools').rglob('*') if p.is_file()]
     files += [str(p.relative_to(repo)) for p in (repo / 'packages/frameviz-protocol/schemas').glob('envelope-*.json')]
     for file in files:
         destination = tmp_path / file
@@ -73,6 +76,10 @@ def sdk_wheel(directory):
         wheel.writestr('frameviz-0.5.0rc1.dist-info/WHEEL',
                        'Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n')
         wheel.writestr('frameviz/client.py', 'PROTOCOL_VERSION = "0.5.0"\n')
+        package = Path(__file__).resolve().parents[2] / 'packages/frameviz-py'
+        for resource in [package/'frameviz/py.typed', *(package/'frameviz/tools').glob('*.py'),
+                         package/'frameviz/tools/index.html']:
+            wheel.writestr(resource.relative_to(package).as_posix(), resource.read_bytes())
     return path
 
 

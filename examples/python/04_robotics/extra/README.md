@@ -1,6 +1,10 @@
 # SO-101 display demo
 
-Use the matching FrameViz 0.6 SDK and runtime. Run this command from the repository or examples ZIP root in your FrameViz Python environment.
+Use the matching FrameViz 0.7.0 SDK and standalone Host. For offline use, supply the authorized local XML and assets as shown below. Omitting the XML requests a download.
+
+请使用与 SDK 匹配的 0.7.0 Host。离线时显式传入已获准的 XML 路径，保留相邻 assets 目录。C++ 使用描述文件，首次从 XML 生成该文件的辅助程序需要 Python。
+
+ Run this command from the repository or examples ZIP root in your FrameViz Python environment.
 
 ```bash
 python examples/python/04_robotics/extra/so101_display.py --controls

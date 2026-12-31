@@ -1,7 +1,8 @@
 """Load a 3D pyramid and compare a model label with text pinned to the window."""
 
 import argparse
-from contextlib import nullcontext
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from queue import Empty, Queue
 
 import frameviz as fv
@@ -18,16 +19,19 @@ def build(viz, url):
 
 
 def main():
-    from serve_sample_mesh import sample_mesh_url
+    from serve_sample_mesh import sample_stl
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("url", nargs="?", help="Optional HTTP(S) STL or DAE URL")
+    parser.add_argument("url", nargs="?", help="Optional STL or DAE path or HTTP(S) URL")
     args = parser.parse_args()
-    source = nullcontext(args.url) if args.url else sample_mesh_url()
-    with source as url:
+    with TemporaryDirectory() as tmp:
+        url = args.url or Path(tmp) / "pyramid.stl"
+        if not args.url:
+            url.write_bytes(sample_stl())
         viz = fv.open(title="Model and labels")
         try:
-            viz.set_view_config(background="white", show_axes=False)
+            viz.set_environment("minimal")
+            viz.set_view_config(show_axes=False)
             events = Queue()
             for event in ("object_ready", "object_failed"):
                 viz.on(event, lambda data, event=event: events.put((event, data)))

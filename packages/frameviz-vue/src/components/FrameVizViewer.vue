@@ -4,17 +4,17 @@
     <div v-if="connectionStatus === 'connecting'" class="frameviz-overlay">
       <div class="frameviz-overlay__card">
         <div class="frameviz-spinner" />
-        <p>Connecting to FrameViz host...</p>
+        <p>{{ t('115') }}</p>
       </div>
     </div>
     <div v-else-if="connectionStatus === 'error'" class="frameviz-overlay">
       <div class="frameviz-overlay__card">
-        <p>Failed to connect to FrameViz host.</p>
+        <p>{{ t('116') }}</p>
         <button type="button" class="frameviz-button" @click="() => connect()">
-          Retry
+          {{ t('117a') }}
         </button>
         <details v-if="connectionError?.message" class="frameviz-error-details">
-          <summary>Details</summary>
+          <summary>{{ t('117b') }}</summary>
           <pre>{{ connectionError.message }}</pre>
         </details>
       </div>
@@ -23,15 +23,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref, shallowRef, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, shallowRef, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import { useResizeObserver } from '@vueuse/core'
-import { FrameVizCore } from '@frameviz/core'
+import { FrameVizCore,messages } from '@frameviz/core'
 import { useFrameVizConnection } from '../composables/useFrameVizConnection'
 import type { FrameVizViewerProps, ViewerInfo } from '../types'
 
 const props = withDefaults(defineProps<FrameVizViewerProps>(), {
-  background: 0x1a1a2e,
-  showGrid: undefined,
   showAxes: undefined,
   enableKeyboardShortcuts: true,
   autoStartHost: true,
@@ -43,6 +41,8 @@ const emit = defineEmits<{
   (e: 'registered', info: ViewerInfo): void
 }>()
 
+const t=(id:string)=>messages(props.locale)(id)
+watch(()=>[props.uiTheme,props.locale],()=>coreRef.value?.setUiPreferences(props.uiTheme,props.locale))
 const containerRef = ref<HTMLDivElement>()
 const coreRef = shallowRef<FrameVizCore>()
 const isRegistered = ref(false)
@@ -69,11 +69,10 @@ watch(() => props.showWidgetPanel, enabled => {
 
 function applyEnvironmentVisibility() {
   coreRef.value?.setEnvironmentVisibilityOverride({
-    showGrid: props.showGrid,
     showAxes: props.showAxes,
   })
 }
-watch(() => [props.showGrid, props.showAxes], applyEnvironmentVisibility)
+watch(() => [props.showAxes], applyEnvironmentVisibility)
 
 onMounted(async () => {
   if (!containerRef.value) return
@@ -83,8 +82,9 @@ onMounted(async () => {
     const core = new FrameVizCore({
       container: containerRef.value,
       keyboardShortcuts: props.enableKeyboardShortcuts,
+      uiTheme: props.uiTheme, locale: props.locale,
+      inspection: props.inspection,
       showWidgetPanel: props.showWidgetPanel,
-      background: props.background,
       onEvent: (name, data) => sendEvent(name, data),
       onCommand: (name, data) => { sendCommand(name, data).catch(err => emit('error', err)) },
       // We don't pass canvas anymore, let SceneManager create it
@@ -169,8 +169,8 @@ useResizeObserver(containerRef, (entries) => {
   }
 })
 
-// Cleanup on unmount
-onUnmounted(() => {
+// Release the scope before a keyed replacement can register in the same tick.
+onBeforeUnmount(() => {
   unmounted = true
   disconnect()
   if (animationFrameId !== null) {
@@ -356,4 +356,6 @@ function bindCameraPosePersistence(core: FrameVizCore) {
 
 /* Canvas styles are set inline by SceneManager for reliability
    (Vue scoped :deep() doesn't always apply to dynamically-created elements) */
+.frameviz-overlay__card,.frameviz-button {background:var(--fv-panel,#fff);color:var(--fv-ink,#22334a)}
+.frameviz-button{background:var(--fv-tint,#def4ee);color:var(--fv-accent,#007970)}
 </style>

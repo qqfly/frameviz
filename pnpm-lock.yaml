@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  three@0.160.1:
+    hash: 945d3e38b3b2562874f0ffc2d13cc8a99c19bc5f43e7f6279ba8317469f0534a
+    path: patches/three-0.160.1.patch
+
 importers:
 
   .:
@@ -78,7 +83,7 @@ importers:
         version: link:../frameviz-protocol
       three:
         specifier: ^0.160.0
-        version: 0.160.1
+        version: 0.160.1(patch_hash=945d3e38b3b2562874f0ffc2d13cc8a99c19bc5f43e7f6279ba8317469f0534a)
     devDependencies:
       '@types/three':
         specifier: ^0.160.0
@@ -150,19 +155,19 @@ importers:
 
   packages/frameviz-web-viewer:
     dependencies:
-      '@frameviz/protocol':
-        specifier: workspace:*
-        version: link:../frameviz-protocol
       '@frameviz/core':
         specifier: workspace:*
         version: link:../frameviz-core
+      '@frameviz/protocol':
+        specifier: workspace:*
+        version: link:../frameviz-protocol
       ws:
         specifier: ^8.16.0
         version: 8.19.0
     devDependencies:
       three:
         specifier: ^0.160.0
-        version: 0.160.1
+        version: 0.160.1(patch_hash=945d3e38b3b2562874f0ffc2d13cc8a99c19bc5f43e7f6279ba8317469f0534a)
       vite:
         specifier: ^5.0.0
         version: 5.4.21(@types/node@20.19.27)
@@ -2744,7 +2749,7 @@ snapshots:
 
   symbol-tree@3.2.4: {}
 
-  three@0.160.1: {}
+  three@0.160.1(patch_hash=945d3e38b3b2562874f0ffc2d13cc8a99c19bc5f43e7f6279ba8317469f0534a): {}
 
   tinybench@2.9.0: {}
 

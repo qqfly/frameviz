@@ -4,7 +4,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 cmake_minimum_required(VERSION 3.16)
-project(frameviz-cpp VERSION 0.6.0 LANGUAGES CXX)
+project(frameviz-cpp VERSION 0.7.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,6 +21,9 @@ else()
     set(FRAMEVIZ_TESTS_DEFAULT OFF)
 endif()
 option(FRAMEVIZ_BUILD_TESTS "Build tests" ${FRAMEVIZ_TESTS_DEFAULT})
+# Ship all components from a standalone SDK build. Embedded core consumers
+# opt in explicitly and never have to locate XML just to draw a scene.
+option(FRAMEVIZ_BUILD_TOOLS "Build Timeline, Skeleton and URDF" ${FRAMEVIZ_TESTS_DEFAULT})
 option(FRAMEVIZ_BUILD_SHARED "Build shared library (default: static)" OFF)
 
 # Dependencies
@@ -125,6 +128,10 @@ add_library(frameviz::cpp ALIAS frameviz-cpp)
 
 include(GNUInstallDirs)
 
+if(FRAMEVIZ_BUILD_TOOLS)
+    add_subdirectory(../frameviz-tools/cpp tools)
+endif()
+
 # Install library
 install(TARGETS frameviz-cpp
     EXPORT frameviz-targets
@@ -151,6 +158,13 @@ if(TARGET ixwebsocket::ixwebsocket)
         DESTINATION ${CMAKE_INSTALL_LIBDIR})
     get_target_property(IXWEBSOCKET_INCLUDE_DIRS ixwebsocket::ixwebsocket INTERFACE_INCLUDE_DIRECTORIES)
     foreach(directory IN LISTS IXWEBSOCKET_INCLUDE_DIRS)
+        # IXWebSocket 11.4.5 exports include/ixwebsocket on installed targets.
+        # Our private includes use <ixwebsocket/...>, so also expose its parent
+        # to this build only. Never look up headers from a different install.
+        if(directory MATCHES "/ixwebsocket/?$" AND EXISTS "${directory}/IXWebSocket.h")
+            get_filename_component(ix_include_root "${directory}" DIRECTORY)
+            target_include_directories(frameviz-cpp SYSTEM PRIVATE "${ix_include_root}")
+        endif()
         if(EXISTS "${directory}/ixwebsocket")
             install(DIRECTORY "${directory}/ixwebsocket" DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
                 FILES_MATCHING PATTERN "*.h")

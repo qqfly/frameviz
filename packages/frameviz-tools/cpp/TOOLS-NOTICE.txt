@@ -1,0 +1,6 @@
+FrameViz Tools is distributed under the same MIT license as FrameViz.
+In addition to the components in NOTICE, the Timeline static library uses
+cpp-httplib 0.15.3 (yhirose, MIT) from examples/apps/urdf_robot/cpp/include
+and the SDK nlohmann/json header (MIT). See licenses/cpp-httplib-MIT.txt
+and licenses/nlohmann-json-MIT.txt for the license texts. The URDF target
+links the system libxml2 on macOS. This archive does not redistribute it.

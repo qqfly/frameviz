@@ -31,13 +31,13 @@ using json = nlohmann::json;
 using namespace std::chrono_literals;
 
 TEST(VersionTest, SameSeriesAcceptsPatchesAndRejectsMalformedValues) {
-    for (const auto* version : {"0.6.0", "0.6.1", "0.6.999999999"}) EXPECT_TRUE(isProtocolCompatible(version));
-    for (const auto* version : {"0.4.9", "0.7.0", "0.5", "00.6.1", "0.6.01", "0.6.1-beta", "0.6.9999999999"}) EXPECT_FALSE(isProtocolCompatible(version));
+    for (const auto* version : {"0.7.0", "0.7.1", "0.7.999999999"}) EXPECT_TRUE(isProtocolCompatible(version));
+    for (const auto* version : {"0.6.0", "0.8.0", "0.5", "00.7.1", "0.7.01", "0.7.1-beta", "0.7.9999999999"}) EXPECT_FALSE(isProtocolCompatible(version));
 }
 
 TEST(VersionTest, UpgradeDirectionIdentifiesTheOlderSide) {
-    EXPECT_NE(hostVersionError("0.4.9").find("Upgrade the FrameViz runtime"), std::string::npos);
-    EXPECT_NE(hostVersionError("0.7.0").find("Upgrade the C++ SDK"), std::string::npos);
+    EXPECT_NE(hostVersionError("0.6.0").find("Upgrade the FrameViz runtime"), std::string::npos);
+    EXPECT_NE(hostVersionError("0.8.0").find("Upgrade the C++ SDK"), std::string::npos);
     EXPECT_NE(hostVersionError("").find("malformed"), std::string::npos);
 }
 
@@ -283,7 +283,7 @@ TEST(DiscoveryTest, ResolveWsUrlUsesDiscoveryWhenAvailable)
         close(fd);
     }
     std::ofstream file(path);
-    file << R"({"ws_url":"ws://10.0.0.1:1234","version":"0.6.7"})";
+    file << R"({"ws_url":"ws://10.0.0.1:1234","version":"0.7.7"})";
     file.close();
 
     ScopedEnvVar discovery_path("FRAMEVIZ_DISCOVERY_PATH", path);
@@ -767,3 +767,16 @@ TEST(VizTest, DISABLED_BatchTransforms)
 }
 
 } // namespace frameviz
+
+#include "../src/managed.hpp"
+TEST(RemoteSources, ExplicitWebAndWindowValues) {
+    using namespace frameviz;
+    EXPECT_EQ(WindowMode::Manual, 0);
+    EXPECT_EQ(WindowMode::Browser, 1);
+    EXPECT_EQ(WindowMode::PreferDesktop, 2);
+    EXPECT_FALSE(managed::scheme("C:/work/model.stl"));
+    EXPECT_TRUE(managed::scheme("https://example.org/model.dae"));
+    EXPECT_NO_THROW(managed::validateWeb("/assets/model.stl", {}));
+    EXPECT_THROW(managed::validateWeb("ftp://example.org/model.dae", {}), std::invalid_argument);
+    EXPECT_THROW(managed::validateWeb("/assets/model.stl", "root"), std::invalid_argument);
+}

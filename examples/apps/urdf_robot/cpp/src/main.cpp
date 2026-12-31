@@ -13,7 +13,6 @@
 #include <frameviz/discovery.hpp>
 #include "urdf_robot/robot_visualizer.hpp"
 #include "urdf_robot/ui_server.hpp"
-#include "urdf_robot/asset_server.hpp"
 
 #include <iostream>
 #include <filesystem>
@@ -32,7 +31,7 @@ static std::atomic<bool> g_running{true};
 // Environment variables for configuration
 static bool g_resetCamera = []() {
     const char* env = std::getenv("URDF_ROBOT_RESET_CAMERA");
-    return env && std::string(env) == "1";
+    return !env || std::string(env) == "1";
 }();
 
 void signalHandler(int /*signal*/) {
@@ -43,7 +42,6 @@ void signalHandler(int /*signal*/) {
 struct Config {
     fs::path model_path;
     int ui_port = 9620;
-    int asset_port = 8081;
 };
 
 void printUsage(const char* program) {
@@ -53,7 +51,6 @@ void printUsage(const char* program) {
     std::cout << "Options:\n";
     std::cout << "    --path PATH    Path to sample_robot directory containing meshes/\n";
     std::cout << "    --ui-port PORT WebSocket port for UI (default: 9620)\n";
-    std::cout << "    --asset-port PORT HTTP port for assets (default: 8081)\n";
     std::cout << "    --help         Show this help message\n";
 }
 
@@ -67,9 +64,10 @@ bool parseArgs(int argc, char* argv[], Config& config) {
         } else if (arg == "--path" && i + 1 < argc) {
             config.model_path = argv[++i];
         } else if (arg == "--ui-port" && i + 1 < argc) {
-            config.ui_port = std::stoi(argv[++i]);
-        } else if (arg == "--asset-port" && i + 1 < argc) {
-            config.asset_port = std::stoi(argv[++i]);
+            const std::string port = argv[++i];
+            if (port.empty() || port.size() > 5 || port.find_first_not_of("0123456789") != std::string::npos) return false;
+            config.ui_port = std::stoi(port);
+            if (config.ui_port < 1 || config.ui_port > 65535) return false;
         } else {
             std::cerr << "[Backend] Unknown argument: " << arg << std::endl;
             printUsage(argv[0]);
@@ -104,6 +102,15 @@ bool validateModelPath(const fs::path& model_path) {
         return false;
     }
 
+    for (int i = 0; i <= 6; ++i) {
+        const std::string link = i ? "link_" + std::to_string(i) : "base_link";
+        for (const auto& file : {visual_dir / (link + ".dae"), meshes_dir / "collision" / (link + ".stl")}) {
+            if (!fs::is_regular_file(file) || !fs::file_size(file)) {
+                std::cerr << "[Backend] Missing or empty model: " << file.filename() << std::endl;
+                return false;
+            }
+        }
+    }
     return true;
 }
 
@@ -118,10 +125,17 @@ struct VisualizerState {
     std::string scene_id;
     std::shared_ptr<frameviz::Viz> viz;
     std::shared_ptr<urdf_robot::RobotVisualizer> visualizer;
-    bool initialized = false;
+    std::string epoch, last_attempt;
 };
 
+#ifdef _WIN32
+#include <ixwebsocket/IXNetSystem.h>
+#endif
 int main(int argc, char* argv[]) {
+#ifdef _WIN32
+    if (!ix::initNetSystem()) return 2;
+    struct Cleanup { ~Cleanup() { ix::uninitNetSystem(); } } network;
+#endif
     // Parse command line arguments
     Config config;
     if (!parseArgs(argc, argv, config)) {
@@ -134,22 +148,15 @@ int main(int argc, char* argv[]) {
         return 1;
     }
 
-    std::cout << "[Backend] Using model path: " << config.model_path << std::endl;
 
     // Set up signal handler for graceful shutdown
     std::signal(SIGINT, signalHandler);
     std::signal(SIGTERM, signalHandler);
 
-    // Start asset server
-    urdf_robot::AssetServer asset_server(config.model_path, config.asset_port);
-    if (!asset_server.start()) {
-        std::cerr << "[Backend] Failed to start asset server" << std::endl;
-        return 1;
-    }
+    // FrameViz reads these files locally and sends only referenced assets.
+    std::string visual_url = (config.model_path / "meshes" / "visual").u8string();
+    std::string collision_url = (config.model_path / "meshes" / "collision").u8string();
 
-    // Build mesh URLs
-    std::string visual_url = asset_server.baseUrl() + "/meshes/visual";
-    std::string collision_url = asset_server.baseUrl() + "/meshes/collision";
 
     std::cout << "[Backend] Visual mesh URL: " << visual_url << std::endl;
 
@@ -157,7 +164,9 @@ int main(int argc, char* argv[]) {
     std::cout << "[Backend] Connecting to FrameViz Host..." << std::endl;
     std::string ws_url = "ws://127.0.0.1:9527";
     try {
-        if (auto discovered = frameviz::getWsUrlFromDiscovery(); discovered.has_value() && !discovered->empty()) {
+        if (const auto* explicitHost = std::getenv("FRAMEVIZ_HOST"); explicitHost && *explicitHost) {
+            ws_url = explicitHost;
+        } else if (auto discovered = frameviz::getWsUrlFromDiscovery(); discovered.has_value() && !discovered->empty()) {
             ws_url = *discovered;
         }
         frameviz::FrameVizClient probe(ws_url);
@@ -166,8 +175,7 @@ int main(int argc, char* argv[]) {
         std::cout << "[Backend] Connected to FrameViz Host" << std::endl;
     } catch (const std::exception& e) {
         std::cerr << "[Backend] Failed to connect: " << e.what() << std::endl;
-        std::cerr << "[Backend] Make sure the Tauri host is running:" << std::endl;
-        std::cerr << "[Backend]   pnpm -C examples/apps/urdf_robot tauri:dev" << std::endl;
+        std::cerr << "[Backend] Start a matching standalone Host for browser development." << std::endl;
         return 1;
     }
 
@@ -192,8 +200,10 @@ int main(int argc, char* argv[]) {
     std::optional<std::string> target_collision_view_id;
     std::mutex target_views_mutex;
 
+    std::mutex model_mutex;
     // Set up joint update callback
     ui_server.onJointUpdate([&](const urdf_robot::JointAngles& angles) {
+        std::lock_guard<std::mutex> lock(model_mutex);
         current_angles = angles;
 
         // Update both visualizers using high-level API
@@ -229,6 +239,7 @@ int main(int argc, char* argv[]) {
     std::cout << "[Backend] Waiting for frontend to publish view_ids..." << std::endl;
     std::cout << "[Backend] Start the Tauri app: pnpm -C examples/apps/urdf_robot tauri:dev" << std::endl;
 
+    std::cout << "FRAMEVIZ_READY 0.7.0 urdf_robot " << config.ui_port << std::endl;
     // Main loop: poll for viewers and handle updates
     while (g_running.load()) {
         try {
@@ -247,20 +258,24 @@ int main(int argc, char* argv[]) {
                     }
                     state.viz.reset();
                     state.visualizer.reset();
-                    state.initialized = false;
+                    state.epoch.clear();
                     state.view_id.clear();
                     state.scene_id.clear();
                     return;
                 }
-                if (state.initialized && state.view_id == *target_view_id) {
-                    return;
+                if (state.viz && state.view_id == *target_view_id) {
+                    try {
+                        if (state.viz->getDisplayState().at("binding_epoch") == state.epoch) return;
+                    } catch (const std::exception&) {
+                        // Reconnect below. A new binding can reuse both names.
+                    }
                 }
                 if (state.viz) {
                     state.viz->close();
                 }
                 state.viz.reset();
                 state.visualizer.reset();
-                state.initialized = false;
+                state.epoch.clear();
                 state.view_id.clear();
                 state.scene_id.clear();
 
@@ -270,6 +285,9 @@ int main(int argc, char* argv[]) {
                 state.scene_id = viz_unique->sceneId();
                 state.viz = std::shared_ptr<frameviz::Viz>(std::move(viz_unique));
 
+                state.epoch = state.viz->getDisplayState().at("binding_epoch").get<std::string>();
+                if (state.last_attempt == state.epoch) return;
+                state.last_attempt = state.epoch;
                 std::cout << "[Backend] Initializing view role=" << state.role
                           << " target=" << *target_view_id
                           << " (view_id=" << state.view_id
@@ -282,7 +300,6 @@ int main(int argc, char* argv[]) {
                     state.color
                 );
                 state.visualizer->loadMeshes();
-                state.viz->setRenderMode("quality");
                 if (g_resetCamera) {
                     std::cout << "[Backend] Resetting camera" << std::endl;
                     state.viz->setCameraView({frameviz::CameraPose{
@@ -292,12 +309,22 @@ int main(int argc, char* argv[]) {
                     }});
                 }
                 state.visualizer->setJointAngles(current_angles);
-                state.initialized = true;
+                state.last_attempt.clear();
+
                 std::cout << "[Backend] View " << state.role << " ready" << std::endl;
             };
 
-            reconcile_state(visual_state, main_target);
-            reconcile_state(collision_state, collision_target);
+            std::lock_guard<std::mutex> lock(model_mutex);
+            auto update = [&](VisualizerState& state, const auto& target) {
+                try {
+                    reconcile_state(state, target);
+                } catch (const std::exception& error) {
+                    state.visualizer.reset();
+                    std::cerr << "[Backend] " << state.role << ": " << error.what() << std::endl;
+                }
+            };
+            update(visual_state, main_target);
+            update(collision_state, collision_target);
 
         } catch (const std::exception& e) {
             std::cerr << "[Backend] Error polling views: " << e.what() << std::endl;
@@ -309,7 +336,6 @@ int main(int argc, char* argv[]) {
     // Cleanup
     std::cout << "[Backend] Cleaning up..." << std::endl;
     ui_server.stop();
-    asset_server.stop();
     if (visual_state.viz) {
         visual_state.viz->close();
     }

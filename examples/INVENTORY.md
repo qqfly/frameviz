@@ -1,5 +1,9 @@
 # FrameViz 案例清单
 
+**36 对 / 36 pairs** · 28 SDK + [environment](../docs/ENVIRONMENT.md) + [5 离线与 2 组模型 / 5 offline and 2 model labs](tools/README.md). SDK trajectory_error uses a slider. Tools trajectory_error uses a chart and an event. Build them in separate directories. 滑块与曲线两例同名，请分目录编译。Apps 和 view_controls 另列。
+
+另有 [Tools 双语言示例（5 组离线、FR3 与 G1 两组需独立模型）](tools/README.md)，与基础绘图共用一次安装。原有 28 组 SDK 示例和 Vue、Apps 入口保持独立。
+
 28 个 SDK 案例各有 Python 和 C++ 入口。按[示例首页](README.md)准备运行环境，再选择想做的操作。
 
 | 案例 | Python | C++ | 观察步骤 |
@@ -31,7 +35,7 @@
 | `export_html` | [脚本](python/06_scene_output/export_html.py) | [源码](cpp/06_scene_output/export_html/main.cpp) | 在浏览器离线打开，播放方块轨迹并用 Loop 循环。 |
 | `coordinate_mismatch` | [脚本](python/07_debugging/use_coordinate_mismatch.py) | [源码](cpp/07_debugging/coordinate_mismatch/main.cpp) | 核对桌面在两个基座系中的输入，用[只读脚本](python/07_debugging/inspect_coordinates.py)从另一个终端量出偏差。 |
 | `collision_geometry` | [脚本](python/07_debugging/use_collision_geometry.py) | [源码](cpp/07_debugging/collision_geometry/main.cpp) | 用同一批样本验证碰撞近似，点击点云回查原始编号。 |
-| `trajectory_error` | [脚本](python/07_debugging/use_trajectory_error.py) | [源码](cpp/07_debugging/trajectory_error/main.cpp) | 拖动采样序号，检查同一时刻的计划与实测高度差。 |
+| `trajectory_error` | [脚本](python/07_debugging/use_trajectory_error.py) | [源码](cpp/07_debugging/trajectory_error/main.cpp) | 拖动采样序号，检查同一时刻的高度误差（测量减规划）。 |
 
 用 Python [保留最近一次测量失败现场](python/07_debugging/retain_failure.py)，恢复计算后仍可从另一客户端检查该帧。
 
@@ -49,9 +53,14 @@
 
 ## 历史记录 · 0.5.1 示例包验收
 
-以下结果只对应当时的 24 对示例。0.6.0 的 28 对示例需要按发行包单独验收。
+本节仅记录 0.5.1 的历史检查。当前版本示例见上表。
 
 - 在 macOS 上用隔离的本机 Host 和无窗口 Chrome 启动了 24 个 Python 和 24 个 C++ 入口。核对了 640×480 PNG 和离线 HTML 的播放与进度控制。
 - 用两个 SDK 分别启动同一个 Vue 嵌入页，确认组件卸载、重新挂载后恢复原 View。滑条应用和六轴应用的两种后端均在浏览器中完成连接和滑条操作。
 - 定向回归覆盖拾取、双 View 刷新、控件、场景树、SO-101、截图和 HTML。使用新构建的 wheel 与安装到隔离前缀的 C++ SDK 复核了 C++ 输出。[C++ 输出回归](../tests/acceptance/test_cpp_capture.py)
 - 六段新 WebP 已在 Chrome 解码。图元总览、外观和 Vue 滑条沿用原媒体，出处见[采集记录](../docs/media/README.md)。
+
+## Additional entry points / 补充入口
+
+28 对之外，基础 environment 单独演示场景。另有 5 对离线 Tools 及 2 对模型实验，共 36 对。SDK 的 07_debugging/trajectory_error 用滑条，tools/trajectory_error 用曲线事件，分目录构建。另见 examples/python/view_controls.py 与 examples/cpp/view_controls.cpp，额外的 view_controls 不计入 36 对。
+Build the supplementary view_controls target with cmake --build basic --target view_controls. Supply a dedicated, authorized Host address as its only argument. Keep that address private. The Python variant uses local discovery. Neither requires Tools.

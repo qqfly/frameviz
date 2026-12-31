@@ -1,14 +1,31 @@
 # FrameViz
 
+**0.7.0** · [Install once](docs/INSTALLATION.md) for drawing, Timeline, URDF and Skeleton. Use `import frameviz as fv` for drawing and `from frameviz import tools as ft` when you need Tools. One C++ SDK supports [selective linking](packages/frameviz-tools/README.md).
+
 [中文](README.zh-CN.md) · [Website](https://frameviz.qqfly.net/) · [Tutorials](https://frameviz.qqfly.net/docs/) · [Examples](examples/README.md) · [API contract](docs/API_Definition.md) · [Changelog](CHANGELOG.md)
 
-FrameViz is a 3D visualization and debugging library for Python and C++.
+**Plot and debug 3D data in Python or C++.** Keep your solver. Plot its output, choose a sample on a chart and inspect the matching pose.
+
+- Start with [points and a ground plane](docs/ENVIRONMENT.md) using just the SDK.
+- Try [a two-second path](examples/tools/README.md) with Tools. Why does it peak after half a second? No models needed.
+- With a local model, compare the FR3 fingers or measure the G1 hand rise in the [robot labs](examples/tools/data/README.md).
 
 **Multiple programs can inspect and update the same 3D scene.** Leave your program running and [connect from another terminal](#inspect-a-running-scene) to read world coordinates, move objects or add annotations.
 
 A coding agent can use the same APIs to compare the scene with your code and help verify a fix.
 
-[Quick start](#python-quick-start-on-macos-and-ubuntu) · [Working with a coding agent](#working-with-a-coding-agent) · [Point cloud picking](https://frameviz.qqfly.net/docs/picking/#live) · [Trajectory editing in two views](https://frameviz.qqfly.net/docs/target_trajectory/#live)
+[Quick start](#python-quick-start-on-macos-and-ubuntu) · [Inspect in the Viewer](docs/VIEWER_INSPECTION.md) · [Working with a coding agent](#working-with-a-coding-agent) · [Point cloud picking](https://frameviz.qqfly.net/docs/picking/#live) · [Trajectory editing in two views](https://frameviz.qqfly.net/docs/target_trajectory/#live)
+
+**0.7.0** · [Workstation and sharing](docs/REMOTE.md) · [Inspect and copy](docs/VIEWER_INSPECTION.md) · [Agent handoff](#working-with-a-coding-agent)
+
+1. Keep C++ Viz alive in manual mode. Connect Python to that View on the same Host. Bare paths refer to the workstation running the SDK.
+2. Forward HTTP and WS over SSH, open your personal address privately and copy just the selected reference.
+3. With approval, issue one timed invitation per colleague on a trusted network. This includes hidden content and future updates. Delivered data cannot be recalled.
+4. Before changing jobs pause issuance, revoke on every affected View and wait for confirmation. Clearing keeps sharing active.
+
+When upgrading to 0.7.0, finish old debugging sessions and use the SDK, Host and Viewer from the same build. See [Windows x64 setup](docs/INSTALLATION.md#windows-x64-preview) and [migration notes](docs/COMPATIBILITY.md#using-the-070-candidate).
+
+**Missing a model?** Open the scene tree at the top left, search for it and right-click for properties. Check visibility and loading on this page separately. A single click selects the item. Press **H** for shortcuts. The orientation axis is on by default. [Python options](examples/python/view_controls.py) · [C++ options](examples/cpp/view_controls.cpp)
 
 ## Interactive debugging examples
 
@@ -24,9 +41,9 @@ Select an image or title to try the demo in your browser. No installation requir
 
 ## Python quick start on macOS and Ubuntu
 
-**FrameViz 0.6.0** · [PyPI](https://pypi.org/project/frameviz/0.6.0/) · [Runtimes and C++ SDKs](https://github.com/qqfly/frameviz/releases/tag/v0.6.0) · [Python and C++ examples (ZIP)](https://github.com/qqfly/frameviz/releases/download/v0.6.0/FrameViz-0.6.0-examples.zip)
+**FrameViz 0.7.0** · [PyPI](https://pypi.org/project/frameviz/0.7.0/) · [Runtimes and C++ SDKs](https://github.com/qqfly/frameviz/releases/tag/v0.7.0) · [Python and C++ examples (ZIP)](https://github.com/qqfly/frameviz/releases/download/v0.7.0/FrameViz-0.7.0-examples.zip)
 
-Use the examples from your installed release. The 0.6 examples require the matching Host and SDK. [Upgrading from 0.5](docs/COMPATIBILITY.md#upgrading-to-06)
+Use the examples from your installed release. The 0.7 examples require the matching Host and SDK. [Upgrading from 0.5](docs/COMPATIBILITY.md#upgrading-to-06)
 
 ![Python commands on the left build and update the FrameViz scene on the right](docs/media/python-terminal-and-view.webp)
 
@@ -40,7 +57,9 @@ python3 -m venv .venv
 .venv/bin/python -c 'import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()'
 ```
 
-`pip install frameviz` includes the local Host and browser Viewer. `fv.open()` prefers a desktop app from the same FrameViz release and otherwise opens the browser. On headless Ubuntu it prints a private Viewer link. The installed wheel can start the browser workflow offline.
+`pip install frameviz` includes the local Host and browser Viewer. `fv.open()` prefers a desktop app from the same FrameViz release and otherwise opens the browser. Use `viz.get_viewer_url()` privately on headless Ubuntu. The installed wheel can start the browser workflow offline.
+
+In the standard Viewer, press **H** to open or close shortcut help when shortcuts are enabled.
 
 For a native window, optionally run `.venv/bin/python -m frameviz install-host` and rerun the example. The command downloads and verifies the matching app when needed. See [installation](docs/INSTALLATION.md#optional-desktop-app).
 
@@ -59,7 +78,7 @@ Explore point clouds, meshes, coordinate frames and trajectories in a desktop wi
 | Lines | `add_lines` | `addLines` | Positions, optional segment indices |
 | Box, sphere, cylinder, cone, arrow, plane | `add_box`, `add_sphere`, … | `addBox`, `addSphere`, … | Dimensions, pose, color |
 | Indexed meshes | `add_mesh` | `addMesh` | Vertices, triangle/polygon faces, optional normals and vertex/face colors |
-| Model files | `load_mesh` | `loadMesh` | Served STL or DAE URL |
+| Model files | `load_mesh` | `loadMesh` | Local STL/DAE or web URL |
 | Repeated primitives | `add_instances` | `addInstances` | Box/sphere/axes, per-instance positions, orientations, scales and RGB |
 | World labels / screen overlays | `add_text_3d` / `add_text_2d` | `addText3D` / `addText2D` | Text, world position / pixel coordinates |
 
@@ -97,6 +116,12 @@ The snapshot reports center `[0, 0, 0.5]` with the bottom face sitting right on 
 In a standalone script, end with `viz.keep_running()` and press Ctrl+C to exit. IPython dispatches callbacks while you type. Use `viz.close()` when done. In browser mode, a new view can reuse the current page. If it shares an existing scene, it opens on a separate page by default. See [window modes](docs/INSTALLATION.md#python-on-macos-and-ubuntu) and [troubleshooting](docs/TROUBLESHOOTING.md).
 
 ### Working with a coding agent
+
+Use frameviz-live 1.1.3 preview. Pick on your personal page, copy the line and give it to a separately authorized agent. The agent can connect afterwards. In one `get_display_state()` or `getDisplayState()` result match view, scene, binding exactly against nonempty `binding_epoch`, unique handle and type. Objects and whole groups have these five fields. For an item also verify the kind and zero-based range of `instance_index` or `point_index` and match `data_seq`. The pose and AABB describe the group. Historical readings cannot locate current items. Read the current pose on success. Stop on changed batch, missing object or window mismatch. Confirm the deployment and reselect. Replace legacy four- or six-field text with a new selection. If capability is missing, align versions first. References grant no access and cannot prove origin.
+
+Picking one instance or point identifies an item within a group. Hiding, moving or deleting by handle affects the entire group. For an item-only request, verify a reliable item-level operation first. If unavailable, explain the limit and leave the scene unchanged. Require explicit consent for the whole group. Never rebuild a batch from partial data.
+
+Open **Scene tree**, choose **Pick in scene**, and click the bin or point. If the panel is closed, choose **Properties**. Check the selected item and batch, then choose **Copy reference**. [See how to check a missing robot and hand off one item safely](docs/VIEWER_INSPECTION.md).
 
 > The program reports a collision, but I can’t see it from here. Can you point it out in this window?
 
@@ -197,12 +222,12 @@ second.set_camera_view(eye=(0.01, 0, 8), target=(0, 0, 0.4), up=(0, 1, 0))
 
 Examples: [multiple views](examples/python/02_camera_views/use_multi_view.py) (use `--independent` for scene isolation), [camera controls and fit](examples/python/02_camera_views/use_camera_controls_fit_object.py).
 
-### Model URLs and text labels
+### Models and text labels
 
-Load **STL or DAE** meshes over HTTP. Because the viewer loads the asset directly, serve the file over a reachable URL (arbitrary local paths on the Python host won't work, and cross-origin servers must allow the viewer's request). World labels follow 3D coordinates; 2D overlays use screen pixels.
+The SDK reads files locally. Full HTTP(S) URLs load on each page. Use `viz.load_mesh(url="/assets/arm.stl")` for a web path. See [SSH, file migration and expiring guest invitations](docs/REMOTE.md).
 
 ```python
-model = viz.load_mesh("http://127.0.0.1:8000/model.stl", color=(0.2, 0.55, 0.8))
+model = viz.load_mesh("model.stl", color=(0.2, 0.55, 0.8))
 label = viz.add_text_3d("Loaded STL", pos=(0, 0, 1.5), color="black")
 viz.update_text_3d(label, text="Updated", pos=(0.5, 0, 1.5))
 viz.add_text_2d("Status: ready", x=32, y=540, color="black")
@@ -276,10 +301,14 @@ For source development, start `cargo run --manifest-path packages/frameviz-serve
 
 ## Scope and support
 
-FrameViz 0.6.0 uses **protocol 0.6.0**. Upgrade all components together and rebuild C++ clients. The targets are Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64. Physical Ubuntu GPU validation is pending.
+The 0.7.0 source here still uses **protocol 0.7.0**. Upgrade all components together and rebuild C++ clients. The targets are Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64. Physical Ubuntu GPU validation is pending.
 
-FrameViz targets local, single-user use.
+Development is local by default. Issue read-only invitations only to authorized people on trusted networks. Guests receive hidden content and raw geometry. Windows x64 desktop support awaits hardware validation.
 
 [Architecture](docs/ARCHITECTURE.md) · [Compatibility](docs/COMPATIBILITY.md) · [Validation](docs/VALIDATION.md) · [Release checks](docs/RELEASING.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 Copyright **qqfly**, [MIT](LICENSE). See [NOTICE](NOTICE) and [THIRD_PARTY_LICENSES](THIRD_PARTY_LICENSES) for third-party attribution.
+
+## Environment · 场景环境
+
+`viz.set_environment("studio")` · `viz.set_ground(z=-0.78)` · [Python / C++ and migration / 迁移](docs/ENVIRONMENT.md)

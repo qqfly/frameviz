@@ -80,8 +80,9 @@ describe('SceneManager', () => {
     it('should accept custom background color', () => {
       const customManager = new SceneManager({
         container,
-        background: 0xff0000
       });
+      customManager.environment.apply({background:[1,0,0], lighting:'minimal', ground:null,
+        projections:[], smooth:false, finish:false}, new Map());
       expect((customManager.scene.background as THREE.Color).getHex()).toBe(0xff0000);
       customManager.dispose();
     });
@@ -102,20 +103,14 @@ describe('SceneManager', () => {
       expect(pos.y).toBe(pos.z);
     });
 
-    it('should add default lighting to scene', () => {
-      const lights = sceneManager.scene.children.filter(
-        child => child instanceof THREE.Light
-      );
-      expect(lights.length).toBeGreaterThan(0);
-    });
-
-    it('should add grid and axes helpers', () => {
-      const helpers = sceneManager.scene.children.filter(
-        child =>
-          child instanceof THREE.GridHelper ||
-          (child.userData && child.userData.isViewAxesHelper === true)
-      );
-      expect(helpers.length).toBeGreaterThanOrEqual(2);
+    it('keeps scene lighting separate from view axes', () => {
+      sceneManager.environment.apply({background:[0,0,0],lighting:'technical',
+        smooth:false,finish:false,ground:null,projections:[]}, new Map());
+      const lights:THREE.Light[]=[];
+      sceneManager.scene.traverse(c=>{ if(c instanceof THREE.Light) lights.push(c); });
+      expect(lights).toHaveLength(4);
+      expect(sceneManager.scene.children.some(c=>c.userData.isViewAxesHelper)).toBe(true);
+      expect(sceneManager.scene.children.some(c=>c instanceof THREE.GridHelper)).toBe(false);
     });
 
     it('should not shrink default camera far plane below the initial range', () => {

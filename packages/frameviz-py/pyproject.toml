@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "frameviz"
-version = "0.6.0"
+version = "0.7.0"
 description = "Inspect and update live 3D scenes from Python and C++"
 readme = "README.md"
 license = "MIT"
@@ -45,7 +45,12 @@ package-dir = {"" = "."}
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["frameviz*"]
+include = ["frameviz", "frameviz.*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+frameviz = ["py.typed"]
+"frameviz.tools" = ["index.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

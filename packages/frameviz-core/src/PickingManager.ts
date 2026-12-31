@@ -1,6 +1,7 @@
+import type { SceneEnvironment } from './Environment.js';
 import type { PointerProjection, RenderCamera } from './CameraProjection.js';
 import * as THREE from "three";
-import { intersectionWorldPosition } from "./intersections.js";
+import { firstVisibleHit, intersectionWorldPosition } from "./intersections.js";
 
 export type PickMode = "object" | "point";
 
@@ -33,6 +34,7 @@ export interface PickingManagerOptions {
   scene: THREE.Scene;
   camera: RenderCamera;
   pointer?: PointerProjection;
+  surfaceDepth?: SceneEnvironment['surfaceDepth'];
   domElement: HTMLElement;
   objects: Map<string, THREE.Object3D>;
   viewId?: string;
@@ -58,6 +60,7 @@ export class PickingManager {
   private scene: THREE.Scene;
   camera: RenderCamera;
   private pointer?: PointerProjection;
+  private readonly surfaceDepth?: SceneEnvironment['surfaceDepth'];
   private domElement: HTMLElement;
   private objects: Map<string, THREE.Object3D>;
   private onEvent?: (name: string, data: Record<string, unknown>) => void;
@@ -87,6 +90,7 @@ export class PickingManager {
     this.scene = options.scene;
     this.camera = options.camera;
     this.pointer = options.pointer;
+    this.surfaceDepth = options.surfaceDepth;
     this.domElement = options.domElement;
     this.objects = options.objects;
     this.onEvent = options.onEvent;
@@ -167,6 +171,33 @@ export class PickingManager {
       event.preventDefault();
     }
 
+    const hit = this.hitAt(event);
+    const modifiers = { ctrl: event.ctrlKey, shift: event.shiftKey, alt: event.altKey };
+    if (!hit) {
+      this.clearHighlight();
+      this.lastPickInfo = {
+        hit_type: "none",
+        handle: null,
+        point_world: null,
+        normal_world: null,
+        point_index: null,
+        instance_index: null, data_seq: null,
+      };
+      this.emitEvent("picked", { view_id: this.viewId, hit_type: "none", modifiers });
+      return;
+    }
+
+    this.lastPickInfo = hit;
+    if (this.config.mode === "point") {
+      this.showPickPointMarker(hit.point_world!, hit.normal_world!, hit.hit_type !== "object");
+    } else if (hit.handle) {
+      this.highlightObject(hit.handle);
+    }
+    this.emitEvent("picked", { view_id: this.viewId, ...hit });
+  }
+
+  /** Read the rendered hit without changing business selection or emitting an event. */
+  hitAt(event: MouseEvent): PickInfo | null {
     const rect = this.domElement.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
@@ -186,10 +217,9 @@ export class PickingManager {
     this.raycaster.params.Line.threshold = this.config.line_threshold;
     const drawables = [...this.objects.values()].filter(visible);
     const point = new THREE.Vector3();
-    const allIntersects = inImage ? this.raycaster.intersectObjects(drawables, true).filter(hit => {
-      const depth = -intersectionWorldPosition(hit, point).applyMatrix4(this.camera.matrixWorldInverse).z;
-      return depth >= this.camera.near && depth <= this.camera.far && visible(hit.object);
-    }) : [];
+    if (!inImage) return null;
+    const hit = firstVisibleHit(this.raycaster.intersectObjects(drawables, true), this.camera, this.surfaceDepth);
+    if (!hit) return null;
 
     const modifiers = {
       ctrl: event.ctrlKey,
@@ -197,21 +227,6 @@ export class PickingManager {
       alt: event.altKey,
     };
 
-    if (allIntersects.length === 0) {
-      this.clearHighlight();
-      this.lastPickInfo = {
-        hit_type: "none",
-        handle: null,
-        point_world: null,
-        normal_world: null,
-        point_index: null,
-        instance_index: null, data_seq: null,
-      };
-      this.emitEvent("picked", { view_id: this.viewId, hit_type: "none", modifiers });
-      return;
-    }
-
-    const hit = allIntersects[0];
     let obj = hit.object;
 
     if (obj.userData?.isWireframe && obj.parent) {
@@ -253,7 +268,7 @@ export class PickingManager {
         .toArray();
     }
 
-    this.lastPickInfo = {
+    return {
       modifiers,
       hit_type: hitType,
       handle,
@@ -264,23 +279,6 @@ export class PickingManager {
       data_seq: obj.userData.dataSeq ?? 1,
     };
 
-    if (this.config.mode === "point") {
-      this.showPickPointMarker(pointWorld, normalWorld, isPointCloud || isLine);
-    } else if (handle) {
-      this.highlightObject(handle);
-    }
-
-    this.emitEvent("picked", {
-      view_id: this.viewId,
-      hit_type: hitType,
-      handle,
-      point_world: pointWorld,
-      normal_world: normalWorld,
-      point_index: pointIndex,
-      instance_index: hit.instanceId ?? null,
-      data_seq: obj.userData.dataSeq ?? 1,
-      modifiers,
-    });
   }
 
   private highlightObject(handle: string): void {

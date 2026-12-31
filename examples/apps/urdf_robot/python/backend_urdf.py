@@ -16,18 +16,12 @@ Dependencies:
 import argparse
 from frameviz.business_auth import authorize_business_socket, business_messages, select_business_subprotocol
 import asyncio
-import http.server
 import json
 import os
-import shutil
-import socket
-import subprocess
 import sys
-import threading
 from pathlib import Path
 from dataclasses import dataclass
 from typing import Any, List, Optional, Tuple
-from urllib.parse import urlparse
 
 import numpy as np
 import frameviz as fv
@@ -44,31 +38,11 @@ _CLI_ARGS: Optional[argparse.Namespace] = None
 
 WS_HOST = os.environ.get("URDF_ROBOT_WS_HOST", "127.0.0.1")
 WS_PORT = int(os.environ.get("URDF_ROBOT_WS_PORT", "9620"))
-RESET_CAMERA = os.environ.get("URDF_ROBOT_RESET_CAMERA", "0") == "1"
+RESET_CAMERA = os.environ.get("URDF_ROBOT_RESET_CAMERA", "1") == "1"
 MESH_LOAD_DELAY_SEC = 0.05
 VIEWER_POLL_INTERVAL_SEC = 0.5
 
-# Use port 8081 for mesh assets to avoid conflict with FrameViz Host's HTTP server on 8080
-ASSET_SERVER_PORT = int(os.environ.get("FRAMEVIZ_ASSET_PORT", "8081"))
-ASSET_BASE_URL = os.environ.get("FRAMEVIZ_ASSET_BASE_URL",
-                                f"http://localhost:{ASSET_SERVER_PORT}")
-AUTO_START_ASSET_SERVER = os.environ.get(
-    "URDF_ROBOT_AUTO_START_ASSET_SERVER", "1") == "1"
 HOST_HEADLESS = os.environ.get("FRAMEVIZ_HOST_HEADLESS", "1") == "1"
-VISUAL_MESH_BASE_URL = (
-    f"{ASSET_BASE_URL}/data/models/sample_robot/meshes/visual"
-)
-COLLISION_MESH_BASE_URL = (
-    f"{ASSET_BASE_URL}/data/models/sample_robot/meshes/collision"
-)
-
-_ASSET_SERVER_PROCESS: Optional[subprocess.Popen] = None
-_ASSET_HTTP_SERVER: Optional[http.server.ThreadingHTTPServer] = None
-_ASSET_SERVER_THREAD: Optional[threading.Thread] = None
-
-_ASSET_URL_PARTS = urlparse(ASSET_BASE_URL)
-if _ASSET_URL_PARTS.port:
-    ASSET_SERVER_PORT = _ASSET_URL_PARTS.port
 
 
 def _find_repo_root() -> Optional[Path]:
@@ -83,7 +57,7 @@ def _find_repo_root() -> Optional[Path]:
 
 
 def _find_data_root() -> Optional[Path]:
-    """Find the data directory for serving mesh files."""
+    """Find the data directory for local mesh files."""
     repo_root = _find_repo_root()
     if repo_root and (repo_root / "data").exists():
         return repo_root
@@ -95,121 +69,6 @@ def _find_data_root() -> Optional[Path]:
             break
         current = current.parent
     return None
-
-
-def _is_port_open(host: str, port: int) -> bool:
-    try:
-        with socket.create_connection((host, port), timeout=0.2):
-            return True
-    except OSError:
-        return False
-
-
-_APPROVED_MODEL_ROOT: Optional[Path] = None
-
-def _start_python_asset_server(root_dir: Path) -> None:
-    global _ASSET_HTTP_SERVER, _ASSET_SERVER_THREAD
-
-    root_dir = root_dir.resolve()
-    approved = (_APPROVED_MODEL_ROOT or root_dir / "data" / "models").resolve()
-    if not approved.is_relative_to(root_dir):
-        raise ValueError("Approved model root must be within the serving root")
-
-    class _CORSRequestHandler(http.server.SimpleHTTPRequestHandler):
-        def __init__(self, *args, **kwargs):
-            super().__init__(*args, directory=str(root_dir), **kwargs)
-
-        def translate_path(self, path):
-            from urllib.parse import unquote, urlsplit
-            parts = Path(unquote(urlsplit(path).path)).parts
-            candidate = Path(super().translate_path(path)).resolve()
-            if any(part.startswith('.') for part in parts) or not candidate.is_relative_to(approved) or candidate.suffix.lower() not in {".stl", ".dae", ".urdf", ".obj", ".mtl", ".png", ".jpg"}:
-                return str(root_dir / ".frameviz-denied")
-            return str(candidate)
-
-        def list_directory(self, path):
-            self.send_error(403)
-            return None
-
-        def end_headers(self) -> None:
-            from urllib.parse import urlsplit
-            origin = self.headers.get("Origin", "")
-            if urlsplit(origin).hostname in {"localhost", "127.0.0.1", "tauri.localhost"}:
-                self.send_header("Access-Control-Allow-Origin", origin)
-                self.send_header("Vary", "Origin")
-            self.send_header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
-            self.send_header("Access-Control-Allow-Headers", "Content-Type")
-            super().end_headers()
-
-        def log_message(self, format: str, *args) -> None:
-            return
-
-    _ASSET_HTTP_SERVER = http.server.ThreadingHTTPServer(
-        ("127.0.0.1", ASSET_SERVER_PORT), _CORSRequestHandler)
-    _ASSET_SERVER_THREAD = threading.Thread(
-        target=_ASSET_HTTP_SERVER.serve_forever,
-        name="frameviz-asset-server",
-        daemon=True,
-    )
-    _ASSET_SERVER_THREAD.start()
-    print(
-        f"[Backend] Starting asset server on http://localhost:{ASSET_SERVER_PORT}"
-    )
-
-
-def _maybe_start_asset_server() -> None:
-    global _ASSET_SERVER_PROCESS
-    if not AUTO_START_ASSET_SERVER:
-        return
-    if _ASSET_URL_PARTS.hostname not in (None, "127.0.0.1", "localhost"):
-        return
-    if _is_port_open("127.0.0.1", ASSET_SERVER_PORT):
-        print(f"[Backend] Asset server already running on port {ASSET_SERVER_PORT}")
-        return
-    if _ASSET_SERVER_PROCESS and _ASSET_SERVER_PROCESS.poll() is None:
-        return
-    if _ASSET_HTTP_SERVER:
-        return
-    # Always use Python HTTP server to serve from repo root (which contains data/)
-    data_root = _find_data_root()
-    if not data_root:
-        print("[Backend] Asset server not started (data root not found)")
-        return
-    try:
-        _start_python_asset_server(data_root)
-    except OSError as exc:
-        print(f"[Backend] Failed to start asset server: {exc}")
-
-
-def _maybe_start_asset_server_with_root(serve_root: Path) -> None:
-    """Start asset server with a specific root directory."""
-    global _ASSET_SERVER_PROCESS
-    if not AUTO_START_ASSET_SERVER:
-        return
-    if _is_port_open("127.0.0.1", ASSET_SERVER_PORT):
-        print(f"[Backend] Asset server already running on port {ASSET_SERVER_PORT}")
-        return
-    if _ASSET_SERVER_PROCESS and _ASSET_SERVER_PROCESS.poll() is None:
-        return
-    if _ASSET_HTTP_SERVER:
-        return
-    try:
-        _start_python_asset_server(serve_root)
-    except OSError as exc:
-        print(f"[Backend] Failed to start asset server: {exc}")
-
-
-def _wait_asset_server_ready(timeout: float = 5.0) -> None:
-    """Poll the asset server until it responds to HTTP requests."""
-    if not AUTO_START_ASSET_SERVER:
-        return
-    import time
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        if _is_port_open("127.0.0.1", ASSET_SERVER_PORT):
-            return
-        time.sleep(0.1)
-    print("[Backend] Warning: asset server not ready after timeout")
 
 
 @dataclass
@@ -396,11 +255,12 @@ class RobotVisualizer:
     async def create_visuals(self) -> None:
         for link in self.robot.links:
             handle = self.viz.load_mesh(
-                url=link.mesh_file,
+                Path(link.mesh_file),
                 pos=[0, 0, 0],
                 quat=[0, 0, 0, 1],
                 scale=[1, 1, 1],
                 color=self.color,
+                name=link.name,
             )
             self.link_handles.append(handle)
             await asyncio.sleep(MESH_LOAD_DELAY_SEC)
@@ -432,6 +292,7 @@ class VisualizerState:
         self.color = color
         self.target_view_id: Optional[str] = None
         self.view_id: Optional[str] = None
+        self.epoch = None
         self.scene_id: Optional[str] = None
         self.visualizer: Optional[RobotVisualizer] = None
         self._ready = asyncio.Event()
@@ -508,14 +369,16 @@ async def monitor_viewer(state: VisualizerState, group: ViewerGroup) -> None:
         if not target_view_id:
             await asyncio.sleep(VIEWER_POLL_INTERVAL_SEC)
             continue
+        viz = None
         try:
             viz = fv.connect(view_id=target_view_id, timeout=0.5)
             view_id = viz.view_id
             scene_id = viz.scene_id
+            epoch = viz.get_display_state()["binding_epoch"]
 
             should_rebuild = False
             if view_id and scene_id:
-                if view_id != state.view_id or scene_id != state.scene_id:
+                if (view_id, scene_id, epoch) != (state.view_id, state.scene_id, state.epoch):
                     print(
                         f"[Backend] View updated: role={state.role}, target={target_view_id}, "
                         f"view_id={view_id}, scene_id={scene_id}"
@@ -526,12 +389,10 @@ async def monitor_viewer(state: VisualizerState, group: ViewerGroup) -> None:
                         except Exception:
                             pass
                     state.begin_rebuild(view_id, scene_id)
-                    should_rebuild = True
-                elif state.visualizer is None:
+                    state.epoch = epoch
                     should_rebuild = True
 
             if should_rebuild and view_id and scene_id:
-                viz.set_performance_mode(mode="quality")
                 if RESET_CAMERA:
                     print("[Backend] Resetting camera")
                     viz.set_camera_view(
@@ -553,6 +414,8 @@ async def monitor_viewer(state: VisualizerState, group: ViewerGroup) -> None:
                 # Temporary attach for probing only; keep existing visualizer alive.
                 viz.close()
         except Exception as exc:  # pragma: no cover - runtime guard
+            if viz is not None:
+                viz.close()
             print(f"[Backend] Viewer monitor error ({state.role}): {exc}")
 
         await asyncio.sleep(VIEWER_POLL_INTERVAL_SEC)
@@ -654,72 +517,29 @@ Examples:
     return parser.parse_args()
 
 
-def _get_mesh_base_urls(model_path: Optional[str]) -> Tuple[str, str, Optional[Path]]:
-    """
-    Get mesh base URLs based on provided path or auto-detection.
-
-    Returns:
-        Tuple of (visual_url, collision_url, asset_serve_root)
-        asset_serve_root is the directory to serve via HTTP, or None if using external URL
-    """
-    global _APPROVED_MODEL_ROOT
+def _model_dirs(model_path: Optional[str]) -> Tuple[Path, Path]:
+    repo = _find_data_root()
     if model_path:
-        # User provided explicit path
-        model_dir = Path(model_path).expanduser().resolve()
-        if not model_dir.exists():
-            print(f"[Backend] Error: Model path does not exist: {model_dir}")
-            sys.exit(1)
-        meshes_dir = model_dir / "meshes"
-        if not meshes_dir.exists():
-            print(f"[Backend] Error: meshes/ directory not found in: {model_dir}")
-            print(f"[Backend] Expected structure: {model_dir}/meshes/visual/ and {model_dir}/meshes/collision/")
-            sys.exit(1)
-        visual_dir = meshes_dir / "visual"
-        collision_dir = meshes_dir / "collision"
-        if not visual_dir.exists():
-            print(f"[Backend] Error: visual meshes not found: {visual_dir}")
-            sys.exit(1)
-        if not collision_dir.exists():
-            print(f"[Backend] Error: collision meshes not found: {collision_dir}")
-            sys.exit(1)
-        # Serve from the parent of model_dir so URL structure matches
-        # e.g., if model_path=/foo/sample_robot, serve from /foo
-        # and access via /sample_robot/meshes/visual/...
-        _APPROVED_MODEL_ROOT = model_dir
-        serve_root = model_dir.parent
-        model_name = model_dir.name
-        visual_url = f"http://localhost:{ASSET_SERVER_PORT}/{model_name}/meshes/visual"
-        collision_url = f"http://localhost:{ASSET_SERVER_PORT}/{model_name}/meshes/collision"
-        print(f"[Backend] Using model path: {model_dir}")
-        return visual_url, collision_url, serve_root
+        root = Path(model_path).expanduser().resolve()
+    elif repo:
+        root = repo / "data" / "models" / "sample_robot"
     else:
-        # Auto-detect from repository
-        data_root = _find_data_root()
-        if data_root:
-            model_dir = data_root / "data" / "models" / "sample_robot"
-            if model_dir.exists() and (model_dir / "meshes" / "visual").exists():
-                _APPROVED_MODEL_ROOT = model_dir
-                visual_url = f"http://localhost:{ASSET_SERVER_PORT}/data/models/sample_robot/meshes/visual"
-                collision_url = f"http://localhost:{ASSET_SERVER_PORT}/data/models/sample_robot/meshes/collision"
-                print(f"[Backend] Auto-detected model path: {model_dir}")
-                return visual_url, collision_url, data_root
-        # Failed to find
-        print("[Backend] Error: Could not find Synthetic Six-Axis Arm model files.")
-        print("[Backend] Please specify the model path using --path argument:")
-        print("[Backend]   python backend_urdf.py --path /path/to/sample_robot")
-        print("[Backend] ")
-        print("[Backend] The directory should contain:")
-        print("[Backend]   meshes/visual/base_link.dae, link_1.dae, ...")
-        print("[Backend]   meshes/collision/base_link.stl, link_1.stl, ...")
-        sys.exit(1)
+        raise ValueError("Use --path to provide the model directory")
+    visual, collision = root / "meshes" / "visual", root / "meshes" / "collision"
+    if not visual.is_dir() or not collision.is_dir():
+        raise ValueError("Expected meshes/visual and meshes/collision inside the model directory")
+    for name in ["base_link"] + [f"link_{i}" for i in range(1, 7)]:
+        for mesh in [visual / f"{name}.dae", collision / f"{name}.stl"]:
+            if not mesh.is_file() or not mesh.stat().st_size:
+                raise ValueError(f"Missing robot mesh {mesh.name}")
+    return visual, collision
 
 
 async def main() -> None:
     global _CLI_ARGS
     _CLI_ARGS = parse_args()
 
-    # Get mesh URLs based on --path argument or auto-detection
-    visual_url, collision_url, asset_serve_root = _get_mesh_base_urls(_CLI_ARGS.path)
+    visual_url, collision_url = _model_dirs(_CLI_ARGS.path)
 
     print("[Backend] Starting URDF backend...")
     try:
@@ -730,15 +550,8 @@ async def main() -> None:
         print("[Backend] Connected to FrameViz Host")
     except Exception as exc:
         print(f"[Backend] Failed to connect: {exc}")
-        print("[Backend] Make sure the Tauri host is running")
+        print("[Backend] Start the standalone Host for browser development")
         return
-
-    # Start asset server with the appropriate root directory
-    if asset_serve_root:
-        _maybe_start_asset_server_with_root(asset_serve_root)
-    else:
-        _maybe_start_asset_server()
-    _wait_asset_server_ready()
 
     visual_state = VisualizerState("main", visual_url, "dae")
     collision_state = VisualizerState(
@@ -774,12 +587,6 @@ async def main() -> None:
         await asyncio.gather(*monitor_tasks, return_exceptions=True)
         server.close()
         await server.wait_closed()
-        if _ASSET_SERVER_PROCESS and _ASSET_SERVER_PROCESS.poll() is None:
-            _ASSET_SERVER_PROCESS.terminate()
-        if _ASSET_HTTP_SERVER:
-            _ASSET_HTTP_SERVER.shutdown()
-            if _ASSET_SERVER_THREAD:
-                _ASSET_SERVER_THREAD.join(timeout=1.0)
         if visual_state.visualizer:
             visual_state.visualizer.viz.close()
         if collision_state.visualizer:

@@ -19,16 +19,17 @@ def build(viz):
     plan, measured = samples()
     dz = measured[:, 2] - plan[:, 2]
     peak = int(np.argmax(np.abs(dz)))
-    viz.set_view_config(show_axes=False, show_grid=False)
+    viz.set_environment("minimal")
+    viz.set_view_config(show_axes=False)
     viz.set_camera_view(eye=[0.65, -3.4, 1.25], target=[0, 0, 0.37])
     markers = []
-    for label, track, color in [("Plan", plan, "#2563eb"), ("Measured", measured, "#ea580c")]:
+    for label, track, color in [("Planned", plan, "#2563eb"), ("Measured", measured, "#ea580c")]:
         viz.add_instances("sphere", track, params={"radius": 0.016}, color=color, name=label)
         markers.append(viz.add_sphere(0.032, color=color, name=label + " sample"))
     bar = viz.add_box([0.012, 0.012, 1], color="#dc2626", name="Height error")
     slider = viz.add_widget("number", "Sample", peak, minimum=0, maximum=len(plan)-1,
                             step=1, update_mode="continuous")
-    result = viz.add_widget("text", "Blue plan / orange measured", "")
+    result = viz.add_widget("text", "Blue planned / orange measured", "")
 
     def inspect(value):
         # A typed value can be fractional even with step=1.

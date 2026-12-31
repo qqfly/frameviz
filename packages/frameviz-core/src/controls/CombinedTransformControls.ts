@@ -465,6 +465,7 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
         this.domElement.addEventListener('pointerdown', this._onPointerDown);
         this.domElement.addEventListener('pointermove', this._onPointerHover);
         this.domElement.addEventListener('pointerup', this._onPointerUp);
+        this.domElement.addEventListener('pointercancel', this._onPointerUp);
 
         this._gizmo = new TransformControlsGizmo();
         this.add(this._gizmo);
@@ -478,6 +479,7 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
         this.domElement.removeEventListener('pointermove', this._onPointerHover);
         this.domElement.removeEventListener('pointermove', this._onPointerMove);
         this.domElement.removeEventListener('pointerup', this._onPointerUp);
+        this.domElement.removeEventListener('pointercancel', this._onPointerUp);
 
         this.traverse((child: any) => {
             if (child.geometry) child.geometry.dispose();
@@ -647,12 +649,12 @@ export class CombinedTransformControls extends Object3D<CombinedTransformControl
 
     private onPointerUp(event: PointerEvent) {
         if (!this.enabled || !this.dragging) return;
-        if (event.button === 0) {
+        if (event.button === 0 || event.type === "pointercancel") {
             _mouseUpEvent.mode = this._currentMode;
             this.dispatchEvent(_mouseUpEvent);
             this.dragging = false;
             this.axis = null;
-            this.domElement.releasePointerCapture(event.pointerId);
+            if (this.domElement.hasPointerCapture?.(event.pointerId)) this.domElement.releasePointerCapture(event.pointerId);
             this.domElement.removeEventListener('pointermove', this._onPointerMove);
         }
     }

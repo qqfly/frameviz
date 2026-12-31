@@ -31,7 +31,7 @@ export class WidgetPanel {
       position: 'absolute', top: '12px', right: '12px', zIndex: '5',
       maxHeight: 'calc(100% - 24px)', width: 'min(272px, calc(100% - 24px))',
       overflow: 'auto', padding: '12px', borderRadius: '8px', boxSizing: 'border-box',
-      background: '#202630', color: '#f2f5f9', colorScheme: 'dark',
+      background: 'var(--fv-panel)', color: 'var(--fv-ink)', colorScheme: 'var(--fv-scheme)',
       font: '13px/1.4 system-ui, sans-serif',
     });
     // Viewer shortcuts and camera controls should not consume widget interactions.
@@ -117,7 +117,7 @@ export class WidgetPanel {
     Object.assign(field.style, {
       boxSizing: 'border-box', minWidth: '0', width: '100%', minHeight: '30px',
       font: 'inherit', padding: '4px 8px', border: '1px solid #647084',
-      borderRadius: '5px', color: 'inherit', background: '#151b24',
+      borderRadius: '5px', color: 'inherit', background: 'var(--fv-field)',
     });
   }
 
@@ -133,7 +133,7 @@ export class WidgetPanel {
     const range = document.createElement('input');
     range.type = 'range';
     range.setAttribute('aria-label', widget.label + ' slider');
-    Object.assign(range.style, { display: 'block', width: '100%', margin: '5px 0 8px', accentColor: '#83b8ff' });
+    Object.assign(range.style, { display: 'block', width: '100%', margin: '5px 0 8px', accentColor: 'var(--fv-accent)' });
 
     if (widget.minimum !== undefined) number.min = String(widget.minimum);
     if (widget.maximum !== undefined) number.max = String(widget.maximum);
@@ -202,7 +202,7 @@ export class WidgetPanel {
     const commit = (value: WidgetDefinition['value']) => this.submit(widget.id, value, 'commit');
     if (widget.kind === 'text') {
       const element = document.createElement('div');
-      Object.assign(element.style, { color: '#c6cfdb', overflowWrap: 'anywhere' });
+      Object.assign(element.style, { color: 'var(--fv-muted)', overflowWrap: 'anywhere' });
       if (widget.label) {
         const title = document.createElement('strong');
         title.textContent = widget.label;
@@ -219,7 +219,7 @@ export class WidgetPanel {
       button.type = 'button';
       button.textContent = widget.label;
       this.styleField(button);
-      Object.assign(button.style, { display: 'block', background: '#2c3849', cursor: 'pointer', overflowWrap: 'anywhere' });
+      Object.assign(button.style, { display: 'block', background: 'var(--fv-field)', cursor: 'pointer', overflowWrap: 'anywhere' });
       button.addEventListener('click', () => commit(null));
       return { element: button, setValue: () => {} };
     }
@@ -240,7 +240,7 @@ export class WidgetPanel {
     const checkbox = widget.kind === 'checkbox';
     input.type = checkbox ? 'checkbox' : 'text';
     if (checkbox) {
-      Object.assign(input.style, { justifySelf: 'start', width: '16px', height: '16px', margin: '0', accentColor: '#83b8ff' });
+      Object.assign(input.style, { justifySelf: 'start', width: '16px', height: '16px', margin: '0', accentColor: 'var(--fv-accent)' });
     } else {
       this.styleField(input);
     }

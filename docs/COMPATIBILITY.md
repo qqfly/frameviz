@@ -1,10 +1,22 @@
 # Compatibility
 
-Host, SDK and Viewer are compatible within one **major.minor** protocol series: for example, `0.6.0` and `0.6.1` interoperate. Patch releases must preserve commands and their semantics. A different major or minor is rejected before a command can change state. The error identifies which side to upgrade: an older Host requires a runtime upgrade, and an older SDK/Viewer requires a client upgrade.
+[FrameViz 0.7.0 安装、曲线回放与迁移 · Installation, Tools and migration](CANDIDATE.md)
+
+Host, SDK and Viewer are compatible within one **major.minor** protocol series: for example, `0.7.0` and `0.7.1` interoperate. Patch releases must preserve commands and their semantics. A different major or minor is rejected before a command can change state. The error identifies which side to upgrade: an older Host requires a runtime upgrade, and an older SDK/Viewer requires a client upgrade.
 
 Wire protocol versions use canonical `major.minor.patch` numeric strings, with each component at most nine digits. Missing values, leading zeroes, prerelease/build suffixes and malformed values are rejected. The discovery record keeps the exact Host protocol version, while discovery reuse and authentication use the same series rule. A live but incompatible Host's discovery file is preserved; it is not stale merely because its version differs.
 
 Package version fields follow `version.json`; the minimum compatible version is the start of the current series (`major.minor.0`). Use the release number to match the downloadable packages and the protocol number to check the connection.
+
+<a id="using-the-070-candidate"></a>
+
+## Using FrameViz 0.7.0
+
+Protocol 0.6 and 0.7 cannot connect. Finish the old session, use matching 0.7.0 components and rebuild C++ consumers. Check the running Host as well as your SDK. A fresh Python environment can still discover an older Host.
+
+- A bare path in `load_mesh` or `loadMesh` now reads the file on the machine running the SDK. HTTP(S) URLs still load in each Viewer. Specify `url="/assets/arm.stl"` or `frameviz::WebUrl{"/assets/arm.stl"}` for a relative web path. See [texture paths and limits](REMOTE.md).
+- A current object reference needs the correct Host, View, Scene and binding. Validate the batch and index for an individual point or instance. If a required field is missing or the selection is stale, ask for a fresh reference. See [Viewer inspection](VIEWER_INSPECTION.md).
+- For sharing, check the Host policy before sending the scene. Clearing and drawing again can disclose the next job to existing guests. Revoke the affected invitations and wait for confirmation first.
 
 ## Before 1.0
 
@@ -74,3 +86,12 @@ Check non-metre COLLADA assets. The file unit now applies before the caller's ge
   disconnect and main-window hiding do not record this intent. Create a receiving
   View before releasing the last reference to a Scene. Captures freeze the
   snapshot, including the bytes needed after the producer exits.
+
+## Candidate migration
+
+FrameViz 0.7.0 requires 0.7 wire identifiers. Its file-source change requires migration before adoption. Existing page paths require `url=` or `frameviz::WebUrl`. Old runtimes cannot register managed bundles or enforce the new sharing policy. Verify capabilities and deploy matching components together. See [migration](REMOTE.md).
+
+本候选使用 0.7 协议标识，裸字符串路径语义有变化。原网页路径改用 `url=` 或 `frameviz::WebUrl`。旧运行时无法注册受管文件或执行新策略。请配套使用并[核对迁移说明](REMOTE.zh-CN.md)。
+
+## Development 0.7
+Rebuild both endpoints and the Viewer. Version 0.6 and old snapshots are incompatible. See [Environment](ENVIRONMENT.md).
