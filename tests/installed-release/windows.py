@@ -27,7 +27,7 @@ if sys.argv[1]=='install':
  (root/archive.stem).rename(sdk)
  with zipfile.ZipFile(common) as z:z.extractall(labs)
  run(sys.executable,'-m','venv',root/'venv')
- run(py,'-Im','pip','install',wheel,'psutil','playwright')
+ run(py,'-Im','pip','install',wheel,'psutil','playwright','websockets')
  run(py,'-Im','pip','check')
  for name in ['core','labs']:
   b=root/'build'/name
