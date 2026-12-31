@@ -139,12 +139,15 @@ def probe(browser, name, wd):
         assert any(a in ('--headless', '--headless=new', '--headless=true', '--headless=old') for a in flags)
         print('CDP confirmed headless before navigation', browser.version)
         response = page.goto(url, wait_until='domcontentloaded', timeout=60000)
-        assert response.ok and viz.wait_for_viewer(timeout=30)
+        assert response.ok, response.status
         if not static:
             assert response.body() == (pkg / 'tools/index.html').read_bytes()
             page.wait_for_function("document.querySelector('#status').dataset.state==='ready'")
         frame = page if static else page.locator('iframe').element_handle().content_frame()
         frame.wait_for_function("()=>{const c=window.__FRAMEVIZ_CORE__;return c&&c.objects.size>0&&!c.pendingLoads.size&&!c.failedModels.size&&c.sceneManager.renderer.info.render.frame>1}", timeout=60000)
+        # The sync Playwright event loop must service the iframe's routed requests
+        # before entering a blocking SDK wait.
+        assert viz.wait_for_viewer(timeout=30)
         assert scripts and all(s.body() == (assets / s.url.split('/')[-1]).read_bytes() for s in scripts)
         def pos(label):
             obj = next(x for x in viz.list_objects() if x.get('name') == label)
