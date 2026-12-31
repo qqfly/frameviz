@@ -79,7 +79,8 @@ def build(sdk, host, notices, output, revision, *, source_digest=None):
         destination = output / f'{name}.zip'
         with zipfile.ZipFile(destination, 'x', compression=zipfile.ZIP_DEFLATED) as archive:
             for relative, path in sorted(files.items()):
-                archive.write(path, f'{name}/{relative}')
+                # Cargo crates may have mtimes before the ZIP epoch.
+                archive.writestr(f'{name}/{relative}', path.read_bytes())
             archive.writestr(f'{name}/cpp-sdk.json', receipt)
         return destination
     destination = output / f'{name}.tar.gz'

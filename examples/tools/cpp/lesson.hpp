@@ -45,14 +45,19 @@ inline fs::path model(int argc, char** argv, const fs::path& data, std::string i
         throw std::runtime_error(why + " Run python3 data/import_model.py " + id +
             " REPO_ROOT or pass --model-dir DIR for a prepared model. See examples/tools/README.md.");
     }
+#ifdef _WIN32
+    // The MSVC spawn family joins argv with spaces. Quote each path for CMake.
+    auto dest = L"\"-Ddest=" + fs::absolute(dir).generic_wstring() + L"\"";
+    auto script = L"\"" + (data/"prepare.cmake").generic_wstring() + L"\"";
+    auto model_id = L"-Dmodel=" + std::wstring(id.begin(), id.end());
+    const wchar_t* cmd[] = {L"cmake", model_id.c_str(), dest.c_str(), L"-P", script.c_str(), nullptr};
+    auto status = _wspawnvp(_P_WAIT, L"cmake", cmd);
+#else
     std::vector<std::string> args={"cmake","-Dmodel="+id,"-Ddest="+fs::absolute(dir).u8string(),
         "-P",(data/"prepare.cmake").u8string()};
     std::vector<char*> cmd;
     for (auto& s:args) cmd.push_back(s.data());
     cmd.push_back(nullptr);
-#ifdef _WIN32
-    auto status=_spawnvp(_P_WAIT,"cmake",cmd.data());
-#else
     pid_t pid;
     int status=-1;
     if (!posix_spawnp(&pid,"cmake",nullptr,nullptr,cmd.data(),environ))

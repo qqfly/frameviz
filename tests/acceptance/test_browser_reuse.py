@@ -269,15 +269,15 @@ def test_reload_preserves_live_binding_and_closed_tab_clears_widgets(browser_run
         page = opened[0]
         control = page.get_by_role("spinbutton", name="Test joint")
         control.wait_for(timeout=3000)
-        expected = f"🟢 {first.view_id} → {first.scene_id}"
-        assert page.locator("#status").inner_text() == expected
+        expected = f"{first.view_id} → {first.scene_id}"
+        assert page.locator("#status.connected").inner_text() == expected
         url = page.url
 
         page.reload()
         control.wait_for(timeout=3000)
         assert control.input_value() == "0.25"
         assert page.evaluate('h=>window.__FRAMEVIZ_CORE__.objects.has(h)', handle)
-        assert page.locator("#status").inner_text() == expected
+        assert page.locator("#status.connected").inner_text() == expected
         assert page.url == url
 
         acknowledgements = []
@@ -304,8 +304,8 @@ def test_reload_preserves_live_binding_and_closed_tab_clears_widgets(browser_run
 
         replacement = fv.open(window_mode=1, timeout=3)
         assert len(opened) == 1
-        expected = f"🟢 {replacement.view_id} → {replacement.scene_id}"
-        assert page.locator("#status").inner_text() == expected
+        expected = f"{replacement.view_id} → {replacement.scene_id}"
+        assert page.locator("#status.connected").inner_text() == expected
         assert not errors
     finally:
         if replacement:
@@ -324,11 +324,13 @@ def test_browser_pins_the_initial_view_in_a_link_without_a_view_id(browser_runti
         del query["browser_session"]
         bare = context.new_page()
         bare.goto(parts._replace(query=urlencode(query, doseq=True)).geturl())
-        expected = f"🟢 {viz.view_id} → {viz.scene_id}"
-        bare.get_by_text(expected).wait_for(timeout=3000)
+        expected = f"{viz.view_id} → {viz.scene_id}"
+        bare.locator("#status.connected").filter(has_text=expected).wait_for(timeout=3000)
+        assert bare.locator("#status.connected").inner_text() == expected
         assert parse_qs(urlsplit(bare.url).query)["view_id"] == [viz.view_id]
         bare.reload()
-        bare.get_by_text(expected).wait_for(timeout=3000)
+        bare.locator("#status.connected").filter(has_text=expected).wait_for(timeout=3000)
+        assert bare.locator("#status.connected").inner_text() == expected
     finally:
         viz.close()
 
@@ -373,12 +375,12 @@ viz.keep_running()
         page = context.new_page()
         page.goto(url)
         view = read_record()
-        expected = f"🟢 {view['view_id']} → {view['scene_id']}"
+        expected = f"{view['view_id']} → {view['scene_id']}"
         joint = page.get_by_role("spinbutton", name="Script joint")
         joint.wait_for(timeout=3000)
         page.reload()
         joint.wait_for(timeout=3000)
-        assert page.locator("#status").inner_text() == expected
+        assert page.locator("#status.connected").inner_text() == expected
         assert joint.input_value() == "0.25"
 
         process.send_signal(signal.SIGINT)

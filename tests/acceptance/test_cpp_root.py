@@ -27,7 +27,7 @@ def find(tmp_path):
     return invoke
 
 
-def mock(binary, protocol="0.6.7", *, release="0.5.2", role="desktop",
+def mock(binary, protocol="0.7.7", *, release="0.5.2", role="desktop",
          raw=None, before="", after=""):
     binary.parent.mkdir(parents=True, exist_ok=True)
     if raw is None:
@@ -64,15 +64,15 @@ def source(root, identity):
 
 
 @pytest.mark.parametrize("identity", [
-    None, {}, {"project_id": "other.frameviz", "protocol_version": "0.6.0"},
+    None, {}, {"project_id": "other.frameviz", "protocol_version": "0.7.0"},
     *[{"project_id": "qqfly.frameviz", "protocol_version": v}
-      for v in ("0.4.4", "0.6.0", "0.6.7", "0.6.01")],
+      for v in ("0.4.4", "0.7.0", "0.7.7", "0.7.01")],
 ])
 def test_cpp_source_identity(tmp_path, find, identity):
     binary = mock(source(tmp_path, identity) / "debug/frameviz")
     result = find()
     valid = (identity and identity.get("project_id") == "qqfly.frameviz"
-             and identity.get("protocol_version") in ("0.6.0", "0.6.7"))
+             and identity.get("protocol_version") in ("0.7.0", "0.7.7"))
     if sys.platform == "darwin" and result.stdout.startswith("/Applications/FrameViz.app/Contents/MacOS/"):
         return  # A verified system installation takes precedence on macOS.
     selected(result, binary if valid else "NONE")
@@ -88,11 +88,11 @@ def test_explicit_protocol_not_release(tmp_path, find, key):
 
 
 @pytest.mark.parametrize("key", ["FRAMEVIZ_HOST_PATH", "FRAMEVIZ_TAURI_APP"])
-@pytest.mark.parametrize("version,direction", [("0.5.2", "older"), ("0.7.1", "newer")])
+@pytest.mark.parametrize("version,direction", [("0.5.2", "older"), ("0.8.1", "newer")])
 def test_explicit_never_falls_back(tmp_path, find, key, version, direction):
-    target = source(tmp_path, {"project_id": "qqfly.frameviz", "protocol_version": "0.6.0"})
+    target = source(tmp_path, {"project_id": "qqfly.frameviz", "protocol_version": "0.7.0"})
     good = mock(target / "debug/frameviz")
-    bad = mock(tmp_path / "old build/frameviz", version, release="0.6.1")
+    bad = mock(tmp_path / "old build/frameviz", version, release="0.7.1")
     options = {key: str(bad)}
     if key == "FRAMEVIZ_HOST_PATH":
         options["FRAMEVIZ_TAURI_APP"] = str(good)
@@ -103,18 +103,18 @@ def test_explicit_never_falls_back(tmp_path, find, key, version, direction):
 
 
 @pytest.mark.parametrize("payload", [
-    '{"role":"desktop","protocol":"0.6.1","release":"invalid"}',
-    "FrameViz Host v0.6.0", "", "{", "null", "[]", '{"role":"desktop","release":"0.6.0"}',
-    '{"role":"desktop","protocol":"0.6.1"}', '{"protocol":"0.6.1","release":"0.6.0"}',
-    '{"role":"desktop","protocol":"0.6.01","release":"0.6.0"}',
-    '{"role":"desktop","protocol":6,"release":"0.6.0"}',
-    '{"role":"other","protocol":"0.6.1","release":"0.6.0"}',
-    '{"role":"standalone","protocol":"0.6.1","release":"0.6.0"}',
-    '{"role":"desktop","protocol":"0.4.0","protocol":"0.6.1","release":"0.6.0"}',
-    '{"role":"desktop","protocol":"0.6.0","release":"0.6.0"} extra',
+    '{"role":"desktop","protocol":"0.7.1","release":"invalid"}',
+    "FrameViz Host v0.7.0", "", "{", "null", "[]", '{"role":"desktop","release":"0.7.0"}',
+    '{"role":"desktop","protocol":"0.7.1"}', '{"protocol":"0.7.1","release":"0.7.0"}',
+    '{"role":"desktop","protocol":"0.7.01","release":"0.7.0"}',
+    '{"role":"desktop","protocol":6,"release":"0.7.0"}',
+    '{"role":"other","protocol":"0.7.1","release":"0.7.0"}',
+    '{"role":"standalone","protocol":"0.7.1","release":"0.7.0"}',
+    '{"role":"desktop","protocol":"0.4.0","protocol":"0.7.1","release":"0.7.0"}',
+    '{"role":"desktop","protocol":"0.7.0","release":"0.7.0"} extra',
 ])
 def test_unverified_executable(tmp_path, find, payload):
-    path = mock(tmp_path / "frameviz", release="0.6.0", raw=payload)
+    path = mock(tmp_path / "frameviz", release="0.7.0", raw=payload)
     rejected(find(FRAMEVIZ_HOST_PATH=str(path)), "Cannot determine FrameViz Host protocol")
     assert calls(path) == ["--build-info --version"]
 
@@ -143,11 +143,11 @@ def test_standalone_and_custom_build(tmp_path, find):
 
 
 def test_skip_stale_and_duplicate_candidates(tmp_path, find):
-    target = source(tmp_path, {"project_id": "qqfly.frameviz", "protocol_version": "0.6.0"})
-    old = mock(target / "release/frameviz", "0.4.0", release="0.6.0")
+    target = source(tmp_path, {"project_id": "qqfly.frameviz", "protocol_version": "0.7.0"})
+    old = mock(target / "release/frameviz", "0.4.0", release="0.7.0")
     good = mock(target / "debug/frameviz")
     if sys.platform == "darwin":
-        bundle = app(tmp_path, release="0.6.0", protocol="0.4.0")
+        bundle = app(tmp_path, release="0.7.0", protocol="0.4.0")
         old.unlink()
         os.link(bundle, old)
         first = bundle
@@ -163,12 +163,12 @@ def test_skip_stale_and_duplicate_candidates(tmp_path, find):
 
 
 def test_unknown_automatic_protocol(tmp_path, find):
-    target = source(tmp_path, {"project_id": "qqfly.frameviz", "protocol_version": "0.6.0"})
-    mock(target / "debug/frameviz", raw="FrameViz Host v0.6.1")
+    target = source(tmp_path, {"project_id": "qqfly.frameviz", "protocol_version": "0.7.0"})
+    mock(target / "debug/frameviz", raw="FrameViz Host v0.7.1")
     rejected(find(), "Cannot determine FrameViz Host protocol")
 
 
-def app(root, release="0.5.2", protocol="0.6.7", identifier="dev.qqfly.frameviz.viewer", **options):
+def app(root, release="0.5.2", protocol="0.7.7", identifier="dev.qqfly.frameviz.viewer", **options):
     bundle = root / "Applications/FrameViz.app"
     binary = mock(bundle / "Contents/MacOS/FrameViz", protocol, release=release, **options)
     info = dict(CFBundleIdentifier=identifier, CFBundlePackageType="APPL",
@@ -184,14 +184,14 @@ def test_cpp_installed_app_identity_and_version(tmp_path, find):
     selected(find(), binary)
     selected(find(FRAMEVIZ_TAURI_APP=str(bundle)), binary)
     selected(find(FRAMEVIZ_HOST_PATH=str(binary)), binary)
-    app(tmp_path, release="0.6.7", protocol="0.4.0")
+    app(tmp_path, release="0.7.7", protocol="0.4.0")
     rejected(find(), "Host protocol 0.4.0 is older")
     rejected(find(FRAMEVIZ_TAURI_APP=str(bundle)), "Host protocol 0.4.0 is older")
     rejected(find(FRAMEVIZ_HOST_PATH=str(binary)), "Host protocol 0.4.0 is older")
-    app(tmp_path, release="0.6.0", role="standalone")
+    app(tmp_path, release="0.7.0", role="standalone")
     rejected(find(), "role")
     previous = calls(binary)
-    app(tmp_path, release="0.6.0", identifier="org.example.different-app")
+    app(tmp_path, release="0.7.0", identifier="org.example.different-app")
     selected(find(), "NONE")
     rejected(find(FRAMEVIZ_TAURI_APP=str(bundle)), "valid FrameViz App")
     rejected(find(FRAMEVIZ_HOST_PATH=str(binary)), "valid FrameViz App")
@@ -219,7 +219,7 @@ def handle(ws):
 
 with serve(handle, "127.0.0.1", 0) as host:
     port = host.socket.getsockname()[1]
-    version = "0.4.8" if os.environ["FAIL_AT"] == "discovery" else "0.6.1"
+    version = "0.4.8" if os.environ["FAIL_AT"] == "discovery" else "0.7.1"
     Path("new").write_text(json.dumps(dict(pid=os.getpid(), port=port, token="fixture",
         version=version, ws_url=f"ws://127.0.0.1:{port}")))
     Path("new").replace("host.json")
@@ -230,7 +230,7 @@ with serve(handle, "127.0.0.1", 0) as host:
         '#!/bin/sh\n'
         'if [ "$*" = "--build-info --version" ]; then\n'
         '  touch probed\n'
-        '  echo \'{"role":"standalone","protocol":"0.6.1","release":"0.5.2"}\'\n'
+        '  echo \'{"role":"standalone","protocol":"0.7.1","release":"0.5.2"}\'\n'
         '  exit 0\n'
         'fi\n'
         f'exec {shlex.quote(sys.executable)} {shlex.quote(str(peer))}\n')
