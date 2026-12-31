@@ -662,7 +662,7 @@
     "tests/acceptance/test_callback_stress.py": "48e13afd3aa0f19a4302fe760cf73012e5ebc1e8ae83506eb38d20aec84e288f",
     "tests/acceptance/test_camera_mount.py": "c7aaaaafb5cb81ecf85df8e870bd01ab2588f1a752424c8f5500cf6fc45e21dc",
     "tests/acceptance/test_cpp_assets.py": "ffbe81252073666afc74dd8b99e0c046d87b0946283b7926a1fa0527cabb314b",
-    "tests/acceptance/test_cpp_capture.py": "f79c3ac2fdd3ffe57af8028b91f4dd8443357c4013e89f5c83f4ab92b6c09675",
+    "tests/acceptance/test_cpp_capture.py": "ef131e57c431ffbff55397d4f34bf93e8f39ff2d46feec8523c73e90dbce488d",
     "tests/acceptance/test_cpp_macos_startup.py": "42d64afc5d3d9cb1ba06c267c9047847c6b306b8a3473b6af4bfb3be92d696cb",
     "tests/acceptance/test_cpp_presentation.py": "e73ad1a29cf3e4a04fd5d9cf9ffb74bbb6485ae205fca3483ec5f6d212341b60",
     "tests/acceptance/test_cpp_root.py": "eab6dc76cdce7af08cb1dc4d9ea9c4e468780194f6ac7e6af67ce14581a31fff",

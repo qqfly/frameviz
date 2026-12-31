@@ -36,7 +36,7 @@ def test_installed_cpp_captures_existing_scene(tree_viz, tmp_path):
     assert info["token"] not in html.read_text()
 
     with sync_playwright() as pw:
-        options = {"args": ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]}
+        options = {"args": ["--enable-automation", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]}
         if chrome := os.environ.get("FRAMEVIZ_TEST_CHROME"):
             options["executable_path"] = chrome
         browser = pw.chromium.launch(headless=True, **options)
