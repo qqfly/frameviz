@@ -29,6 +29,8 @@ void RobotVisualizer::loadMeshes() {
     handles_.clear();
     for (const auto& link : robot_.links()) {
         std::string handle;
+        frameviz::SceneNodeOptions node;
+        node.name = link.name;
 
         if (color_) {
             // Convert array to vector for FrameViz Color type
@@ -42,7 +44,7 @@ void RobotVisualizer::loadMeshes() {
                 {0.0f, 0.0f, 0.0f},  // pos
                 {0.0f, 0.0f, 0.0f, 1.0f},  // quat
                 {1.0f, 1.0f, 1.0f},  // scale
-                color_vec  // RGBA color
+                color_vec, node
             );
         } else {
             // Load without color (use original mesh colors)
@@ -50,7 +52,7 @@ void RobotVisualizer::loadMeshes() {
                 link.mesh_url,
                 {0.0f, 0.0f, 0.0f},  // pos
                 {0.0f, 0.0f, 0.0f, 1.0f},  // quat
-                {1.0f, 1.0f, 1.0f}  // scale
+                {1.0f, 1.0f, 1.0f}, std::nullopt, node
             );
         }
 

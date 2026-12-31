@@ -11,6 +11,7 @@ static VIEWER: Dir = include_dir!("$CARGO_MANIFEST_DIR/../frameviz-web-viewer/di
 struct Options {
     ws_port: u16,
     http_port: u16,
+    sharing: String,
     lan_address: Option<std::net::IpAddr>,
     lan_ws_port: u16,
     lan_http_port: u16,
@@ -19,7 +20,7 @@ struct Options {
 fn options(args: impl Iterator<Item = String>) -> Result<Option<Options>, String> {
     let mut args = args.peekable();
     let mut options = Options {
-        ws_port: 9527, http_port: 0, lan_address: None, lan_ws_port: 0, lan_http_port: 0,
+        sharing: "development".into(), ws_port: 9527, http_port: 0, lan_address: None, lan_ws_port: 0, lan_http_port: 0,
     };
     let mut positional = false;
     let mut lan_port_requested = false;
@@ -27,6 +28,12 @@ fn options(args: impl Iterator<Item = String>) -> Result<Option<Options>, String
         match arg.as_str() {
             "--help" | "-h" => return Ok(None),
             "--headless" => {}
+            "--sharing" => {
+                options.sharing = args.next().ok_or("--sharing needs off or application")?;
+                if !matches!(options.sharing.as_str(), "off" | "application") {
+                    return Err("Invalid sharing policy".into());
+                }
+            }
             "--lan-address" => {
                 let value: std::net::IpAddr = args.next().ok_or("--lan-address needs an IP address")?
                     .parse().map_err(|_| "Invalid --lan-address IP")?;
@@ -99,9 +106,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let Some(options) = options(args.into_iter())? else {
         println!("Usage: frameviz-server [WS_PORT] [--ws-port PORT] [--http-port PORT] [--headless]");
         println!("Loopback by default. HTTP port 0 selects a free port.");
+        println!("Dedicated Host: --sharing off or --sharing application (requires private FRAMEVIZ_SHARE_KEY)");
         println!("Opt in to read-only viewing with --lan-address IP [--lan-ws-port PORT] [--lan-http-port PORT].");
         return Ok(());
     };
+    if options.sharing != "development" && options.lan_address.is_some() {
+        return Err("Persistent LAN is incompatible with restricted sharing".into());
+    }
+    if options.sharing == "application" && env::var("FRAMEVIZ_SHARE_KEY").unwrap_or_default().len()<32 {
+        return Err("Application sharing needs a private FRAMEVIZ_SHARE_KEY (32+ bytes)".into());
+    }
     println!("[FrameViz] Starting Standalone Host Server...");
     // Install handlers before binding listeners or publishing discovery.
     let termination = termination_signal()?;
@@ -123,6 +137,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         None
     };
     let diagnostics = build_diagnostics(options.ws_port)
+        .with_sharing(&options.sharing, env::var("FRAMEVIZ_SHARE_KEY").ok())
         .with_http_port(actual_http_port)
         .with_owner_release(sdk_owner_release());
     let server = run_server_with_lan(listener, diagnostics, shutdown_rx, lan);

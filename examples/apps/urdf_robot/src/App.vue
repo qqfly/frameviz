@@ -1,10 +1,10 @@
 <template>
   <div class="app">
     <header class="header">
-      <h1>🤖 URDF Robot Viewer</h1>
+      <h1>{{ t('131') }}</h1>
       <div class="status">
         <span :class="['status-dot', isConnected ? 'connected' : 'disconnected']"></span>
-        {{ isConnected ? 'Connected' : 'Disconnected' }}
+        {{ isConnected ? t('130a') : t('130b') }}
       </div>
     </header>
     
@@ -19,7 +19,7 @@
       <section class="viewer-container">
         <div class="viewer-stack">
           <div class="viewer-panel">
-            <div class="viewer-title">Visual</div>
+            <div class="viewer-title">{{ t('134a') }}</div>
             <FrameVizViewer 
               name="main_viewer"
               :view-id="mainViewId"
@@ -29,7 +29,7 @@
             />
           </div>
           <div class="viewer-panel">
-            <div class="viewer-title">Collision</div>
+            <div class="viewer-title">{{ t('134b') }}</div>
             <FrameVizViewer 
               name="collision_viewer"
               :view-id="collisionViewId"
@@ -43,17 +43,20 @@
     </main>
     
     <footer class="footer">
-      <span>FrameViz Embedded UI Demo</span>
-      <span v-if="viewerInfo.main_viewer">View: {{ viewerInfo.main_viewer.viewId }}</span>
-      <span v-if="viewerInfo.collision_viewer">Collision: {{ viewerInfo.collision_viewer.viewId }}</span>
+      <span>{{ t('135') }}</span>
+      <span v-if="viewerInfo.main_viewer">{{ t('129a') }}: {{ viewerInfo.main_viewer.viewId }}</span>
+      <span v-if="viewerInfo.collision_viewer">{{ t('134b') }}: {{ viewerInfo.collision_viewer.viewId }}</span>
       <span :class="backendConnected ? 'status-online' : 'status-offline'">
-        Backend: {{ backendConnected ? 'Connected' : 'Disconnected' }}
+        {{ t('129d') }}: {{ backendConnected ? t('130a') : t('130b') }}
       </span>
     </footer>
   </div>
 </template>
 
 <script setup lang="ts">
+import { messages } from '@frameviz/vue'
+const t=messages()
+document.title=t('131')
 import { ref, onMounted, onUnmounted } from 'vue'
 import { FrameVizViewer, useFrameViz } from '@frameviz/vue'
 import type { FrameVizCore } from '@frameviz/core'
@@ -67,13 +70,16 @@ const collisionViewId = ref<string | undefined>(resolveViewId(COLLISION_VIEWER_N
 
 const { isConnected } = useFrameViz({ scope: mainViewId.value || MAIN_VIEWER_NAME })
 
-const coreRef = ref<FrameVizCore>()
+
 const viewerInfo = ref<Record<string, { viewerName: string; viewId: string; sceneId: string }>>({})
 const backendConnected = ref(false)
 const jointPositions = ref([0, 0, 0, 0, 0, 0]) // in degrees
 let backendSocket: WebSocket | null = null
 
-const BACKEND_WS_URL = import.meta.env.VITE_URDF_ROBOT_BACKEND_WS_URL || 'ws://127.0.0.1:9620'
+const launcherPort = Number((window as any).__DEMO_PORT__ ?? new URLSearchParams(window.location.search).get('business_port'))
+const BACKEND_WS_URL = Number.isInteger(launcherPort) && launcherPort > 0 && launcherPort <= 65535
+  ? 'ws://127.0.0.1:' + launcherPort
+  : import.meta.env.VITE_URDF_ROBOT_BACKEND_WS_URL || 'ws://127.0.0.1:9620'
 const BACKEND_RECONNECT_DELAY_MS = 2000
 function resolveViewId(viewerName: string): string | undefined {
   if (typeof window === 'undefined') return undefined
@@ -117,7 +123,7 @@ function getStorage(): Storage | null {
 
 function connectBackend() {
   if (backendSocket && backendSocket.readyState === WebSocket.OPEN) return
-  const businessToken = new URLSearchParams(window.location.hash.slice(1)).get('business_token')
+  const businessToken = (window as any).__DEMO_KEY__ ?? new URLSearchParams(window.location.hash.slice(1)).get('business_token')
   if (!businessToken) { console.error('[App] business_token is required in the URL fragment'); return }
   backendSocket = new WebSocket(BACKEND_WS_URL)
 
@@ -181,10 +187,11 @@ onUnmounted(() => {
 })
 
 function onMainViewerReady(core: FrameVizCore) {
-  coreRef.value = core
+  cores[0] = core
 }
 
 function onCollisionViewerReady(core: FrameVizCore) {
+  cores[1] = core
 }
 
 function onViewerError(error: Error) {
@@ -199,6 +206,22 @@ function onViewerRegistered(info: { viewerName: string; viewId: string; sceneId:
 function handleCommand(cmd: { name: string; args: Record<string, any> }) {
   sendBackendCommand(cmd)
 }
+
+// A registered View alone is insufficient. Wait for the demo's drawables.
+const cores: any[] = []
+let check: number | undefined
+onMounted(() => {
+  document.documentElement.dataset.vueMounted = '1'
+  if ((window as any).__DEMO_TEST__) (window as any).__DEMO_CORES__ = cores
+  if (!(window as any).__DEMO_PORT__) return
+  check = window.setInterval(() => {
+    if (backendConnected.value && cores[0] && cores[1] && cores.every(c => c.objects.size >= 7 && !c.pendingLoads.size && !c.failedModels.size)) {
+      document.documentElement.dataset.demoReady = '1'
+      clearInterval(check)
+    }
+  }, 150)
+})
+onUnmounted(() => clearInterval(check))
 </script>
 
 <style scoped>
@@ -207,7 +230,7 @@ function handleCommand(cmd: { name: string; args: Record<string, any> }) {
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background: #1a1a2e;
+  background: #1d2631;
   color: #eee;
 }
 
@@ -216,8 +239,8 @@ function handleCommand(cmd: { name: string; args: Record<string, any> }) {
   justify-content: space-between;
   align-items: center;
   padding: 16px 24px;
-  background: #16213e;
-  border-bottom: 1px solid #0f3460;
+  background: #24303c;
+  border-bottom: 1px solid #14554f;
 }
 
 .header h1 {
@@ -256,8 +279,8 @@ function handleCommand(cmd: { name: string; args: Record<string, any> }) {
 
 .sidebar {
   width: 280px;
-  background: #16213e;
-  border-right: 1px solid #0f3460;
+  background: #24303c;
+  border-right: 1px solid #14554f;
   overflow-y: auto;
 }
 
@@ -285,7 +308,7 @@ function handleCommand(cmd: { name: string; args: Record<string, any> }) {
   flex-direction: column;
   min-height: 0;
   overflow: hidden;
-  border: 1px solid #0f3460;
+  border: 1px solid #14554f;
   background: #121826;
 }
 
@@ -293,7 +316,7 @@ function handleCommand(cmd: { name: string; args: Record<string, any> }) {
   padding: 6px 10px;
   font-size: 12px;
   color: #9aa0b5;
-  border-bottom: 1px solid #0f3460;
+  border-bottom: 1px solid #14554f;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -307,10 +330,10 @@ function handleCommand(cmd: { name: string; args: Record<string, any> }) {
   display: flex;
   justify-content: space-between;
   padding: 8px 24px;
-  background: #16213e;
-  border-top: 1px solid #0f3460;
+  background: #24303c;
+  border-top: 1px solid #14554f;
   font-size: 12px;
-  color: #888;
+  color: #b5c5d7;
   gap: 12px;
 }
 

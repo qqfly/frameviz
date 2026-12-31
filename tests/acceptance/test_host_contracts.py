@@ -24,7 +24,7 @@ class Session:
    if view:
     assert json.loads(ws.recv(timeout=2))['type']=='init';snapshot=json.loads(ws.recv(timeout=2));assert snapshot['type']=='scene_snapshot';ws.presentation=snapshot['presentation']
   return ws
- def request(self,ws,name,args,version='0.6.0'):
+ def request(self,ws,name,args,version='0.7.0'):
   ws.send(json.dumps({'type':'cmd','presentation':getattr(ws,'presentation',None),'protocol_version':version,'id':'review','name':name,'args':args}))
   while True:
    msg=json.loads(ws.recv(timeout=3))
@@ -247,7 +247,7 @@ def test_delayed_camera_event_cannot_override_new_camera_command(h):
     desired = {'eye': [3, -4, 5], 'target': [0, 0, 0], 'up': [0, 0, 1],
                'projection': {'type': 'perspective', 'fov': 60}}
     h.cmd('set_camera_view', view_id=view, camera_view=desired)
-    ws.send(json.dumps({'type': 'event', 'presentation': ws.presentation, 'protocol_version': '0.6.0', 'name': 'camera_view_changed',
+    ws.send(json.dumps({'type': 'event', 'presentation': ws.presentation, 'protocol_version': '0.7.0', 'name': 'camera_view_changed',
                         'data': {**desired, 'eye': [9, 8, 7], 'revision': before}}))
     assert h.request(ws, 'get_camera_view', {})['result'] == {**desired, 'clipping': 'auto'}
 
@@ -264,7 +264,7 @@ def test_browser_rebind_discards_old_camera_events_and_accepts_current_ones(h):
     pose = {'eye': [0, 0, 3], 'target': [0, 0, 0], 'up': [0, 1, 0]}
 
     def send(revision, view_id):
-        page.send(json.dumps({'type': 'event', 'presentation': page.presentation, 'protocol_version': '0.6.0', 'name': 'camera_view_changed',
+        page.send(json.dumps({'type': 'event', 'presentation': page.presentation, 'protocol_version': '0.7.0', 'name': 'camera_view_changed',
                               'data': {**pose, 'view_id': view_id, 'revision': revision}}))
 
     assert h.cmd('present_view', view_id=b, browser_session='reuse')['viewer_count'] == 1

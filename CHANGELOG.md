@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### 0.7.0 candidate
+
+- Install FrameViz once. Use `from frameviz import tools as ft` for Timeline, URDF and Skeleton. Existing plots import only the core. The single C++ SDK exposes the same tools via `find_package(frameviz CONFIG REQUIRED COMPONENTS timeline skeleton urdf)`. Link only what you use. Switch from an earlier private preview in a fresh environment.
+
+- [中英文发行草案 / Local release draft](docs/CANDIDATE.md). Choose Technical, Studio or Minimal and inspect time series with the included Tools. 场景共享环境与地面，二维联动示例新增独立模型实验。
+
+- Find a missing model in the [Viewer](docs/VIEWER_INSPECTION.md). Check inherited visibility and page-specific loading independently. Right-click for properties, or copy a selected point or instance for someone working on the same Host.
+- Use a collapsible, read-only scene tree and a transparent orientation axis. Press **H** for shortcut help. Position, quaternion and world AABB tables use five decimal places. Lengths are in metres.
+- Open a View on a [remote workstation](docs/REMOTE.md). Grant separate, expiring read-only invitations while the program is running. Each guest controls their own camera. Clearing the scene keeps invitations active. Revoke before switching jobs.
+- Pending validation on Windows x64, test the planned Python wheel with its own native App and standalone Host. The two Vue examples can also run in dedicated Tauri windows.
+- **Migration** — Protocol 0.7.0 is incompatible with 0.6. Use matching components for the new capabilities. Bare mesh paths now refer to files on the SDK machine. For an existing relative web resource, use Python `url=` or C++ `frameviz::WebUrl`. See [compatibility](docs/COMPATIBILITY.md#using-the-070-candidate).
+
 ## [0.6.0](https://github.com/qqfly/frameviz/releases/tag/v0.6.0) · 2026-12-17
 
 ### Inspect a running scene

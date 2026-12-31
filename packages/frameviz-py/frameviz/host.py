@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import hashlib
+import warnings
 import json
 import os
 import plistlib
@@ -48,7 +50,28 @@ def _parse_host_port(url: str) -> Tuple[str, int]:
     return host, port
 
 
+def _windows_interactive():
+    if any(os.environ.get(k) for k in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")):
+        return False
+    import ctypes
+    from ctypes import wintypes
+    user = ctypes.WinDLL("user32", use_last_error=True)
+    user.GetProcessWindowStation.restype = wintypes.HANDLE
+    station = user.GetProcessWindowStation()
+    flags = (wintypes.DWORD * 3)()
+    size = wintypes.DWORD()
+    # UOI_FLAGS returns USEROBJECTFLAGS. dwFlags contains WSF_VISIBLE.
+    return bool(station and user.GetUserObjectInformationW(
+        wintypes.HANDLE(station), 1, ctypes.byref(flags), ctypes.sizeof(flags),
+        ctypes.byref(size)) and flags[2] & 1)
+
+
 def _desktop_available() -> bool:
+    if sys.platform == "win32":
+        try:
+            return _windows_interactive()
+        except (OSError, AttributeError):
+            return False
     return not sys.platform.startswith('linux') or bool(os.environ.get('DISPLAY') or os.environ.get('WAYLAND_DISPLAY'))
 
 
@@ -66,12 +89,9 @@ def _installation_hint() -> str:
                 'with your local build. See docs/INSTALLATION.md.')
     if sys.platform.startswith('win'):
         return (
-            "Get the compatible Windows FrameViz App from the project maintainer. "
-            "In the current PowerShell session, point to the installed executable, for example "
-            "$env:FRAMEVIZ_TAURI_APP = 'C:\\path\\to\\FrameViz\\frameviz.exe'. "
-            "A Python wheel alone is not the runtime. "
-            "See the Windows trial instructions at "
-            "https://github.com/qqfly/frameviz/blob/task/7.6-release-candidate/docs/INSTALLATION.md#windows-x64-trial"
+            "Install the matching FrameViz win_amd64 runtime wheel or point "
+            "$env:FRAMEVIZ_TAURI_APP at a compatible frameviz.exe. "
+            "For a standalone Host set $env:FRAMEVIZ_HOST_PATH to frameviz-server.exe."
         )
     if sys.platform == 'darwin':
         command="open ./FrameViz*.dmg, then copy FrameViz.app to /Applications"
@@ -109,6 +129,9 @@ def _legacy_release(path: Path, binary: Path) -> Optional[str]:
 
 
 def _standalone_candidates(repo_root: Optional[Path]) -> list[Path]:
+    if sys.platform == "win32":
+        return [repo_root / "packages/frameviz-server/target" / profile / "frameviz-server.exe"
+                for profile in ("release", "debug")] if repo_root else []
     paths = [Path("/usr/bin/frameviz-server"), Path("/usr/local/bin/frameviz-server"),
              Path.home() / ".local/bin/frameviz-server"]
     if repo_root:
@@ -118,6 +141,8 @@ def _standalone_candidates(repo_root: Optional[Path]) -> list[Path]:
 
 
 def _bundled_runtime(*, native: bool) -> Optional[Path]:
+    if sys.platform == "win32":
+        return _RUNTIME_DIRECTORY / ("frameviz.exe" if native else "frameviz-server.exe")
     if not native and sys.platform in ("darwin", "linux"):
         return _RUNTIME_DIRECTORY / "frameviz-server"
     if native and sys.platform == "darwin":
@@ -179,6 +204,28 @@ def _bundled_candidate(native: bool) -> Optional[_HostRuntime]:
     binary = _executable(bundled)
     if binary is None:
         raise RuntimeError(f"Incomplete FrameViz runtime in the Python wheel: {bundled}. Reinstall the matching wheel.")
+    if sys.platform == "win32":
+        role = "desktop" if native else "standalone"
+        try:
+            receipt = json.loads((binary.parent / "build.json").read_text(encoding="utf-8"))
+            item, = (r for r in receipt["runtimes"] if r["role"] == role)
+            if (receipt["platform"] != "win_amd64" or receipt["sdk_release"] != _host_install._sdk_release()
+                    or receipt["sdk_protocol"] != PROTOCOL_VERSION
+                    or hashlib.sha256(binary.read_bytes()).hexdigest() != item["sha256"]):
+                raise ValueError("wrong platform, SDK version or executable checksum")
+            if native and "loader_sha256" in item:
+                loader = binary.with_name("WebView2Loader.dll")
+                if hashlib.sha256(loader.read_bytes()).hexdigest() != item["loader_sha256"]:
+                    raise ValueError("WebView2 loader checksum mismatch")
+            info = _host_install._probe(binary)
+            if any(info[k] != item[k] for k in ("role", "protocol", "release")):
+                raise ValueError("runtime does not match its build receipt")
+            runtime = _HostRuntime(binary, "bundled with SDK", info["release"], info["protocol"])
+            if not _matches_release(runtime, receipt["sdk_release"]):
+                raise ValueError("runtime release differs from the Python SDK")
+            return runtime
+        except (KeyError, TypeError, ValueError, OSError) as err:
+            raise RuntimeError(f"Cannot use bundled {binary.name}: {err}. Reinstall the Windows wheel.") from err
     receipt_protocol = _bundled_protocol(native=native)
     if receipt_protocol and (error := host_version_error(receipt_protocol, PROTOCOL_VERSION)):
         raise ProtocolError(f"{bundled}: {error}", code="ERR_PROTOCOL_VERSION")
@@ -203,11 +250,15 @@ def _matches_release(runtime: _HostRuntime, release: Optional[str]) -> bool:
 
 
 def _managed_candidate(native: bool, required_release: Optional[str] = None) -> Optional[_HostRuntime]:
+    if sys.platform == "win32":
+        runtime = _bundled_candidate(native)
+        if runtime and _matches_release(runtime, required_release):
+            return runtime
     for binary, source in _host_install.installed_runtimes('desktop' if native else 'standalone'):
         runtime = _inspect_runtime(binary, binary, source)
         if _matches_release(runtime, required_release):
             return runtime
-    if (runtime := _bundled_candidate(native)) and _matches_release(runtime, required_release):
+    if sys.platform != "win32" and (runtime := _bundled_candidate(native)) and _matches_release(runtime, required_release):
         return runtime
     return None
 
@@ -223,14 +274,17 @@ def _find_host_runtime(
         if binary is None:
             raise RuntimeError(f"{key} is not an executable FrameViz runtime: {path}. {_installation_hint()}")
         runtime = _inspect_runtime(path, binary, key)
-        if not (native_only and binary.name == "frameviz-server") and _matches_release(runtime, required_release):
+        if not (native_only and binary.name.lower() in ("frameviz-server", "frameviz-server.exe")) and _matches_release(runtime, required_release):
             return runtime
         return None
 
     desktop = _desktop_available()
     # Prefer this environment's binaries for cold starts. Compatibility with
     # an already running endpoint is decided before discovery reaches here.
+    standalone_only = sys.platform == "win32" and (prefer_browser or not desktop)
     for native in (False, True) if prefer_browser else (True, False):
+        if standalone_only and native:
+            continue
         if (native and not desktop) or (not native and (native_only or (desktop and not prefer_browser))):
             continue
         if runtime := _managed_candidate(native, required_release):
@@ -238,7 +292,7 @@ def _find_host_runtime(
     repo_root = None if _host_install.has_release_manifest() else _get_repo_root()
     gui = _get_tauri_app_candidates(repo_root) + _get_tauri_exec_candidates(repo_root) + _get_appimage_candidates(repo_root)
     server = [] if native_only else _standalone_candidates(repo_root)
-    if prefer_browser and not desktop:
+    if standalone_only or (prefer_browser and not desktop):
         gui = []
     candidates = server + gui if prefer_browser else gui + server
     unknown = None
@@ -305,6 +359,8 @@ def _launch_executable(path: Path, args: list[str]) -> subprocess.Popen:
         if binary is None:raise RuntimeError(f"Incomplete FrameViz application: {path}")
         path=binary
     options=dict(**_sdk_host_stdio(), start_new_session=os.name == 'posix')
+    if sys.platform == "win32" and path.name.lower() == "frameviz-server.exe":
+        options["creationflags"] = subprocess.CREATE_NO_WINDOW
     target=os.environ.get('FRAMEVIZ_WS_SERVER_LOG','').strip()
     if target.lower() in ('inherit','stdout','stderr'):
         _started_host_log_path=None
@@ -330,6 +386,25 @@ def is_host_running(ws_url: str = DEFAULT_WS_URL, timeout: float = 0.2) -> bool:
         return False
 
 
+class _LaunchFailed(RuntimeError):
+    """The launch failed and the process has definitely exited."""
+
+
+def _desktop_ready():
+    # Tauri publishes WS/HTTP before WebView2 and the control loop are ready.
+    try:
+        port = int(os.environ.get("FRAMEVIZ_TAURI_CONTROL_PORT", "9528"))
+        if not 0 < port < 65536:
+            return False
+        with socket.create_connection(("127.0.0.1", port), timeout=.5) as conn:
+            conn.sendall(b'{"action":"ping"}\n')
+            with conn.makefile("rb") as reply:
+                result = json.loads(reply.readline(1024))
+            return result.get("ok") is True and result.get("status") == "pong"
+    except (ValueError, OSError, AttributeError):
+        return False
+
+
 def start_host(
     ws_url: str = DEFAULT_WS_URL,
     timeout: float = 10.0,
@@ -338,7 +413,6 @@ def start_host(
     prefer_browser: bool = False,
     runtime_path: Optional[Path] = None,
 ) -> str:
-    global _started_host_proc, _started_host_we_own
     resolved = _resolve_ws_url(ws_url, allow_discovery=True)
     if ws_port is None:
         ws_port = _get_ws_port_from_url(resolved)
@@ -346,38 +420,24 @@ def start_host(
     if headless:
         args.append("--headless")
 
+    windows_auto = (sys.platform == "win32" and not runtime_path
+                    and not os.environ.get("FRAMEVIZ_HOST_PATH") and not os.environ.get("FRAMEVIZ_TAURI_APP"))
+    if windows_auto and not prefer_browser and _desktop_available():
+        try:
+            runtime, reason = _automatic_desktop_runtime()
+        except (OSError, RuntimeError, ProtocolError) as error:
+            runtime, reason = None, str(error)
+        if runtime:
+            try:
+                return _start_binary(runtime.path, args, max(timeout, 15), headless, desktop=True)
+            except _LaunchFailed as error:
+                reason = f"Desktop startup failed. Check WebView2. {error}"
+        if reason:
+            warnings.warn(f"{reason} Trying the standalone Host.", RuntimeWarning, stacklevel=2)
+        prefer_browser = True
     path = runtime_path or find_host_executable(prefer_browser=prefer_browser)
     if path:
-        if path == _RUNTIME_DIRECTORY / "frameviz-server":
-            path = _host_install.share_bundled_standalone(path)
-        proc = _launch_executable(path, args)
-        deadline=time.monotonic()+timeout
-        while time.monotonic()<deadline and proc.poll() is None:
-            info=read_discovery_file()
-            if info and info.get('pid')==proc.pid:
-                error=host_version_error(info.get('version'),PROTOCOL_VERSION)
-                if error:
-                    proc.terminate();proc.wait(timeout=2)
-                    raise ProtocolError(error,code='ERR_PROTOCOL_VERSION')
-                port=info.get('port')
-                if isinstance(port,int) and _is_port_open('127.0.0.1',port) and (not headless or info.get('viewer_url')):
-                    _started_host_proc=proc
-                    _started_host_we_own=True
-                    return info.get('ws_url') or f'ws://127.0.0.1:{port}'
-            time.sleep(.025)
-        if proc.poll() is None:
-            try:
-                proc.terminate()
-                proc.wait(timeout=2)
-            except (OSError, subprocess.TimeoutExpired):
-                try:
-                    proc.kill()
-                except OSError:
-                    pass
-        from ._internal import _read_ws_log_tail
-        tail=_read_ws_log_tail(str(_started_host_log_path)) if _started_host_log_path else None
-        diagnostic=f" Startup log: {_started_host_log_path}. {tail or ''}" if _started_host_log_path else ''
-        raise RuntimeError(f"FrameViz runtime did not become ready (exit={proc.poll()}).{diagnostic}")
+        return _start_binary(path, args, timeout, headless)
 
     if not os.environ.get('FRAMEVIZ_WS_SERVER_CMD'):
         raise RuntimeError(_installation_hint())
@@ -386,6 +446,50 @@ def start_host(
         detail = reason or "auto-start failed"
         raise RuntimeError(f"Failed to start FrameViz runtime: {detail}. {_installation_hint()}")
     return new_url or resolved
+
+
+def _start_binary(path, args, timeout, headless, *, desktop=False):
+    global _started_host_proc, _started_host_we_own
+    if path == _RUNTIME_DIRECTORY / "frameviz-server":
+        path = _host_install.share_bundled_standalone(path)
+    try:
+        proc = _launch_executable(path, args)
+    except OSError as error:
+        raise _LaunchFailed(f"Cannot launch {path}: {error}") from error
+    deadline=time.monotonic()+timeout
+    while time.monotonic()<deadline and proc.poll() is None:
+        info=read_discovery_file()
+        if info and info.get('pid')==proc.pid:
+            error=host_version_error(info.get('version'),PROTOCOL_VERSION)
+            if error:
+                proc.terminate();proc.wait(timeout=2)
+                raise ProtocolError(error,code='ERR_PROTOCOL_VERSION')
+            port=info.get('port')
+            if isinstance(port,int) and _is_port_open('127.0.0.1',port) and (not headless or info.get('viewer_url')):
+                if desktop and not _desktop_ready():
+                    time.sleep(.05)
+                    continue
+                _started_host_proc=proc
+                _started_host_we_own=True
+                return info.get('ws_url') or f'ws://127.0.0.1:{port}'
+        time.sleep(.025)
+    if proc.poll() is None:
+        try:
+            proc.terminate()
+            proc.wait(timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            try:
+                proc.kill()
+            except OSError:
+                pass
+    if proc.poll() is None:
+        proc.wait(timeout=2)  # No fallback unless termination is confirmed.
+    if proc.stdin is not None:
+        proc.stdin.close()
+    from ._internal import _read_ws_log_tail
+    tail=_read_ws_log_tail(str(_started_host_log_path)) if _started_host_log_path else None
+    diagnostic=f" Startup log: {_started_host_log_path}. {tail or ''}" if _started_host_log_path else ''
+    raise _LaunchFailed(f"FrameViz runtime did not become ready (exit={proc.poll()}).{diagnostic}")
 
 
 def stop_host() -> None:

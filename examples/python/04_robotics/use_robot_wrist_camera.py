@@ -76,7 +76,8 @@ def main():
     with native_view("Robot overview", 620, 24) as overview:
         # Frame the arm to the left of the slider panel.
         overview.set_camera_view(eye=[3.07, -2.47, 2.47], target=[1.33, 0.38, 0.50], fov=42)
-        overview.set_view_config(show_grid=False, show_axes=False, background="#f4f6fa")
+        overview.set_environment("minimal")
+        overview.set_view_config(show_axes=False)
         joints = build_arm(overview)
         build_targets(overview)
 
@@ -84,7 +85,7 @@ def main():
         with native_view("Wrist camera", 500, 658, share_scene=overview,
                          camera_view=dict(reference_frame=joints[-1], position=[0, 0, -0.165],
                                           quaternion=[0, 0, 0, 1], fov=64),
-                         view_config=dict(show_grid=False, show_axes=False, show_widgets=False)):
+                         view_config=dict(show_axes=False, show_widgets=False)):
             add_joint_controls(overview, joints)
             input("Move the joint sliders in Robot overview. Press Enter to close both windows. ")
 

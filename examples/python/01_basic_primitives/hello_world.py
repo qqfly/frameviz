@@ -3,8 +3,8 @@ FrameViz 基础示例 - Hello World
 
 展示最简单的 FrameViz 使用方式：连接、绘制、关闭。
 
-在 Apple 芯片 Mac 或 Ubuntu x86-64 上，安装 SDK 后即可运行。
-fv.open() 使用已安装的同版本桌面 App，否则打开浏览器。安装说明见 docs/INSTALLATION.md。
+默认优先打开配套桌面窗口，缺少桌面程序时可使用浏览器。
+Windows x64 的 0.7.0 桌面候选 wheel 已含原生程序，安装说明见 docs/INSTALLATION.md。
 """
 
 import frameviz as fv

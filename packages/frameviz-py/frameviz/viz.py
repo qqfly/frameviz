@@ -7,6 +7,7 @@ buffer management, camera control, and event handling.
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 import builtins
 import hashlib
 import logging
@@ -175,6 +176,18 @@ def _validate_positive(value: float, name: str) -> float:
     return value
 
 
+@dataclass(frozen=True)
+class Invitation:
+    """Includes hidden content and future changes. Treat url as a bearer secret."""
+    id: str
+    url: str = field(repr=False)
+
+
+def _missing_host_feature(feature: str) -> str:
+    return (f"The connected FrameViz Host lacks {feature}. "
+            "Save your work, then upgrade the Host or reopen it with a matching version.")
+
+
 class Viz:
     """
     High-level FrameViz visualization context.
@@ -244,7 +257,7 @@ class Viz:
         """Return the authenticated loopback browser URL for embedding this View.
 
         The URL contains a Host credential in its fragment. Only hand it to a
-        trusted local UI. For read-only LAN sharing use get_lan_view_link().
+        trusted local UI. For a temporary read-only guest use share_readonly().
         """
         if "epoch" in self._binding:
             self._send_command("check_binding", {"view_id": self._view_id})
@@ -300,7 +313,15 @@ class Viz:
             args["_target"] = target
             if hasattr(self._frames, "current"):
                 args["_callback"] = True
-        return self._client.send_command(name, args)
+        try:
+            return self._client.send_command(name, args)
+        except RuntimeError as error:
+            if name in {"get_sharing_policy", "share_readonly", "list_shares", "revoke_share"} and (
+                str(error) == f"[ERR_INVALID_ARGS] Command not implemented: {name}"
+                or str(error).startswith("[ERR_UNKNOWN_COMMAND]")
+            ):
+                raise RuntimeError(_missing_host_feature("read-only sharing")) from error
+            raise
 
     # ─────────────────────────────────────────────────────────────────────────
     # Primitives
@@ -823,32 +844,24 @@ class Viz:
 
     def load_mesh(
         self,
-        url: str,
+        source=None,
         pos: Optional[Vec3] = None,
         quat: Optional[Quat] = None,
         scale: Optional[Vec3] = None,
         color: Optional[Color] = None,
+        *,
+        url: Optional[str] = None,
+        asset_root=None,
         **node_options: Any,
     ) -> str:
-        """
-        Load a mesh from a URL (DAE or STL file).
-
-        The URL can be relative to the web server root or an absolute URL.
-        For local files served via http.server, use paths like '/assets/model.dae'.
-
-        Args:
-            url: URL to the mesh file (.dae or .stl)
-            pos: Position [x, y, z]
-            quat: Quaternion [qx, qy, qz, qw] - auto-normalized
-            scale: Scale factors [sx, sy, sz]
-            color: Optional color override (RGB or RGBA)
-
-        Returns:
-            Handle to the loaded mesh object.
-        """
+        """Read STL/DAE here (optional asset_root), or use HTTP(S) / explicit url= in Viewer."""
+        from ._assets import mesh_source
+        payload = mesh_source(source, url, asset_root)
+        if "managed" in payload and not self._send_command("get_capabilities").get("managed_mesh_v1"):
+            raise RuntimeError(_missing_host_feature("managed mesh support for local files"))
         args: Dict[str, Any] = {
             "scene_id": self._scene_id,
-            "url": url,
+            **payload,
             **node_arguments(node_options, pos=pos, quat=quat, scale=scale, default_pose=True),
         }
         if color is not None:
@@ -1249,13 +1262,13 @@ class Viz:
         """Set the color of an object (supports RGBA for transparency).
 
         Sets both RGB color and optionally the alpha (transparency) channel.
-        If alpha is not provided, the object remains fully opaque (alpha=1.0).
+        If alpha is not provided, alpha is set to 1.0. Pass RGBA to retain an existing alpha.
 
         Args:
             handle: Object handle
             color: Color specification:
                 - RGB: [r, g, b] or color name ("red", "blue", etc.)
-                    Sets color, keeps current transparency (or opaque if never set)
+                    Sets color and resets alpha to 1.0.
                 - RGBA: [r, g, b, a] - Sets both color and transparency
                     where alpha is 0.0 (fully transparent) to 1.0 (fully opaque)
 
@@ -1265,9 +1278,9 @@ class Viz:
             recreating the geometry without vertex colors. This is a one-time conversion.
 
         Examples:
-            >>> viz.set_color(ball, [1, 0, 0])      # Red, keeps current alpha
+            >>> viz.set_color(ball, [1, 0, 0])      # Red, opaque
             >>> viz.set_color(ball, [1, 0, 0, 0.5])  # Red, half-transparent
-            >>> viz.set_color(ball, "blue")          # Blue, keeps current alpha
+            >>> viz.set_color(ball, "blue")          # Blue, opaque
         """
         rgba = _normalize_color(color)
         # Ensure we always have alpha for the server
@@ -1591,6 +1604,27 @@ class Viz:
     # Camera
     # ─────────────────────────────────────────────────────────────────────────
 
+    def get_sharing_policy(self) -> str:
+        """Verify the dedicated Host policy before sending any application data."""
+        return self._send_command("get_sharing_policy")["policy"]
+
+    def share_readonly(self, *, address: str, ttl_seconds: int, port: int = 0,
+                       manager_key: str = "") -> Invitation:
+        """Share geometry, hidden hierarchy and future updates with a trusted guest."""
+        result = self._send_command("share_readonly", dict(view_id=self._view_id, address=address,
+                                    ttl_seconds=ttl_seconds, port=port, manager_key=manager_key))
+        return Invitation(result["id"], result["url"])
+
+    def list_shares(self, *, manager_key: str = "") -> list[dict]:
+        """Active grants for this View. No bearer URLs."""
+        return self._send_command("list_shares", dict(view_id=self._view_id,
+                                  manager_key=manager_key))["shares"]
+
+    def revoke_share(self, id: str, *, manager_key: str = "") -> bool:
+        """Wait for confirmation. On transport error, check the active grants before continuing."""
+        return self._send_command("revoke_share", dict(view_id=self._view_id, id=id,
+                                  manager_key=manager_key))["inactive"]
+
     def get_lan_view_link(self) -> str:
         """Get the current View's read-only link from an explicitly LAN-enabled Host."""
         return self._send_command("get_lan_view_link", {"view_id": self._view_id})["url"]
@@ -1621,10 +1655,16 @@ class Viz:
         })
 
     def get_display_state(self, *, include_bounds: bool = False) -> Dict[str, Any]:
-        """Query the view and scene. Request conservative world-space geometry bounds."""
-        return self._send_command("get_display_state", {
+        """Return View, Scene and objects together. Compare binding_epoch for equality only."""
+        state = self._send_command("get_display_state", {
             "view_id": self._view_id, "include_bounds": include_bounds,
         })
+        if not state.get("binding_epoch"):
+            warnings.warn(
+                _missing_host_feature("binding_epoch") + " Do not use this state to validate a copied reference.",
+                RuntimeWarning, stacklevel=2,
+            )
+        return state
 
     def describe_scene(self, *, include_bounds: bool = False) -> str:
         """Format display state and available geometry bounds as readable text."""
@@ -1707,7 +1747,7 @@ class Viz:
             logger.warning("get_camera_pose: viewer response missing")
             self._warned_camera_pose_fallback = True
         if event is None:
-            raise TimeoutError("Viewer did not answer the correlated query")
+            raise TimeoutError("Viewer did not answer the correlated query (camera). Show the window and request a fresh reading.")
         payload = event
         try:
             eye = _to_list(payload.get("eye", [5, 5, 5]))
@@ -1795,50 +1835,66 @@ class Viz:
             result = result["config"]
         return {key: value for key, value in result.items() if key != "fov"}
 
-    def set_view_config(
-        self,
-        show_grid: Optional[bool] = None,
-        show_ground: Optional[bool] = None,
-        show_axes: Optional[bool] = None,
-        grid_color: Optional[Color] = None,
-        grid_sub_color: Optional[Color] = None,
-        axes_length: Optional[float] = None,
-        axes_radius: Optional[float] = None,
-        axes_size: Optional[float] = None,
-        background: Optional[Color] = None,
-        *, show_widgets: Optional[bool] = None,
-    ) -> None:
-        """
-        Configure view helpers (grid/axes/background).
+    def _environment_patch(self, patch):
+        import json
+        json.dumps(patch, allow_nan=False)
+        return self._send_command("set_environment", {"scene_id": self._scene_id, "patch": patch})
 
-        Notes:
-            - Window title/size/position are configured by open() only.
-            - Colors accept named colors, hex strings, or [r, g, b]/[r, g, b, a] floats.
-            - Defaults: show_grid=False, show_axes=True, axes_length=0.2, axes_radius=0.002.
-            - axes_size is a legacy alias for axes_length.
-            - show_ground is a legacy alias for show_grid.
+    def set_environment(self, preset: str, *, background=None, reset=False,
+                        lighting=None, smooth=None, finish=None, projections=None) -> None:
+        """Select technical, studio or minimal. Overrides persist until reset."""
+        patch = {"preset": preset, "reset": reset}
+        if background is not None:
+            patch["background"] = _normalize_color(background)
+        for key, value in (("lighting", lighting), ("smooth", smooth),
+                           ("finish", finish), ("projections", projections)):
+            if value is not None:
+                patch[key] = value
+        self._environment_patch(patch)
+
+    def get_environment(self) -> Dict[str, Any]:
+        """Resolved scene settings and explicit overrides (null ground means off)."""
+        return self._send_command("get_environment", {"scene_id": self._scene_id})
+
+    def set_ground(self, **fields) -> None:
+        """Update z, size, surface, color, grid, grid_spacing, grid_color or fade.
+        No fields creates a standard 10 m floor. Units are metres.
         """
+        for key in ("color", "grid_color"):
+            if key in fields:
+                fields[key] = _normalize_color(fields[key])
+        self._environment_patch({"ground": fields})
+
+    def clear_ground(self) -> None:
+        self._environment_patch({"ground": None})
+
+    def set_view_config(
+        self, *, show_axes: Optional[bool] = None, axes_length: Optional[float] = None,
+        axes_radius: Optional[float] = None, axes_size: Optional[float] = None,
+        show_widgets: Optional[bool] = None, scene_tree: Optional[str] = None,
+        show_orientation_axis: Optional[bool] = None, ui_theme: Optional[str] = None,
+        **removed,
+    ) -> None:
+        """Configure View UI and axes. Background and ground belong to the Scene."""
+        if removed:
+            raise TypeError(f"Invalid view options {list(removed)}. Use set_environment / set_ground")
         config: Dict[str, Any] = {}
-        if show_grid is not None:
-            config["show_grid"] = show_grid
-        if show_ground is not None:
-            config["show_ground"] = show_ground
         if show_axes is not None:
             config["show_axes"] = show_axes
-        if grid_color is not None:
-            config["grid_color"] = _normalize_color(grid_color)
-        if grid_sub_color is not None:
-            config["grid_sub_color"] = _normalize_color(grid_sub_color)
         if axes_length is not None:
             config["axes_length"] = axes_length
         if axes_radius is not None:
             config["axes_radius"] = axes_radius
         if axes_size is not None and axes_length is None:
             config["axes_length"] = axes_size
-        if background is not None:
-            config["background"] = _normalize_color(background)
         if show_widgets is not None:
             config["show_widgets"] = show_widgets
+        if scene_tree is not None:
+            config["scene_tree"] = scene_tree
+        if show_orientation_axis is not None:
+            config["show_orientation_axis"] = show_orientation_axis
+        if ui_theme is not None:
+            config["ui_theme"] = ui_theme
         if not config:
             return
         self._send_command(
@@ -1852,8 +1908,7 @@ class Viz:
         Get view config from the host.
 
         Returns:
-            Dict with keys matching set_view_config (show_grid, show_ground, show_axes,
-            grid_color, grid_sub_color, axes_length, axes_radius, background).
+            View settings, including axes, UI and performance mode.
         """
         result = self._send_command(
             "get_view_config",
@@ -2519,7 +2574,7 @@ def open(
                          Can be changed later with viz.set_performance_mode().
         camera_view: Initial keyword options for set_camera_view.
         camera_controls: Initial camera interaction options.
-        view_config: Initial view display settings, such as show_grid and show_axes.
+        view_config: Initial view display settings, same keys as set_view_config including scene_tree and ui_theme.
 
     Returns:
         Viz instance for adding objects and controlling the view.
@@ -2528,7 +2583,7 @@ def open(
         # Automatically discover/start the runtime and open a native window.
         viz = fv.open(title="Main View")
 
-        # Force a browser instead. A headless machine prints a private link.
+        # Force a browser instead. Use get_viewer_url() privately when headless.
         viz = fv.open(title="Main View", window_mode=1)
 
         # Keep page opening under application control.
@@ -2566,7 +2621,7 @@ def open(
     native_runtime = None
     if automatic:
         window_mode = 2
-        if desktop and source is None:
+        if desktop and source is None and sys.platform != "win32":
             native_runtime, reason = host._automatic_desktop_runtime()
             if reason:
                 warnings.warn(f'{reason} Opening the browser. {host._desktop_install_command()}',
@@ -2578,7 +2633,8 @@ def open(
 
     if source is None:
         client, resolved_url = _connect_runtime(
-            url, timeout, prefer_browser=window_mode == 1 or not desktop, auto_events=auto_events,
+            url, timeout, prefer_browser=window_mode == 1 or not desktop or (sys.platform == "win32" and window_mode == 0),
+            auto_events=auto_events,
             runtime_path=native_runtime.path if native_runtime else None,
             automatic_browser=automatic and window_mode == 1,
         )
@@ -2599,11 +2655,11 @@ def open(
         if initial:
             require_camera_v2(client)
         if view_config is not None:
-            config = dict(view_config)
-            for key in ("background", "grid_color", "grid_sub_color"):
-                if key in config:
-                    config[key] = _normalize_color(config[key])
-            initial["view_config"] = config
+            removed = set(view_config).intersection({"show_grid","show_ground","background","grid_color","grid_sub_color"})
+            if removed:
+                raise TypeError(f"Move {sorted(removed)} to set_environment / set_ground")
+        if performance_mode != "balanced":
+            initial["view_config"] = dict(view_config or {}, performance_mode=performance_mode)
         if share_scene is not None:
             scene_id = source_target["scene_id"] if source is not None else share_scene
             owns_scene = False
@@ -2630,7 +2686,7 @@ def open(
         actual_view_id = view_result.get("view_id", "v_1")
         opened_via_tauri = False
         if print_link:
-            print("FrameViz Viewer: " + _viewer_link(client, actual_view_id, performance_mode))
+            print("FrameViz headless mode. Use get_viewer_url() in a private UI.")
         elif window_mode:
             if window_mode == 2:
                 ready = _wait_for_viewer(client, actual_view_id, timeout=0)
@@ -2647,6 +2703,9 @@ def open(
                             _try_close_tauri_window(actual_view_id, view_result["binding"]["view_key"],
                                                     client, status.get("control_port"))
                     if not opened_via_tauri:
+                        if sys.platform == "win32":
+                            warnings.warn("This Host could not open a native window. Using the browser.",
+                                          RuntimeWarning, stacklevel=2)
                         window_mode = 1
             if window_mode == 1:
                 _open_browser_view(client, actual_view_id, performance_mode, timeout, reuse_browser)
@@ -2681,6 +2740,12 @@ def _connect_runtime(
     local=parsed.hostname in ('127.0.0.1','localhost')
     unconfigured=url is None and not os.environ.get('FRAMEVIZ_HOST')
     info=read_discovery_file() if local else None
+    if (info and sys.platform == "win32" and unconfigured and not os.environ.get("FRAMEVIZ_AUTH_TOKEN")
+            and isinstance(info.get("port"), int) and 0 < info["port"] <= 65535
+            and isinstance(info.get("pid"), int) and host._pid_is_running(info["pid"])
+            and (error := host_version_error(info.get("version"), PROTOCOL_VERSION))
+            and host._is_port_open("127.0.0.1", info["port"])):
+        raise ProtocolError(error, code="ERR_PROTOCOL_VERSION")
     if info and info.get("port") != (parsed.port or 9527):
         info = None
     live=False
@@ -3047,7 +3112,7 @@ def _native_request(client, port, payload) -> bool:
     try:
         _, payload["token"] = client._active_session()
         with socket.create_connection(("127.0.0.1", port), timeout=0.4) as sock:
-            sock.settimeout(2.0)
+            sock.settimeout(12.0 if sys.platform == "win32" and payload.get("action") == "open_view" else 2.0)
             sock.sendall(json.dumps(payload).encode("utf-8") + b"\n")
             with sock.makefile("rb") as reply:
                 line = reply.readline(16384)

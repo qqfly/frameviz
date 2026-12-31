@@ -31,10 +31,10 @@ def test_late_observer_original_page_and_model_bounds(browser_runtime, standalon
     page.route('**/absent.stl*', lambda route: route.fulfill(status=404))
     parent = source.add_node(position=[2, 0, 0])
     source.add_box(position=[10,0,0], parent=parent)
-    model = source.load_mesh('/example.stl', scale=[2,3,1], parent=parent)
+    model = source.load_mesh(url='/example.stl', scale=[2,3,1], parent=parent)
     source.add_box(parent=model, position=[90,0,0])
-    bad = source.load_mesh('/absent.stl?key=test-credential#private')
-    unknown = source.load_mesh('/example.obj?signature=test-credential')
+    bad = source.load_mesh(url='/absent.stl?key=test-credential#private')
+    unknown = source.load_mesh(url='/example.obj?signature=test-credential')
     try:
         page.wait_for_function('h=>window.__FRAMEVIZ_CORE__.getRenderStatus().failed.includes(h)', arg=bad)
         assert routes
@@ -110,7 +110,7 @@ def test_concurrent_mesh_handles_and_snapshot_replay(browser_runtime, status):
     page.route('**/finger.stl', lambda route: requests.append(route))
     try:
         root = viz.add_node(position=[5, 0, 0])
-        fingers = [viz.load_mesh('/finger.stl', pos=[x, 0, 0], parent=root) for x in (-1, 1)]
+        fingers = [viz.load_mesh(url='/finger.stl', pos=[x, 0, 0], parent=root) for x in (-1, 1)]
         for replay in (False, True):
             if replay:
                 page.reload()
@@ -155,7 +155,7 @@ def test_coalesced_collada_still_waits_for_texture(browser_runtime):
     page.route('**/coated.dae', lambda route: models.append(route))
     page.route('**/missing.png', lambda route: textures.append(route))
     try:
-        handles = [viz.load_mesh('/coated.dae') for _ in range(2)]
+        handles = [viz.load_mesh(url='/coated.dae') for _ in range(2)]
         page.wait_for_function('() => window.__FRAMEVIZ_CORE__.pendingLoads.size === 2', timeout=5000)
         assert len(models) == 1
         with page.expect_request('**/missing.png', timeout=5000):
@@ -179,7 +179,7 @@ def test_dae_internal_transform_and_reloaded_page(browser_runtime):
     page.route('**/triangle.dae', lambda route: route.fulfill(body=dae, content_type='model/vnd.collada+xml'))
     try:
         root = source.add_node(position=[3,0,0])
-        h = source.load_mesh('/triangle.dae', parent=root)
+        h = source.load_mesh(url='/triangle.dae', parent=root)
         for reload in (False, True):
             if reload:
                 page.reload()
@@ -224,8 +224,8 @@ def test_millimetre_collada_preserves_file_axes_and_applies_scale_once(browser_r
                 text=True, capture_output=True, timeout=10, check=True)
             normal, scaled = json.loads(result.stdout)
         else:
-            normal = viz.load_mesh(url)
-            scaled = viz.load_mesh(url, scale=[2, 3, 4])
+            normal = viz.load_mesh(url=url)
+            scaled = viz.load_mesh(url=url, scale=[2, 3, 4])
         child = viz.add_node(parent=scaled, position=[1, 0, 0])
         for reload in (False, True):
             if reload:
@@ -257,12 +257,12 @@ def test_millimetre_collada_preserves_file_axes_and_applies_scale_once(browser_r
 
 def test_model_query_errors_are_distinct(lab):
     v = lab()
-    m = v.load_mesh('/example.stl')
+    m = v.load_mesh(url='/example.stl')
     for invalid in (m, [], [m,m], [None], [''], [str(i) for i in range(129)]):
         with pytest.raises(ValueError):
             v.get_model_status(invalid)
     for h, code in ((m, 'ERR_VIEWER_UNAVAILABLE'), (v.add_box(), 'ERR_INVALID_TYPE'),
-                    ('missing', 'ERR_NOT_FOUND'), (lab().load_mesh('x.stl'), 'ERR_INVALID_SCOPE')):
+                    ('missing', 'ERR_NOT_FOUND'), (lab().load_mesh(url='x.stl'), 'ERR_INVALID_SCOPE')):
         with pytest.raises(RuntimeError, match=code):
             v.get_model_status([h])
     lab.page(v.view_id)
@@ -273,7 +273,7 @@ def test_model_query_errors_are_distinct(lab):
 @pytest.mark.parametrize('change', ['none', 'remove', 'rebind', 'disconnect', 'switch', 'timeout', 'ambiguous', 'invalid'])
 def test_correlated_model_reply(lab, change):
     source, other = lab(), lab()
-    h = source.load_mesh('x.stl')
+    h = source.load_mesh(url='x.stl')
     viewer, snapshot = lab.page(source.view_id, session='status', model_status=True)
     wrong, wrong_snapshot = lab.page(other.view_id, model_status=True)
     observer = lab(view=source.view_id)
@@ -317,11 +317,11 @@ def test_correlated_model_reply(lab, change):
 
 def test_lan_cannot_answer_model_queries(tmp_path):
     with lan_host(tmp_path) as (viz, _, _):
-        h = viz.load_mesh('/example.stl')
+        h = viz.load_mesh(url='/example.stl')
         ws, auth = remote_auth(viz.get_lan_view_link())
         with ws:
             assert auth['ok']
             receive(ws,'scene_snapshot')
-            assert viz.is_viewer_ready()
+            assert not viz.is_viewer_ready()
             with pytest.raises(RuntimeError, match='ERR_VIEWER_UNAVAILABLE'):
                 viz.get_model_status([h])

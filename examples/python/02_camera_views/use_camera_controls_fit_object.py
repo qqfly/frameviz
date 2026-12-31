@@ -56,7 +56,8 @@ def main() -> None:
     wait_step("Step 5: 缩放已禁用。按 Enter 继续...")
     viz.set_camera_controls(zoom_enabled=True)
     viz.set_camera_view(fov=40)  # Vertical field of view, in degrees.
-    viz.set_view_config(show_axes=False, show_grid=False)
+    viz.set_environment("minimal")
+    viz.set_view_config(show_axes=False)
     print(viz.get_camera_view())
     wait_step("Press Enter to exit.")
 

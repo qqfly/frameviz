@@ -4,7 +4,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 cmake_minimum_required(VERSION 3.16)
-project(frameviz-cpp VERSION 0.6.0 LANGUAGES CXX)
+project(frameviz-cpp VERSION 0.7.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -21,6 +21,9 @@ else()
     set(FRAMEVIZ_TESTS_DEFAULT OFF)
 endif()
 option(FRAMEVIZ_BUILD_TESTS "Build tests" ${FRAMEVIZ_TESTS_DEFAULT})
+# Ship all components from a standalone SDK build. Embedded core consumers
+# opt in explicitly and never have to locate XML just to draw a scene.
+option(FRAMEVIZ_BUILD_TOOLS "Build Timeline, Skeleton and URDF" ${FRAMEVIZ_TESTS_DEFAULT})
 option(FRAMEVIZ_BUILD_SHARED "Build shared library (default: static)" OFF)
 
 # Dependencies
@@ -124,6 +127,10 @@ add_library(frameviz::cpp ALIAS frameviz-cpp)
 # ═══════════════════════════════════════════════════════════════════════════
 
 include(GNUInstallDirs)
+
+if(FRAMEVIZ_BUILD_TOOLS)
+    add_subdirectory(../frameviz-tools/cpp tools)
+endif()
 
 # Install library
 install(TARGETS frameviz-cpp

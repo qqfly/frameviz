@@ -22,7 +22,8 @@ def test_headless_png_file_dimensions_live_updates_and_browser_reuse(tree_viz, t
     from frameviz import _capture
 
     viz, _ = tree_viz
-    viz.set_view_config(show_axes=False, background="white")
+    viz.set_environment("minimal")
+    viz.set_view_config(show_axes=False)
     viz.set_camera_view(eye=[3, -4, 3], target=[0, 0, 0], fov=35)
     box = viz.add_box(size=[1.2, .6, .8], color="red")
     before_views = viz._client.send_command("list_views", {})
@@ -90,7 +91,8 @@ def test_screenshot_waits_for_delayed_mesh_and_reports_missing_model(tree_viz):
     thread.start()
     try:
         url = f"http://127.0.0.1:{server.server_port}"
-        viz.set_view_config(show_axes=False, background="white")
+        viz.set_environment("minimal")
+        viz.set_view_config(show_axes=False)
         viz.set_camera_view(eye=[.8, -.8, .7], target=[0, 0, 0], fov=35)
         # The capture page replays two handles in one snapshot. Three.js
         # coalesces their HTTP fetch, but both loads must finish.

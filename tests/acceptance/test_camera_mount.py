@@ -54,7 +54,8 @@ def test_mounted_pinhole_pixels_picking_and_lock(widget_pages):
     mount = viz.add_node()
     mark = viz.add_box(position=[0.42, 0, -1], size=[0.006]*3, color="red")
     viz.add_box(position=[0.042, 0, -0.1], size=[0.009]*3, color="blue")
-    viz.set_view_config(show_grid=False, show_axes=False, background="white")
+    viz.set_environment("minimal")
+    viz.set_view_config(show_axes=False)
     viz.set_camera_view(reference_frame=mount, position=[0, 0, 0], quaternion=[0, 0, 0, 1],
                         projection=fv.Pinhole(fx=600, fy=600, cx=318, cy=236, image_size=(640, 480),
                                               distortion=(0.12, 0, 0, 0, 0)), clipping=(0.2, 4))
@@ -262,7 +263,7 @@ def test_initial_camera_and_old_viewer_rejection(tree_viz, monkeypatch):
         with pytest.raises(RuntimeError, match='Update the Viewer'):
             viz.set_camera_view(projection=fv.Orthographic(ortho_height=4))
         assert viz.get_camera_view() == before
-    new = fv.open(**configs, view_config=dict(background='white', show_axes=False),
+    new = fv.open(**configs, view_config=dict(show_axes=False),
                   camera_view=dict(reference_frame=mount, position=[0, 0, 1], quaternion=[0, 0, 0, 1]))
     try:
         assert new.get_camera_view()['eye'] == [0, 0, 1]

@@ -1,0 +1,43 @@
+# Built as part of the C++ SDK. Both language bindings read one page.
+cmake_minimum_required(VERSION 3.18)
+set(web "${CMAKE_CURRENT_SOURCE_DIR}/../../frameviz-py/frameviz/tools/index.html")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${web}")
+file(READ "${web}" html)
+configure_file(page.hpp.in page.hpp @ONLY)
+
+function(frameviz_add_tool name)
+  set(target frameviz-${name})
+  add_library(${target} STATIC ${ARGN})
+  set_target_properties(${target} PROPERTIES EXPORT_NAME ${name} OUTPUT_NAME ${name})
+  add_library(frameviz::${name} ALIAS ${target})
+  target_link_libraries(${target} PUBLIC frameviz::cpp)
+  target_include_directories(${target} PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /utf-8)
+  endif()
+  install(TARGETS ${target} EXPORT ${target}-targets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
+  install(EXPORT ${target}-targets NAMESPACE frameviz:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/frameviz)
+endfunction()
+
+frameviz_add_tool(skeleton skeleton.cpp)
+frameviz_add_tool(timeline timeline.cpp page.cpp)
+target_link_libraries(frameviz-timeline PUBLIC frameviz::skeleton)
+target_include_directories(frameviz-timeline PRIVATE "${CMAKE_CURRENT_BINARY_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../examples/apps/urdf_robot/cpp/include")
+if(WIN32)
+  target_link_libraries(frameviz-timeline PRIVATE shell32 ws2_32)
+endif()
+
+find_package(LibXml2 REQUIRED)
+frameviz_add_tool(urdf urdf.cpp)
+target_link_libraries(frameviz-urdf PUBLIC frameviz::skeleton)
+if(APPLE)
+  target_include_directories(frameviz-urdf PRIVATE ${LIBXML2_INCLUDE_DIRS})
+  target_link_libraries(frameviz-urdf PRIVATE xml2)
+else()
+  target_link_libraries(frameviz-urdf PRIVATE LibXml2::LibXml2)
+endif()
+install(DIRECTORY include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+install(FILES TOOLS-NOTICE.txt DESTINATION "${CMAKE_INSTALL_DATADIR}/frameviz")

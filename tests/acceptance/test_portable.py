@@ -103,6 +103,32 @@ def test_examples_zip_contains_teaching_inputs_and_resolves_links(tmp_path):
     with ZipFile(output) as archive:
         archive.extractall(unpacked)
     manifest = json.loads((unpacked/'source-manifest.json').read_text())
+    version = json.loads((unpacked/'version.json').read_text())
+    assert manifest['protocol_version'] == version['protocol_version']
+    sdk = (ROOT/'packages/frameviz-py/pyproject.toml').read_text()
+    assert manifest['version'] == re.search(r'^version = "([^"]+)"', sdk, re.M)[1]
+    tools = unpacked/'examples/tools'
+    cases = json.loads((tools/'cases.json').read_text())
+    assert len(cases) == len({case['id'] for case in cases}) == 7
+    assert {c['id'] for c in cases if 'model' not in c} == {
+        'timeline_points', 'timeline_callback', 'trajectory_error', 'urdf_pose', 'robot_replay'}
+    assert {c['id']: c['model'] for c in cases if 'model' in c} == {
+        'fr3_gripper': 'fr3', 'g1_reach': 'g1'}
+    models = json.loads((tools/'data/models.json').read_text())
+    assert set(models) == {'fr3', 'g1'}
+    required = {'README.md', 'cases.json', 'data/README.md', 'cpp/CMakeLists.txt'}
+    for case in cases:
+        assert case['id'] in (tools/'cpp/CMakeLists.txt').read_text()
+        assert case['id'] in (tools/'README.md').read_text()
+        for entry in (case['python'],case['cpp'],*case['data']):
+            required.add(entry)
+            assert (tools/entry).is_file()
+        if 'model' in case:
+            assert {'data/prepare.py', 'data/prepare.cmake', 'data/models.json', 'cpp/lesson.hpp',
+                    'data/samples.py', f"data/{case['model']}.csv"} <= set(case['data'])
+    assert len(required) == 27
+    assert {'examples/tools/'+key for key in required} == {
+        key for key in manifest['files'] if key.startswith('examples/tools/')}
     assert manifest['documentation_ref'] == 'synthetic-candidate'
     assert len(list((unpacked/'examples/cpp').glob('[0-9]*/*/main.cpp'))) == 28
     assert (unpacked/'examples/python/04_robotics/use_robot_wrist_camera.py').is_file()

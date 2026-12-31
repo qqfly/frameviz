@@ -15,7 +15,8 @@ def main():
     viz = fv.open(window_mode=0)
     try:
         viz.add_box(size=[1.4, 0.7, 0.5], color="#3185be")
-        viz.set_view_config(show_axes=False, show_grid=False, background="white")
+        viz.set_environment("minimal")
+        viz.set_view_config(show_axes=False)
 
         # This camera is used for the PNG only.
         camera = {

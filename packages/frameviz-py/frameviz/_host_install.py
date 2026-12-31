@@ -95,7 +95,8 @@ def _read_build_info(binary):
     """Read the structured metadata, including for an incompatible runtime."""
     try:
         result = subprocess.run([binary, '--build-info', '--version'], stdin=subprocess.DEVNULL,
-                                capture_output=True, text=True, check=True, timeout=10)
+                                capture_output=True, text=True, check=True, timeout=10,
+                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         info = json.loads(result.stdout)
     except subprocess.TimeoutExpired as error:
         raise RuntimeError(f'Timed out reading FrameViz runtime build information from {binary}.') from error
@@ -355,7 +356,7 @@ def runtime_info():
             runtime = host._find_host_runtime(prefer_browser=True)
     else:
         runtime = host._find_host_runtime(prefer_browser=True)
-    if runtime and runtime.path.name == 'frameviz-server':
+    if runtime and runtime.path.name.lower() in ('frameviz-server', 'frameviz-server.exe'):
         lines[1] = 'Target: standalone'
     if not runtime:
         lines.append('Runtime: not installed')

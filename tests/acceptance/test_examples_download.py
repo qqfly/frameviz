@@ -18,7 +18,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_versioned_download_verifies_archive_and_preserves_existing_files(tmp_path):
-    version = json.loads((ROOT / "version.json").read_text())["protocol_version"]
+    version = json.loads((ROOT / "version.json").read_text())["release_version"]
+    # Match the wheel spelling of development and prerelease versions.
+    for suffix, pep in (("-dev.", ".dev"), ("-rc.", "rc"), ("-alpha.", "a"), ("-beta.", "b")):
+        version = version.replace(suffix, pep)
     assets = tmp_path / "assets"
     assets.mkdir()
     name = f"FrameViz-{version}-examples.zip"

@@ -1,4 +1,18 @@
-# FrameViz API Definition · 0.6.0
+# FrameViz API Definition · 协议 0.7.0
+
+## 0.7.0 · Tools
+
+`from frameviz import tools as ft` 从同一个安装包导入工具。基础绘图直接使用 `import frameviz as fv`。C++ 使用 `find_package(frameviz CONFIG REQUIRED COMPONENTS ...)` 指定下表组件，包含 `<frameviz/tools/组件名.hpp>`，命名空间为 `frameviz::tools`。
+
+|Python|C++ 组件和链接目标|输入与含义|
+|---|---|---|
+|`ft.Timeline(t, layout="stacked")`|`timeline` → `frameviz::timeline`|严格递增秒值。`curve` 接受 N 或 N×K，`points` 接受 N×3 或 N×K×3。先配置再 `show()`|
+|`ft.urdf(viz, path, packages=None)`|`urdf` → `frameviz::urdf`|本地 URDF 与可选包目录映射。`set_joints(q, names=...)` 按名称传入米或弧度|
+|`ft.skeleton(viz, edges)`|`skeleton` → `frameviz::skeleton`|父子名称对。`set_poses(poses, space="world")` 接收包含根的齐次位姿，也可用 `"local"`|
+
+[接口与限制](../packages/frameviz-tools/README.md) · [双语言示例](../examples/tools/README.md)。FR3 和 G1 的模型独立准备。
+
+0.7.0 开发候选使用 0.7.0 协议。新功能需要配套组件，参见[配置与检查](VIEWER_INSPECTION.zh-CN.md)、[模型与实时分享](REMOTE.zh-CN.md)。
 
 Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中的 0.5 协议号需要随客户端一起升级。
 
@@ -9,7 +23,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 本文档定义 **Client** 与 **Host** 之间通过 **WebSocket** 传输的协议。
 
 ## 0. 核心变更 Decision Record
-- **v0.6.0** 新增显示批次、独立视图输入与模型状态查询。
+- **v0.7.0** 新增显示批次、独立视图输入与模型状态查询。
 - **v0.3.2 (Minor)**:
   - 新增 **Embedded Viewer Registration** (`register_viewer`, `get_viewer_by_name`, `list_viewers`)。
   - 支持嵌入式 UI 场景，前端 Viewer 可通过名称注册，协议客户端可按名称查询 Viewer。
@@ -25,10 +39,10 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 ---
 
 ## 1. 通用协议包络
-示例使用 0.6.0 协议。
+示例使用 0.7.0 协议。
 
 ### 1.1 基础约定 (@MUST)
-- **Protocol Version**: `"0.6.0"`
+- **Protocol Version**: `"0.7.0"`
 - **Compatibility**: 同一 `major.minor` 内的补丁版本互通；缺失、格式错误或不同主/次版本在执行命令前以 `ERR_PROTOCOL_VERSION` 拒绝，并说明应升级运行环境还是 SDK/Viewer。精确格式及发现文件规则见 [COMPATIBILITY.md](COMPATIBILITY.md)。
 - **Coordinate System**: 右手系 Z-up，单位：米。
 - **Colors**: 
@@ -46,7 +60,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 **Command (Client -> Host)**
 ```json
 {
-  "protocol_version": "0.6.0",
+  "protocol_version": "0.7.0",
   "type": "cmd",
   "id": "c_1",
   "name": "command_name",
@@ -57,7 +71,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 **Response (Host -> Client)**
 ```json
 {
-  "protocol_version": "0.6.0",
+  "protocol_version": "0.7.0",
   "type": "resp",
   "id": "c_1",
   "ok": true,
@@ -69,7 +83,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 **Error Response (ok=false)**
 ```json
 {
-  "protocol_version": "0.6.0",
+  "protocol_version": "0.7.0",
   "type": "resp",
   "id": "c_1",
   "ok": false,
@@ -92,7 +106,7 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 **Event (Host -> Client)**
 ```json
 {
-  "protocol_version": "0.6.0",
+  "protocol_version": "0.7.0",
   "type": "event",
   "name": "event_name",
   "data": {}
@@ -249,18 +263,15 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
 - result:
 ```json
 {
-  "show_grid": false,
-  "show_ground": false,
+  "scene_tree": "collapsed", "show_orientation_axis": true, "show_widgets": true, "ui_theme": "light",
   "show_axes": true,
-  "grid_color": [0.27, 0.27, 0.27],
-  "grid_sub_color": [0.2, 0.2, 0.2],
   "axes_length": 0.2,
-  "axes_radius": 0.002,
-  "background": [1.0, 1.0, 1.0]
+  "axes_radius": 0.002
 }
 ```
 说明：
-- `show_ground` 为 `show_grid` 的别名（目前仅渲染网格，无独立地面平面）。
+- [查看端配置](VIEWER_INSPECTION.zh-CN.md) 适用于新建、继承后的覆盖和增量更新。同次提交以规范键为准，非法界面设置整体拒绝。`axes_size` 是 `axes_length` 的旧名。
+- 场景级 `set_environment`、`get_environment` 取代旧字段。见 [迁移](ENVIRONMENT.md)。
 
 ---
 
@@ -659,20 +670,16 @@ Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中�
   - `points`: 顶点点云显示
 
 #### 3.4.8 `set_view_config` @NEW
-配置视图环境（网格/坐标轴/背景色）。
+配置视图轴、界面及质量档。
 - args:
 ```json
 {
   "view_id": "string",
   "config": {
-    "show_grid": false,
-    "show_ground": false,
+    "scene_tree": "collapsed", "show_orientation_axis": true, "show_widgets": true, "ui_theme": "light",
     "show_axes": true,
-    "grid_color": [0.27, 0.27, 0.27],
-    "grid_sub_color": [0.2, 0.2, 0.2],
     "axes_length": 0.2,
-    "axes_radius": 0.002,
-    "background": [0.1, 0.1, 0.2]
+    "axes_radius": 0.002
   }
 }
 ```
@@ -943,3 +950,9 @@ The SDK labels its managed page with an opaque `browser_session` URL parameter. 
 Authenticated protocol command `present_view` accepts `{ "browser_session": "...", "view_id": "..." }`. The Host validates the label and destination before changing anything, selects only authenticated Viewer connections with that label, rebinds their view/scene, advances the revision and sends the existing `init` + complete scene snapshot/binary restoration. It returns `{ "viewer_count": N }`. `N=0` has no side effects and tells the SDK to open a replacement page. Viewer-role callers cannot use this command to change scene scope. Python and C++ expose the same command; rendering uses the existing init/snapshot path.
 
 The cache is confined to this SDK process and keyed by canonical runtime endpoint plus an authentication-token hash. It retains page labels, not scene state or Viz ownership. An old runtime that explicitly reports an unknown command may fall back to opening a page; authentication, version and other errors are not treated as permission to open another runtime or silently change scope.
+
+## C03 · get_display_state
+
+Python `get_display_state()` 和 C++ `getDisplayState()` 同一次读取返回顶层 `binding_epoch`、`view_id`、`scene_id` 和对象列表。只按原串比较本人引用中的 `binding`。成功显式换绑（含同场景）、重建及重启后重新生成。清屏、换批和原绑定重连不变。缺失时不能确认。另见[核对步骤](VIEWER_INSPECTION.zh-CN.md)。
+
+Both methods return `binding_epoch` with view, scene and objects in one read. Compare it for equality only. A successful explicit reattachment (even to the same scene), recreation or restart gives a new value. Clear, batch changes and reconnects on that binding preserve it. It carries no authority. See [verification](VIEWER_INSPECTION.md).

@@ -11,7 +11,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 # Output executable to bin/ directory
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/build/bin)
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/bin/$<0:>)
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Dependencies
@@ -28,7 +28,7 @@ if(EXISTS "${FRAMEVIZ_CPP_DIR}/CMakeLists.txt")
     message(STATUS "Using FrameViz C++ SDK from monorepo: ${FRAMEVIZ_CPP_DIR}")
     add_subdirectory(${FRAMEVIZ_CPP_DIR} frameviz-cpp)
 else()
-    find_package(frameviz 0.6.0 EXACT QUIET)
+    find_package(frameviz 0.7.0 EXACT QUIET)
     if(frameviz_FOUND)
         message(STATUS "Using installed FrameViz C++ SDK")
     else()
@@ -48,7 +48,6 @@ add_executable(urdf_robot_backend
     src/robot_model.cpp
     src/robot_visualizer.cpp
     src/ui_server.cpp
-    src/asset_server.cpp
 )
 
 target_include_directories(urdf_robot_backend PRIVATE
@@ -68,4 +67,13 @@ if(APPLE)
 elseif(UNIX)
     find_package(Threads REQUIRED)
     target_link_libraries(urdf_robot_backend PRIVATE Threads::Threads)
+endif()
+
+if(TARGET ixwebsocket)
+    target_link_libraries(urdf_robot_backend PRIVATE ixwebsocket)
+elseif(TARGET ixwebsocket::ixwebsocket)
+    target_link_libraries(urdf_robot_backend PRIVATE ixwebsocket::ixwebsocket)
+endif()
+if(WIN32)
+    target_compile_definitions(urdf_robot_backend PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 endif()

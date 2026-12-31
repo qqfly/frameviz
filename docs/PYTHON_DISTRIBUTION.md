@@ -1,5 +1,9 @@
 # Python 安装与分发
 
+## 0.7.0 本机预览
+
+按[同批文件安装](CANDIDATE.md)一次。发布后使用 `pip install frameviz`。`import frameviz as fv` 只导入基础模块，回放和机器人示例使用 `from frameviz import tools as ft`。Timeline 网页随 wheel 安装，外部模型、桌面应用和导出使用的浏览器仍按需准备。
+
 ## macOS 和 Ubuntu 0.6.0 安装
 
 Apple 芯片 Mac 和 Ubuntu 22.04／24.04 x86-64 需要 Python 3.9 或更高版本。从 0.5 升级时，先结束当前会话并退出旧版 Host，再按[升级说明](COMPATIBILITY.md#upgrading-to-06)同步更新各组件。
@@ -23,7 +27,7 @@ wheel 已包含本机 Host 和浏览器 Viewer。已有同版本桌面 App 时�
 | Mac 和 Ubuntu 原生窗口 | [配套 App](INSTALLATION.md#optional-desktop-app)，Ubuntu 还可使用 Release 的 `.deb` |
 | 无桌面 Ubuntu | 平台 wheel 内的 Host，可通过 [SSH 转发](INSTALLATION.md#standalone-host-and-browser)查看 |
 | C++ | [Mac 或 Ubuntu 的预编译 SDK](INSTALLATION.md#c-sdk) |
-| Windows x64 | [独立试用指引](INSTALLATION.md#windows-x64-trial) |
+| Windows x64 | [0.6.0 独立试用](INSTALLATION.md#earlier-060-windows-trial) · [0.7.0 候选包](INSTALLATION.md#windows-x64-preview) |
 
 ## 示例
 

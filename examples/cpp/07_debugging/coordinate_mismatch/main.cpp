@@ -44,7 +44,8 @@ void build(Viz &viz) {
         {"Right", right, table, {0.92f, 0.35f, 0.05f}, {}}
     };
     const Quat identity{0, 0, 0, 1};
-    viz.setViewConfig({{"show_axes", false}, {"show_grid", false}});
+    viz.setEnvironment("minimal");
+    viz.setViewConfig({{"show_axes", false}});
     CameraViewOptions camera;
     camera.look_at = CameraPose{{1.1f,-3.6f,3}, {0.23f,0,0.32f}, {0,0,1}};
     viz.setCameraView(camera);

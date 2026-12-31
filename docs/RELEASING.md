@@ -1,6 +1,12 @@
 # Releasing
 
+[0.7.0 本地安装、曲线回放与迁移 · Private kit, Tools and migration](../docs/CANDIDATE.md) · Unreleased. Use the local kit first. Public installation commands apply to released versions only.
+
 ## Browser wheel and C++ SDK artifacts
+
+Use a fresh SDK install prefix and CMake 3.18 or newer. The full build needs LibXml2 headers. Check that the chosen IXWebSocket archive matches the target architecture and minimum OS. On macOS the system package lookup can pick up a newer Homebrew build even with a local FetchContent directory. Pin IXWebSocket_DIR to a compatible build and check all archive members before distributing.
+
+Test the installed wheel in a fresh interpreter. Drawing should work without loading frameviz.tools. Import the tools explicitly and compare the served Timeline page to the source in packages/frameviz-py/frameviz/tools/index.html. Configure a core-only consumer, a timeline consumer with XML discovery disabled, then all components from the same relocated prefix.
 
 Build the bundled Web Viewer with `node scripts/prepare_web_viewer_dist.mjs`, then build the standalone Rust binary on the target environment. Use the source commit's version for the SDK and standalone Host. On Apple Silicon, build for the declared macOS deployment target. For x86-64 Ubuntu, use the oldest supported build environment and audit the resulting binary and wheel before assigning any public compatibility tag.
 
@@ -40,7 +46,7 @@ For reference, the [0.5.2 PyPI release](https://pypi.org/project/frameviz/0.5.2/
 
 `python3 scripts/release/export_source.py /new/output/source` works without Git and uses an explicit source manifest. The manifest is refreshed by `python3 scripts/update_source_manifest.py` after intentional source changes. `local-release.sh` requires a new output directory and fails on build errors. The repository has no inherited commit history; old project provenance stays in the private transition records, not the new distributable history.
 
-From a clean candidate checkout, run `python3 scripts/release/build_examples_zip.py /new/output/FrameViz-0.6.0-examples.zip` to build the shared Python/C++ examples archive. When building from an exported source tree, pass `--source-ref` with its candidate commit to pin links to repository-only documentation. Extract the produced ZIP to a path with spaces and use the installed SDK to test the documented commands. The [examples guide](../examples/DOWNLOAD.md) lists the required runtime and optional renderer.
+From a clean candidate checkout, run `python3 scripts/release/build_examples_zip.py /new/output/FrameViz-0.7.0-examples.zip` to build the shared Python/C++ examples archive. When building from an exported source tree, pass `--source-ref` with its candidate commit to pin links to repository-only documentation. Extract the produced ZIP to a path with spaces and use the installed SDK to test the documented commands. The [examples guide](../examples/DOWNLOAD.md) lists the required runtime and optional renderer.
 
 To prepare the native download manifest for both platform wheels, build the intermediate SDK-only wheel, the App from the [Developer ID signing workflow](MACOS.md), and the two native Linux runtimes from the [Ubuntu AppDir recipe](PYTHON_LINUX_RELEASE.md). On the Mac with `wheel` installed, run:
 
@@ -60,3 +66,5 @@ When reusing verified native builds, supply their original source revisions with
 Run `python -m twine check --strict` on the final wheels. Preview the description from the built wheel and check that the demo plays, the example link opens, and the quick start works with the installed package. After publication, verify that PyPI renders the page and plays the demo through its image proxy.
 
 The [Ubuntu AppDir recipe](PYTHON_LINUX_RELEASE.md) also records the bundled Linux wheel experiment and its platform-tag requirements.
+
+For local development run node scripts/sync-version.mjs --check before packaging. Pin the frameviz wheel, seven Tools examples and the CMake numeric base. Rebuild the source manifest with the protocol number. Supply --source-ref to build_examples_zip.py. Ship one wheel and one complete C++ SDK per supported target. The SDK assembler requires all three Tools libraries. A local core-only build is for development. Public workflows require separate validation.

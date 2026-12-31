@@ -1,4 +1,4 @@
-import { FrameVizCore, applySceneSnapshot } from '@frameviz/core';
+import { messages,preferred,FrameVizCore, applySceneSnapshot } from '@frameviz/core';
 import { Quaternion, Vector3 } from 'three';
 
 type Keyframe = {
@@ -35,7 +35,12 @@ const timeLabel = document.getElementById('time')!;
 const loopLabel = document.createElement('label');
 const loop = document.createElement('input');
 loop.type = 'checkbox';
-loopLabel.append(loop, ' Loop');
+const t=messages();
+document.documentElement.lang=preferred();
+document.title=t('136');
+play.textContent=t('118a');
+seek.setAttribute('aria-label',t('138'));
+loopLabel.append(loop,' '+t('137'));
 player.append(loopLabel);
 const core = new FrameVizCore({
   container, keyboardShortcuts: false,
@@ -53,7 +58,7 @@ let ready = false;
 
 function showTime() {
   seek.value = String(time);
-  timeLabel.textContent = `${time.toFixed(2)} / ${duration.toFixed(2)} s`;
+  timeLabel.textContent = t('139',{t:time.toFixed(2),total:duration.toFixed(2)});
   core.handleCommand('set_object_transforms', {
     items: tracks.map(([handle, keys]) => ({ handle, pose: interpolate(keys, time) })),
   });
@@ -62,7 +67,7 @@ function showTime() {
 function setPlaying(value: boolean) {
   playing = value;
   lastFrame = undefined;
-  play.textContent = playing ? 'Pause' : 'Play';
+  play.textContent = t(playing?'118b':'118a');
 }
 
 play.addEventListener('click', () => {
@@ -80,7 +85,7 @@ function frame(now: number) {
   if (!ready) {
     const state = core.getRenderStatus();
     if (state.failed.length) {
-      status.textContent = 'Unable to load a model in this tutorial.';
+      status.textContent = t('119');
       return;
     }
     if (state.ready) {

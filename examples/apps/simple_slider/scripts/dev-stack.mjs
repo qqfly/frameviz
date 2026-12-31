@@ -12,8 +12,8 @@ const readFlag = (flag, fallback) => {
 const mode = readFlag('--mode', 'web')
 const backend = readFlag('--backend', 'py')
 
-if (!['web', 'tauri'].includes(mode)) {
-  console.error(`[dev-stack] invalid --mode=${mode}, expected web|tauri`)
+if (mode !== 'web') {
+  console.error(`[dev-stack] invalid --mode=${mode}, expected web (use pnpm tauri:dev for desktop)`)
   process.exit(1)
 }
 
@@ -22,7 +22,7 @@ if (!['py', 'cpp'].includes(backend)) {
   process.exit(1)
 }
 
-const uiScript = mode === 'tauri' ? 'tauri:dev' : 'dev'
+const uiScript = 'dev'
 const backendScript = backend === 'cpp' ? 'backend:cpp' : 'backend:py'
 const children = []
 

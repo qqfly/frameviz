@@ -122,7 +122,7 @@ def run(example, expected, mode):
             else:
                 assert f"Starting host: {expected}".encode() in output, output
             if expected.name == "frameviz-server":
-                assert b"Viewer URL:" in output
+                assert b"#token=" not in output and info["token"].encode() not in output
 
             if mode in ("shared", "manual") or expected.name == "frameviz":
                 peer = create_connection(info["ws_url"], timeout=4)

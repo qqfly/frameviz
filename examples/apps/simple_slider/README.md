@@ -1,5 +1,9 @@
 # FrameViz external application example
 
+**Historical source app / 历史源码应用** · This walkthrough targets 0.6.0 only. The app is outside the 36 paired examples and has not been validated with 0.7.0. Use an isolated 0.6.0 checkout and matching runtime for these historical instructions.
+
+以下步骤仅记录 0.6.0 源码环境。本批 0.7.0 请从 [双语言示例](../../README.md) 开始。
+
 This example uses a Vue UI, a Python or C++ business backend, and FrameViz protocol 0.6.0. It demonstrates a slider-controlled scene. See the root installation guide for source builds and local SDK packages.
 
 ## Try the Python browser demo
@@ -29,7 +33,7 @@ The backend validates a local Origin and the business token before sending state
 
 The browser sends the temporary business token in the first WebSocket frame and waits for acknowledgement before binding the Viewer. Existing clients can still use the token subprotocol header.
 
-Use `FRAMEVIZ_PYTHON` to select a Python interpreter, `FRAMEVIZ_HOME` for state, `FRAMEVIZ_RUNTIME_MANIFEST` for an explicit runtime manifest, and `CMAKE_PREFIX_PATH` for the C++ SDK. No internal installation directory is searched. The standalone template's packaged desktop credential injection and complete installer still need target-platform acceptance.
+Use `FRAMEVIZ_PYTHON` to select a Python interpreter, `FRAMEVIZ_HOME` for state, `FRAMEVIZ_RUNTIME_MANIFEST` for an explicit runtime manifest, and `CMAKE_PREFIX_PATH` for the C++ SDK. No internal installation directory is searched. The desktop sample creates its own ephemeral Host and authenticated business session.
 
 Run `python3 scripts/generate_samples.py` from the project root to reproduce the MIT synthetic data. User-supplied model roots must be explicit; model assets are never inferred from another project.
 
@@ -55,3 +59,12 @@ pnpm -C examples/apps/simple_slider backend:cpp
 Open the address printed by Vite with `?ws_port=<Host port>#token=<Host token>&business_token=<business token>`.
 Use the active Host's local discovery record and the token from the backend
 terminal. Drag X/Y/Z, rotate, then use Reset. Stop both terminals with Ctrl+C.
+
+## Embedded desktop example / 独立桌面示例
+
+At the repository root run `pnpm install --frozen-lockfile`. Use Node, pnpm, Rust, CMake and a C++17 toolchain. Prepare IXWebSocket (CMAKE_PREFIX_PATH or CMake FetchContent), Tauri 2 build dependencies and on Windows the WebView2 Runtime. From this example directory run
+
+- `pnpm tauri:dev` to build and run the Vue interface with the C++ backend. Use the WebView inspector when debugging.
+- `pnpm tauri:build` to create a local app in `desktop/`. Move the whole folder on Windows or the complete .app on macOS. Close the window to stop. Keep the matching backend with the app.
+
+桌面开发和构建都使用本例 Vue 页面与 C++ 后端，由 Rust 独占启动和清理。无需预启 Host、Vite 或粘贴连接信息。浏览器和 Python 后端仍按上面的独立开发方式运行。Windows 需要系统 WebView2 Runtime，随包 Loader 不能代替它。产物供本地验证。

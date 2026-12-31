@@ -1,6 +1,7 @@
+import type { SceneEnvironment } from './Environment.js';
 import type { PointerProjection, RenderCamera } from './CameraProjection.js';
 import * as THREE from 'three';
-import { intersectionWorldPosition } from './intersections.js';
+import { firstVisibleHit } from './intersections.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
 export interface ViewPreset {
@@ -27,6 +28,7 @@ export const VIEW_PRESETS: Record<ViewPresetName, ViewPreset> = {
 export interface CameraControllerOptions {
   camera: RenderCamera;
   pointer?: PointerProjection;
+  surfaceDepth?: SceneEnvironment['surfaceDepth'];
   domElement: HTMLElement;
   initialDistance?: number;
 }
@@ -44,6 +46,7 @@ export class CameraController {
   get controls(): OrbitControls { return this.orbit; }
   private camera: RenderCamera;
   private pointer?: PointerProjection;
+  private readonly surfaceDepth?: SceneEnvironment['surfaceDepth'];
   private locked = false;
   private domElement: HTMLElement;
   private initialDistance: number;
@@ -68,8 +71,17 @@ export class CameraController {
   constructor(options: CameraControllerOptions) {
     this.camera = options.camera;
     this.pointer = options.pointer;
+    this.surfaceDepth = options.surfaceDepth;
     this.domElement = options.domElement;
     this.initialDistance = options.initialDistance ?? 1.5;
+
+    // Keep inspection's capture handlers first. In the bubble phase, handle
+    // wheel once before OrbitControls, whose zoom switch also gates DOLLY.
+    this.wheelHandler = event => {
+      event.stopImmediatePropagation();
+      this.handleZoom(event);
+    };
+    this.domElement.addEventListener('wheel', this.wheelHandler, { passive: false });
 
     // Initialize OrbitControls
     // NOTE(#45): OrbitControls has an inherent polar angle limitation (gimbal lock)
@@ -81,7 +93,7 @@ export class CameraController {
     this.orbitUp = this.camera.up.clone().normalize();
     this.orbit = new OrbitControls(this.camera, this.domElement);
     this.controls.enableDamping = false;  // P1-1: Default off for precise control
-    this.controls.enableZoom = false;
+    this.controls.enableZoom = this.zoomEnabled;
     this.controls.enableRotate = true;
     this.controls.enablePan = true;
     this.controls.rotateSpeed = 0.5;
@@ -94,10 +106,6 @@ export class CameraController {
     // Initialize raycaster for zoom-to-cursor
     this.raycasterZoom = new THREE.Raycaster();
     this.mouseZoom = new THREE.Vector2();
-
-    // Setup wheel event handler
-    this.wheelHandler = this.handleZoom.bind(this);
-    this.domElement.addEventListener('wheel', this.wheelHandler, { passive: false });
   }
 
   setCamera(camera: RenderCamera): void {
@@ -116,6 +124,25 @@ export class CameraController {
     return this.locked;
   }
 
+  private rebuildOrbit(): void {
+    const previous = this.controls;
+    previous.dispose();
+    this.orbit = new OrbitControls(this.camera, this.domElement);
+    const { enabled, enableDamping, dampingFactor, enableRotate, enablePan, enableZoom,
+      rotateSpeed, panSpeed, zoomSpeed, mouseButtons, touches } = previous;
+    Object.assign(this.orbit, { enabled, enableDamping, dampingFactor, enableRotate, enablePan,
+      enableZoom, rotateSpeed, panSpeed, zoomSpeed, mouseButtons, touches });
+  }
+
+  /** @internal Renderer replacement keeps the live input policy, including wheel direction. */
+  rebindCanvas(canvas: HTMLElement): void {
+    this.cancelAnimation();
+    this.domElement.removeEventListener('wheel', this.wheelHandler);
+    this.domElement = canvas;
+    this.domElement.addEventListener('wheel', this.wheelHandler, { passive: false });
+    this.rebuildOrbit();
+  }
+
   setPose(eye: number[], target: number[], up?: number[]): boolean {
     this.cancelAnimation();
     const previous = this.controls;
@@ -126,12 +153,7 @@ export class CameraController {
       // OrbitControls captures camera.up at construction.
       this.camera.up.copy(axis);
       this.orbitUp.copy(axis);
-      previous.dispose();
-      this.orbit = new OrbitControls(this.camera, this.domElement);
-      const { enabled, enableDamping, dampingFactor, enableRotate, enablePan, enableZoom,
-        rotateSpeed, panSpeed, zoomSpeed, mouseButtons, touches } = previous;
-      Object.assign(this.orbit, { enabled, enableDamping, dampingFactor, enableRotate, enablePan,
-        enableZoom, rotateSpeed, panSpeed, zoomSpeed, mouseButtons, touches });
+      this.rebuildOrbit();
     } else if (previous.enableDamping) {
       // Consume pending input before replacing position and target.
       previous.enableDamping = false;
@@ -291,12 +313,10 @@ export class CameraController {
       this.raycasterZoom.setFromCamera(this.mouseZoom, this.camera);
       this.raycasterZoom.params.Points.threshold = 0.05;
       this.raycasterZoom.params.Line.threshold = 0.05;
-      const point = new THREE.Vector3();
-      const intersection = this.raycasterZoom.intersectObjects(Array.from(objects.values()), true)
-        .find(hit => {
-          const depth = -intersectionWorldPosition(hit, point).applyMatrix4(this.camera.matrixWorldInverse).z;
-          return depth >= this.camera.near && depth <= this.camera.far;
-        });
+      const intersection = firstVisibleHit(
+        this.raycasterZoom.intersectObjects(Array.from(objects.values()), true),
+        this.camera, this.surfaceDepth,
+      );
 
       let zoomPoint: THREE.Vector3 | null = null;
       if (intersection) {
@@ -412,6 +432,7 @@ export class CameraController {
    */
   setZoomEnabled(enabled: boolean): void {
     this.zoomEnabled = enabled;
+    this.controls.enableZoom = enabled;
   }
 
   /**
@@ -422,6 +443,7 @@ export class CameraController {
       return;
     }
     this.zoomSensitivity = Math.max(0, value);
+    this.controls.zoomSpeed = this.zoomSensitivity;
   }
 
   /**
@@ -469,8 +491,8 @@ export class CameraController {
     this.mousePreset = 'custom';
 
     this.controls.mouseButtons = {
-      LEFT: actionMap[left] ?? THREE.MOUSE.ROTATE,
-      MIDDLE: actionMap[middle] ?? THREE.MOUSE.PAN,
+      LEFT: actionMap[left] as THREE.MOUSE,
+      MIDDLE: actionMap[middle] as THREE.MOUSE,
       RIGHT: actionMap[right] as THREE.MOUSE,
     };
 

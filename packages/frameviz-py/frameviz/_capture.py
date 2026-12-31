@@ -62,7 +62,7 @@ class _Renderer:
     @staticmethod
     def launch(driver):
         options = {"headless": True, "args": [
-            "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
+            "--enable-automation", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader",
         ]}
         try:
             return driver.chromium.launch(**options)
@@ -137,9 +137,14 @@ def _with_page(url, token, width, height, operation):
     def run(browser):
         from playwright.sync_api import Error as BrowserError, TimeoutError as BrowserTimeout
 
+        flags = browser.new_browser_cdp_session().send("Browser.getBrowserCommandLine")["arguments"]
+        if not any(flag.split("=")[0] == "--headless" for flag in flags):
+            raise RuntimeError("Capture requires confirmed headless Chromium")
         context = browser.new_context(viewport={"width": width, "height": height}, device_scale_factor=1)
         try:
             page = context.new_page()
+            context.on("page", lambda other: other.close() if other != page else None)
+            page.on("dialog", lambda dialog: dialog.dismiss())
             endpoint = urlsplit(url)
             origin = endpoint._replace(path="", query="", fragment="").geturl()
             page.add_init_script(

@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FrameViz · Timeline</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fafbfc;color:#213247;font:14px system-ui,sans-serif;font-variant-numeric:tabular-nums;height:100dvh;display:flex;flex-direction:column}
+iframe{flex:1;border:0;min-height:100px;width:100%;background:#edf1f6}
+nav,header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 18px}
+nav{background:white;border-block:1px solid #dce3ea}
+header{padding-bottom:3px}
+button,input,select{font:inherit;color:inherit;border:1px solid #ccd6df;background:white;border-radius:6px;height:32px;padding:0 9px}
+button{cursor:pointer}button:hover{background:#edf7fc}button:disabled{opacity:.38;cursor:default}
+#status[data-state="ready"]{color:#387060}
+#status[data-state="offline"]{color:#ac421b}
+#status{color:#667381;font-size:12px}
+#connection{display:flex;align-items:center;gap:inherit;margin-left:auto;flex:none}
+#charts{overflow:auto;max-height:48vh}
+canvas{display:block;width:100%;height:clamp(128px,19vh,220px);cursor:crosshair;touch-action:none}
+output{font:600 14px ui-monospace,monospace}
+#time{color:#046c93}
+</style>
+<iframe title="FrameViz Viewer" referrerpolicy="no-referrer"></iframe>
+<main tabindex="0">
+<style>
+main{outline:none;max-height:calc(100dvh - 100px);overflow:auto}select{max-width:min(210px,90vw)}main:focus-visible{box-shadow:inset 0 0 0 2px #459da9}
+nav{gap:6px;padding:10px 14px}b{letter-spacing:-.3px;margin-right:6px}
+#play{background:#076d91;color:white;border-color:#076d91;width:55px}
+#sample,#time{display:block;white-space:nowrap;overflow:auto;line-height:24px;min-height:24px}
+#sample{font-size:12px;color:#597086;width:16ch}
+#time{width:16ch}
+#status{width:108px}
+#retry{width:52px;padding:0}
+#retry[hidden]{display:block;visibility:hidden}
+#rate{width:79px}
+#events{width:150px}
+#idx{width:74px;padding:0 4px}
+#charts{background:linear-gradient(white,#f4f8fb)}
+section+section{border-top:1px solid #e0e6ed}
+header{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:4px 12px;padding:7px 16px 2px;font-size:13px}
+header strong{grid-column:1/-1;white-space:nowrap;overflow:auto;height:20px}
+header span{font-weight:600;white-space:nowrap;overflow:auto;height:36px}
+header small{display:block;font-weight:400;height:1.3em}
+#tracks{display:flex;align-items:center;gap:18px;overflow-x:auto;white-space:nowrap;background:#fff;font-size:13px}
+#tracks:not(:empty){padding:5px 16px;border-bottom:1px solid #e0e6ed}
+#tracks span{display:flex;align-items:center;gap:6px}
+#tracks i{width:11px;height:11px;border-radius:50%}
+#tracks small{width:12em;overflow:auto}
+#origin{font-size:12px;color:#506476}
+#preview{white-space:nowrap;overflow:auto}
+small{color:#506476}
+#status:before{content:'● ';color:currentColor}
+#problem,#preview,#origin{padding:3px 14px;line-height:18px;overflow:auto;font-size:12px}
+#problem{height:42px;overflow-wrap:anywhere;background:#f1f5f9;color:#4a5d72}
+#problem.error{background:#fff2e9;color:#8a380f}
+#problem:empty:before{content:"点击或拖动曲线定位 · 实线为上次成功位置 · Shift + 滚轮缩放"}
+#preview,#origin{height:24px;color:#506476;white-space:nowrap}
+#origin:empty{display:none}
+#preview:empty:before{content:"三维视图可旋转和缩放 · 曲线区按 ← → 单步，空格播放"}
+#end{font-size:13px}
+@media(min-width:1100px) and (max-width:1356px){
+  nav{gap:4px;padding-inline:10px}
+  nav button{padding-inline:6px}
+  #events{width:128px}
+  nav:has(#time.precise) b{display:none}
+  nav:has(#time.precise) #events{width:116px}
+}
+/* Keep the connection group together when the complete row no longer fits. */
+@media(min-width:1100px) and (max-width:1200px){
+  nav{column-gap:2px}
+}
+@media(max-width:650px){
+  nav{padding:6px;gap:4px;font-size:12px}nav b{display:none}button,select{padding:0 5px}
+  #connection{margin-left:0}#events{width:112px}#rate{width:68px}#time{font-size:12px;width:15ch}
+  header{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 5px;padding:5px 8px 0;font-size:12px}
+  header span{height:32px}canvas{height:128px}
+}
+/* Reserve width once for the whole recording, even at short samples. */
+#time.precise{width:27ch;font-size:12px}
+@media(min-width:980px) and (min-height:620px) {
+  body.side:not(:has(#charts[hidden])) {
+    display:grid;grid-template-columns:56% minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr) auto auto auto auto;
+  }
+  .side:not(:has(#charts[hidden])) iframe{grid-area:1/1/3/2;height:100%;border-right:1px solid #dce3ea}
+  .side:not(:has(#charts[hidden])) main{display:contents}
+  .side nav{grid-row:3;grid-column:1/-1}
+  .side #problem,.side #preview,.side #origin{grid-column:1/-1}
+  .side #tracks{grid-area:1/2}
+  .side #charts:not([hidden]){
+    grid-area:2/2;display:grid;grid-auto-rows:minmax(192px,1fr);
+    max-height:none;min-height:0;background:white;
+  }
+  .side section{display:flex;flex-direction:column;padding:9px;min-width:0}
+  .side canvas{flex:1 1 0;height:0;min-height:96px}
+  .side header{font-size:15px}
+}
+</style>
+<nav>
+<b>Timeline</b>
+<button disabled id="prev" aria-label="上一步" title="上一步 (←)">◀</button>
+<button disabled id="play" title="曲线区空格播放或暂停，← → 单步">播放</button>
+<button disabled id="next" aria-label="下一步" title="下一步 (→)">▶</button>
+<select id="rate" aria-label="倍率">
+<option>0.1×</option><option>0.5×</option><option selected>1×</option><option>2×</option><option>4×</option>
+</select>
+<label># <input inputmode="numeric" id="idx" autocomplete="off" aria-label="样本序号"> 回车定位</label>
+<output id="sample" title="SDK 已接受的样本"></output><output id="time"></output>
+<select id="events" aria-label="事件"><option value="">事件</option></select>
+<button id="zoom" title="Shift + 滚轮以指针为中心缩放">放大</button><button id="fit">全程</button>
+<button id="fold">收起</button>
+<span id="connection"><span id="status">连接中…</span><button id="retry" hidden>重连</button><button id="end">结束回放</button></span>
+</nav>
+<div role="alert" id="problem"></div>
+<div id="tracks"></div>
+<div id="charts"></div>
+<div id="preview"></div><div id="origin"></div>
+</main>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+if(location.hash) {
+  sessionStorage.keyValue = location.hash.slice(1)
+  history.replaceState(null,'','/')
+}
+// A reload advances this tab's generation even if an earlier init is still in transit.
+const generation=Number(sessionStorage.generation||0)+1
+sessionStorage.generation=generation
+async function api(message) {
+  const response = await fetch('/api',{method:'POST',headers:{'X-Session':sessionStorage.keyValue},
+    body:JSON.stringify({...message,generation}),signal:AbortSignal.timeout(5000)})
+  if(!response.ok) throw Error('会话不可用')
+  const result=await response.json()
+  if(result.expired){done=true;throw Error('页面已过期')}
+  return result
+}
+let rateRequest, t, rows, events, current, hover, hoverGesture, pending, playing, done=false, low, high
+let failureRevision=null, relativeTime=false, preciseTime=false
+let inflight=null, dirty=false, invalid='', failure='', cancelledAt=null
+// A repeat can continue a valid press, never start one after failure or focus loss.
+let stepReady=false
+let heldStep=null, pointerStep=null, spaceStep=null
+const isStep=target=>target===$('prev') || target===$('next')
+function pressStep(target){
+  return {target,revision:failureRevision,valid:stepReady && !target.disabled && current!=null && failureRevision!=null}
+}
+function validStep(press,target){
+  return stepReady && press?.valid && press.target===target && !target.disabled && press.revision===failureRevision
+}
+function releaseStep(){
+  heldStep=null
+  // Keep the invalid press until its native release arrives. Dropping it
+  // would make the old click look like an independent activation.
+  if(pointerStep)pointerStep.valid=false
+  if(spaceStep)spaceStep.valid=false
+}
+function bindStep(button,delta){
+  button.onpointerdown=e=>{
+    if(e.isPrimary && e.button===0)pointerStep={...pressStep(button),id:e.pointerId}
+  }
+  button.onpointercancel=button.onpointerleave=e=>{
+    // Touch releases can generate pointerleave just before the native click.
+    if(e.type==='pointerleave' && !e.buttons)return
+    if(pointerStep?.id===e.pointerId && pointerStep.target===button)pointerStep.valid=false
+  }
+  button.onpointerup=e=>{
+    if(pointerStep?.id===e.pointerId && document.elementFromPoint(e.clientX,e.clientY)!==button)
+      pointerStep.valid=false
+  }
+  button.onclick=e=>{
+    // Keyboard and assistive clicks have no pointer click count.
+    if(e.detail>0 && pointerStep){
+      const press=pointerStep
+      pointerStep=null
+      if(!validStep(press,button))return
+    }
+    send('step',delta)
+  }
+}
+function feedback(){
+  const panel=$('problem')
+  panel.classList.toggle('error',!!(invalid||failure))
+  const steps=[inflight,...queue].filter(x=>x?.op==='step').length
+  const message=[invalid,failure,
+    pending?'正在定位 #'+pending.i:'',steps?'待处理单步 '+steps:''].filter(Boolean).join(' · ')
+  if(panel.textContent!==message){
+    panel.textContent=message
+    panel.scrollTop=0
+  }
+  // An outstanding selection may move us off the boundary before this step.
+  const busy=pending||steps
+  const synced=current!=null && failureRevision!=null
+  $('prev').disabled=!synced || (!busy && current===0)
+  $('next').disabled=!synced || (!busy && current===t.length-1)
+  for(const press of [heldStep,pointerStep,spaceStep]){
+    if(press?.target.disabled)press.valid=false
+  }
+}
+const left=62, right=26, queue=[]
+const colors=['#007aa6','#be4c19','#6970c1','#18825f','#9e477a','#867312','#38415f']
+const fmt=x=>x==null?'—':Math.abs(x)>=1e5 || (x && Math.abs(x)<1e-5)?x.toExponential(4):
+  Math.abs(x)<.01&&x?x.toFixed(7):x.toFixed(4)
+// Preserve sample identity at epoch offsets and at very small local intervals.
+function secondsAt(i) {
+  const value=fmt(t[i])
+  return (i>0 && fmt(t[i-1])===value || i+1<t.length && fmt(t[i+1])===value)
+    ?String(t[i]):value
+}
+// Keep the origin fixed across steps and zoom. The absolute value remains
+// selectable in the footer even when only a few pixels separate the samples.
+function readout(i) {
+  if(!relativeTime)return secondsAt(i)+' s'
+  const span=t.at(-1)-t[0]
+  const [scale,unit]=span<.001?[1e6,'µs']:span<1?[1e3,'ms']:[1,'s']
+  const value=(t[i]-t[0])*scale
+  const short=String(Number(value.toPrecision(8)))
+  return 'Δ '+(short.length<=10?short:value.toExponential(5))+' '+unit
+}
+function nearest(s) {
+  let a=0,b=t.length-1
+  while(a<b) {
+    const m=(a+b)>>1
+    if(t[m]<s) a=m+1
+    else b=m
+  }
+  return a && s<t[a] && s<=t[a-1]/2+t[a]/2?a-1:a
+}
+function zoom(factor,at=t[current]??low) {
+  const span=(high-low)*factor
+  if(span>0 && span<t.at(-1)-t[0] && span>Number.EPSILON*Math.max(1,Math.abs(at))*8) {
+    low=Math.max(t[0],Math.min(at-(at-low)*factor,t.at(-1)-span))
+    high=low+span
+  } else if(factor>1) {low=t[0]; high=t.at(-1)}
+  draw()
+}
+function draw(){
+  if(!rows) return
+  const preview=pending?.i??hover
+  $('preview').textContent=preview==null?'':(pending?'请求中':'预览')+'  #'+preview+'  ·  '+secondsAt(preview)+' s'
+  const offset=relativeTime?t[0]:0
+  const absolute=current==null?'':'当前 '+t[current]+' s'
+  $('origin').textContent=relativeTime?'起点 '+offset+' s'+(absolute?' · '+absolute:''):
+    preciseTime?(absolute||'当前 —'):''
+  if($('charts').hidden)return
+  for(const {canvas,label,curve,lo,hi} of rows) {
+    const w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio
+    canvas.width=w*d; canvas.height=h*d
+    const c=canvas.getContext('2d')
+    c.scale(d,d)
+    const X=i=>left+(w-left-right)*(high===low?.5:(t[i]-low)/(high-low))
+    const Y=v=>12+(h-42)*(hi===lo?.5:(hi-v)/(hi-lo))
+    label.replaceChildren()
+    const title=document.createElement('strong')
+    title.textContent=curve.name+(curve.unit?' · '+curve.unit:'')
+    label.append(title)
+    c.font='12px system-ui'; c.fillStyle='#586b80'
+    const ticks=high===low?0:Math.min(8,Math.max(1,Math.floor((w-left-right)/128)))
+    // Round at least one place finer than the visible spacing. Preserve the
+    // recording's original reference even when zoomed into a short transient.
+    const step=(high-low)/Math.max(1,ticks)
+    const magnitude=Math.max(Math.abs(low-offset),Math.abs(high-offset))
+    const digits=step>0?Math.min(17,Math.max(6,Math.ceil(Math.log10(magnitude/step))+2)):17
+    for(let k=0;k<=ticks;k++) {
+      const f=ticks?k/ticks:.5,x=left+(w-left-right)*f
+      c.textAlign=!ticks?'center':k===ticks?'right':k===0?'left':'center'
+      const value=low-offset+(high-low)*f
+      c.fillText(Number(value.toPrecision(digits))+' s',x,h-9,Math.min(100,(w-left-right)/Math.max(1,ticks)*.72))
+      c.beginPath();c.moveTo(x,8);c.lineTo(x,h-27);c.strokeStyle='#e0e6ed';c.stroke()
+    }
+    c.textAlign='right'
+    if(lo<=hi) for(const v of new Set([lo,(lo+hi)/2,hi]))
+      c.fillText(Number(v.toPrecision(4)),left-8,Y(v)+4,left-10)
+    c.beginPath();c.rect(left-5,0,w-left-right+10,h-23);c.clip()
+    for(const event of events) {
+      c.fillStyle='#a76130'
+      c.fillRect(X(event.i)-3,1,6,6)
+    }
+    curve.y.forEach((y,k)=>{
+      const color=colors[k%colors.length]
+      const value=document.createElement('span')
+      value.style.color=color
+      value.textContent=(curve.labels[k]!==curve.name?curve.labels[k]+'  ':'')+fmt(y[current])
+      const delta=document.createElement('small')
+      if(preview!=null && y[current]!==y[preview])delta.textContent='→ '+fmt(y[preview])
+      value.append(delta)
+      label.append(value)
+      c.strokeStyle=c.fillStyle=color;c.lineWidth=2
+      c.setLineDash(k>=colors.length?[3+k,4]:[])
+      c.beginPath()
+      let gap=true
+      for(let i=Math.max(0,nearest(low)-1),end=Math.min(nearest(high)+2,t.length);i<end;i++){
+        if(y[i]==null){gap=true;continue}
+        if(gap) {
+          c.moveTo(X(i),Y(y[i]))
+          if(y[i+1]==null)c.fillRect(X(i)-2,Y(y[i])-2,4,4)
+        } else c.lineTo(X(i),Y(y[i]))
+        gap=false
+      }
+      c.stroke()
+      if(y[current]!=null) {
+        c.beginPath(); c.arc(X(current),Y(y[current]),4,0,2*Math.PI);c.fill()
+      }
+    })
+    for(const [i,solid] of [[preview,false],[current,true]]) if(i!=null) {
+      c.beginPath();c.moveTo(X(i),4);c.lineTo(X(i),h-25)
+      c.setLineDash(solid?[]:[4,3])
+      c.strokeStyle=solid?'#e9691a':'#596d80';c.lineWidth=1.5;c.stroke()
+    }
+  }
+}
+// A gesture owns its queued target until acknowledged, even after pointerup.
+function send(op,i,gesture=null) {
+  if(gesture) {
+    if(gesture.failed || gesture.last===i)return
+    gesture.last=i
+    if(queue.at(-1)?.gesture===gesture)queue.pop()
+  }
+  if(op==='step' && (!stepReady || current==null || failureRevision==null))return
+  const msg={op,i,gesture,id:crypto.randomUUID()}
+  if(op==='step')msg.failureRevision=failureRevision
+  queue.push(msg)
+  if(op==='seek') {releaseStep();pending=msg;draw()}
+  feedback()
+  return msg
+}
+function row(curve) {
+  const section=document.createElement('section'),label=document.createElement('header'),canvas=document.createElement('canvas')
+  section.append(label,canvas);$('charts').append(section)
+  let lo=Infinity,hi=-Infinity
+  for(const column of curve.y)for(const v of column)if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}
+  const seconds=e=>low+Math.max(0,Math.min(1,(e.clientX-canvas.getBoundingClientRect().left-left)/
+    (canvas.clientWidth-left-right)))*(high-low)
+  let gesture
+  canvas.onpointerdown=e=>{
+    if(e.button!==0||!e.isPrimary)return
+    document.querySelector('main').focus({preventScroll:true})
+    canvas.setPointerCapture(e.pointerId)
+    gesture={}
+    hover=null
+    hoverGesture=gesture
+    send('seek',nearest(seconds(e)),gesture)
+  }
+  canvas.onpointermove=e=>{
+    hoverGesture=canvas.hasPointerCapture(e.pointerId)?gesture:null
+    if(hoverGesture?.failed)return
+    hover=nearest(seconds(e))
+    if(hoverGesture)send('seek',hover,gesture)
+    else draw()
+  }
+  canvas.onpointerup=e=>{
+    if(canvas.hasPointerCapture(e.pointerId))send('seek',nearest(seconds(e)),gesture)
+  }
+  canvas.onpointerleave=()=>{hover=null;draw()}
+  canvas.onwheel=e=>{
+    if(!e.shiftKey)return
+    e.preventDefault()
+    zoom((e.deltaY||e.deltaX)<0?.6:1.7,seconds(e))
+  }
+  return {curve,canvas,label,lo,hi}
+}
+// Both loss of the inner Viewer and loss of the outer poll revoke presses.
+// Never replay or discard a command that was already submitted.
+function connection(state) {
+  stepReady=state==='ready'
+  if(!stepReady)releaseStep()
+  $('status').dataset.state=state
+  $('status').textContent=stepReady?'Viewer 已连接':state==='waiting'?'等待 Viewer…':'连接中断'
+  $('retry').hidden=stepReady
+}
+function update(s) {
+  connection(s.ready?'ready':'waiting')
+  if(!('i' in s))return
+  if(failureRevision!==s.failureRevision)releaseStep()
+  failureRevision=s.failureRevision
+  if(!rateRequest || s.ack===rateRequest.id) {
+    rateRequest=null
+    const rate=$('rate'), text=s.rate+'×'
+    if(!Array.from(rate.options).some(x=>x.value===text))rate.add(new Option(text))
+    if(rate.value!==text)rate.value=text
+  }
+  if(current!==s.i) {
+    $('tracks').querySelectorAll('small').forEach((node,i)=>{
+      node.textContent=s.z[i]==null?'—':'z '+fmt(s.z[i])+' m'
+    })
+  }
+  // Keep the failed index and risk visible even for a multi-page exception.
+  const split=s.error.indexOf(' ')
+  failure=s.error?'更新失败 '+s.error.slice(0,split)+' · 场景可能部分更新 · '+
+    (cancelledAt===failureRevision?'未执行后续单步 · ':'')+s.error.slice(split+1):''
+  if(!failure)cancelledAt=null
+  $('play').textContent=s.playing?'暂停':'播放'
+  playing=s.playing
+  $('play').disabled=!s.ready||s.i==null||!!s.error||s.i===t.length-1
+  $('sample').textContent=s.i==null?'—':'#'+s.i+' / '+(t.length-1)
+  $('time').textContent=s.i==null?'':readout(s.i)
+  $('time').title=s.i==null?'':t[s.i]+' s'
+  if(!dirty && $('idx').value!==String(s.i??''))$('idx').value=s.i??''
+  if(pending && s.ack===pending.id){pending=null;draw()}
+  if(current!==s.i){
+    current=s.i
+    if(current!=null && (t[current]<low||t[current]>high)){
+      const span=high-low
+      low=Math.max(t[0],Math.min(t[current]-span/2,t.at(-1)-span));high=low+span
+    }
+    draw()
+  }
+  feedback()
+}
+async function start(){
+  bindStep($('prev'),-1)
+  bindStep($('next'),1)
+  const data=await api({op:'init'})
+  document.body.classList.toggle('side',data.layout==='side')
+  t=data.t; events=data.events
+  low=t[0];high=t.at(-1)
+  relativeTime=high>low && Math.max(Math.abs(low),Math.abs(high))>100*(high-low)
+  // Long exact values can occur in a short burst anywhere in an ordinary record.
+  preciseTime=!relativeTime && t.some((_,i)=>readout(i).length>15)
+  $('time').classList.toggle('precise',preciseTime)
+  const frame=document.querySelector('iframe')
+  frame.src=data.viewer
+  for(const [i,track] of data.tracks.entries()){
+    const chip=document.createElement('span'), dot=document.createElement('i')
+    dot.style.background=track.color
+    chip.append(dot,(i+1)+' · '+track.name,document.createElement('small'))
+    $('tracks').append(chip)
+  }
+  $('retry').onclick=()=>location.reload()
+  rows=(data.curves.length?data.curves:[{name:'时间',unit:'s',labels:['时间'],y:[t]}]).map(row)
+  for(const e of events)$('events').add(new Option(e.label+' · #'+e.i,e.i))
+  $('events').hidden=!events.length
+  $('events').onchange=e=>{if(e.target.value)send('seek',+e.target.value);e.target.value=''}
+  // Populate labels and placeholder value rows before the first poll.
+  // The current index stays unset until a successful sample is reported.
+  draw()
+  $('play').onclick=()=>send('toggle')
+  $('rate').onchange=()=>{rateRequest=send('rate',parseFloat($('rate').value))}
+  const field=$('idx')
+  function discard(){
+    dirty=false
+    invalid=''
+    field.value=current??''
+    feedback()
+  }
+  field.oninput=()=>{dirty=true;invalid='';feedback()}
+  field.onblur=discard
+  field.onkeydown=e=>{
+    if(e.isComposing||e.keyCode===229)return
+    if(e.key==='Escape'){discard();return}
+    if(e.key!=='Enter'||e.repeat)return
+    e.preventDefault()
+    const value=field.value.trim()
+    if(!/^[0-9]+$/.test(value)||Number(value)>=t.length){
+      invalid='请输入 0 到 '+(t.length-1)+' 的整数'
+      feedback()
+      return
+    }
+    field.blur()
+    send('seek',Number(value))
+  }
+  $('zoom').onclick=()=>zoom(.5)
+  $('fit').onclick=()=>zoom(Infinity)
+  $('fold').onclick=()=>{
+    $('charts').hidden=!$('charts').hidden
+    $('fold').textContent=$('charts').hidden?'展开':'收起'
+    draw()
+  }
+  $('end').onclick=()=>send('close')
+  const main=document.querySelector('main')
+  main.addEventListener('focusout',e=>{
+    heldStep=null
+    if(spaceStep)spaceStep.valid=false
+    // Pointerdown itself can transfer focus from another control.
+    if(pointerStep?.target===e.target)pointerStep.valid=false
+  })
+  window.addEventListener('blur',releaseStep)
+  document.addEventListener('visibilitychange',releaseStep)
+  window.addEventListener('keyup',e=>{
+    if(heldStep?.key===e.key)heldStep=null
+    if(e.key===' '){
+      // Allow normal Space activation only for the original eligible button.
+      if(isStep(e.target) && !validStep(spaceStep,e.target))e.preventDefault()
+      spaceStep=null
+    }
+  })
+  main.onkeydown=e=>{
+    const target=e.target
+    if(target!==main && target.tagName!=='BUTTON')return
+    if(e.key===' ' && isStep(target)){
+      if(!e.repeat)spaceStep=pressStep(target)
+      return
+    }
+    const enter=e.key==='Enter' && isStep(target)
+    if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.isComposing){
+      if(enter && e.repeat)e.preventDefault()
+      return
+    }
+    if(target===main && e.key===' '){e.preventDefault();$('play').click();return}
+    const id=enter?target.id:e.key==='ArrowLeft'?'prev':e.key==='ArrowRight'?'next':null
+    if(!id)return
+    // Handle native button Enter exactly once, including its default activation.
+    e.preventDefault()
+    if(!e.repeat)heldStep={...pressStep($(id)),key:e.key,focus:target}
+    if(heldStep?.key===e.key && heldStep.focus===target && validStep(heldStep,$(id)))$(id).click()
+  }
+  window.onresize=draw
+  while(!done) {
+    while(queue[0]?.gesture?.failed)queue.shift()
+    const cmd=inflight?null:queue.shift()
+    try {
+      const s=await api(cmd?{op:cmd.op,i:cmd.i,id:cmd.id,failureRevision:cmd.failureRevision}:{op:'state'})
+      if(cmd?.op==='close'){
+        done=true;document.body.textContent='回放已结束，可以关闭此页。';break
+      }
+      if(cmd)inflight=cmd
+      if(inflight && s.ack===inflight.id) {
+        const g=inflight.gesture
+        if(inflight.op==='seek' && !s.ackFailed) {
+          // This independent selection is now the basis for its queued steps.
+          for(const item of queue) {
+            if(item.op==='seek')break
+            if(item.op==='step')item.failureRevision=s.failureRevision
+          }
+        }
+        if(s.ackFailed) {
+          if(s.ackCancelled)cancelledAt=s.failureRevision
+          if(g)g.failed=true
+          // Cancel dependent steps up to the next independent selection.
+          let dependent=true
+          for(let j=0;j<queue.length;) {
+            const item=queue[j]
+            if(item.gesture?.failed){queue.splice(j,1);continue}
+            if(item.op==='seek')dependent=false
+            if(dependent && item.op==='step' && item.failureRevision!==s.failureRevision){
+              cancelledAt=s.failureRevision;queue.splice(j,1);continue
+            }
+            ++j
+          }
+          if(pending?.gesture?.failed)pending=null
+          if(g && hoverGesture===g)hover=null
+          draw()
+        }
+        inflight=null
+      }
+      update(s)
+    } catch {
+      connection('offline')
+      // A lost response does not imply the command failed. Never replay side effects.
+      if(cmd||done) {
+        done=true
+        document.querySelector('nav').inert=true
+        $('charts').inert=true
+        $('problem').textContent='页面已过期或操作结果未知，待发操作已取消。请刷新查看最终状态。'
+        break
+      }
+    }
+    await new Promise(r=>setTimeout(r,inflight||playing?24:65))
+  }
+}
+start().catch(()=>{$('status').dataset.state='offline';$('status').textContent='请重新启动回放'})
+</script>
+</html>

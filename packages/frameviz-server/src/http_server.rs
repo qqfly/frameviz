@@ -15,6 +15,15 @@ use std::sync::Arc;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
+pub(crate) static GUEST_ASSETS: once_cell::sync::OnceCell<&'static include_dir::Dir<'static>> = once_cell::sync::OnceCell::new();
+
+pub(crate) async fn guest(stream: tokio::net::TcpStream, assets: &'static include_dir::Dir<'static>) {
+    let state = Arc::new(ServerState { assets_dir: None, embedded_assets: Some(assets) });
+    let _ = http1::Builder::new().keep_alive(false)
+        .serve_connection(TokioIo::new(stream), service_fn(move |req| handle_request(req, state.clone())))
+        .await;
+}
+
 /// Configuration for the HTTP server
 pub struct HttpServerConfig {
     /// Port to listen on (0 for auto-select)
@@ -48,6 +57,7 @@ pub async fn start_http_server(
     config: HttpServerConfig,
     shutdown_rx: watch::Receiver<bool>,
 ) -> Result<u16, Box<dyn std::error::Error + Send + Sync>> {
+    if let Some(assets) = config.embedded_assets { let _ = GUEST_ASSETS.set(assets); }
     start_http_server_at([127, 0, 0, 1].into(), config, shutdown_rx).await
 }
 

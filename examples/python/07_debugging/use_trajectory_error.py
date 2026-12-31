@@ -19,7 +19,8 @@ def build(viz):
     plan, measured = samples()
     dz = measured[:, 2] - plan[:, 2]
     peak = int(np.argmax(np.abs(dz)))
-    viz.set_view_config(show_axes=False, show_grid=False)
+    viz.set_environment("minimal")
+    viz.set_view_config(show_axes=False)
     viz.set_camera_view(eye=[0.65, -3.4, 1.25], target=[0, 0, 0.37])
     markers = []
     for label, track, color in [("Plan", plan, "#2563eb"), ("Measured", measured, "#ea580c")]:

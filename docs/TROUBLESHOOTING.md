@@ -1,5 +1,7 @@
 # 故障排查
 
+[0.7.0 本地安装、曲线回放与迁移 · Private kit, Tools and migration](../docs/CANDIDATE.md) · Unreleased. Use the local kit first. Public installation commands apply to released versions only.
+
 ## 找不到运行环境
 
 Apple 芯片 Mac 和 Ubuntu x86-64 的平台 wheel 自带独立 Host 和浏览器 Viewer。先在运行脚本的环境执行 `python -m frameviz runtime-info`。想用原生窗口时，在有桌面的环境运行 `python -m frameviz install-host`，再执行 `fv.open()`。详见[安装说明](INSTALLATION.md)。

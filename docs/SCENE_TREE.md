@@ -1,4 +1,4 @@
-# FrameViz 0.6 · 场景树、控件与显示输出
+# FrameViz 0.7 · 场景树、控件与显示输出
 
 本页说明节点、相机、控件和输出的行为。使用配套的 Host、Viewer 和 SDK。参见[从 0.5 升级](COMPATIBILITY.md#upgrading-to-06)和[运行中场景的检查方法](INSPECT.md)。
 

@@ -122,6 +122,9 @@ impl ServerState {
         )
         .map_err(|_| unavailable())?;
 
+        #[cfg(target_os = "macos")]
+        self.bindings.notify_native(view, viewer);
+
         // The dispatcher must be free to deliver the response, including on the
         // same socket as the next scene update. Only the deadline task waits.
         let weak = Arc::downgrade(state);
@@ -133,7 +136,7 @@ impl ServerState {
                     &timeout_id,
                     Err(HostError::new(
                         "ERR_VIEWER_TIMEOUT",
-                        "Viewer did not answer model status",
+                        "Viewer did not answer model status in time. Show the window and request a fresh reading.",
                     )),
                 );
             }

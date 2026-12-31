@@ -31,7 +31,8 @@ void build(Viz &viz) {
         if (std::abs(p[2]-plan[i][2]) > std::abs(measured[peak][2]-plan[peak][2])) peak = i;
     }
 
-    viz.setViewConfig({{"show_axes", false}, {"show_grid", false}});
+    viz.setEnvironment("minimal");
+    viz.setViewConfig({{"show_axes", false}});
     CameraViewOptions camera;
     camera.look_at = CameraPose{{0.65f,-3.4f,1.25f}, {0,0,0.37f}, {0,0,1}};
     viz.setCameraView(camera);

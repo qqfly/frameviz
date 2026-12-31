@@ -14,6 +14,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <unordered_map>
@@ -25,6 +26,16 @@
 #include "types.hpp"
 
 namespace frameviz {
+
+enum WindowMode : int { Manual = 0, Browser = 1, PreferDesktop = 2 };
+struct WebUrl { std::string value; };
+struct Invitation { std::string id, url; };
+
+struct GroundOptions {
+  std::optional<double> z, size, grid_spacing;
+  std::optional<bool> surface, grid, fade;
+  std::optional<Vec3> color, grid_color;
+};
 
 struct SceneNodeOptions {
   std::optional<Handle> parent;
@@ -60,6 +71,8 @@ struct CameraViewOptions {
 struct InitialViewOptions {
   std::optional<CameraViewOptions> camera_view;
   std::optional<json> camera_controls;
+  // Same flat JSON as setViewConfig: scene_tree (hidden/collapsed/expanded),
+  // show_orientation_axis and show_widgets (bool), ui_theme (light/dark).
   std::optional<json> view_config;
   std::optional<int> x, y;  ///< Optional native window position in logical pixels.
 };
@@ -266,11 +279,39 @@ public:
                  bool smooth_shading = true,
                   const SceneNodeOptions &node = {});
 
-  Handle loadMesh(const std::string &url, Vec3 pos = {0.0f, 0.0f, 0.0f},
+  /// Personal URL contains full credentials. Never log or share it.
+  std::string getViewerUrl();
+  std::string getSharingPolicy();
+  /// Grants geometry, hidden hierarchy and future updates to a trusted guest.
+  Invitation shareReadonly(const std::string &address, int ttlSeconds,
+                           int port = 0, const std::string &managerKey = {});
+  json listShares(const std::string &managerKey = {});
+  bool revokeShare(const std::string &id, const std::string &managerKey = {});
+
+  Handle loadMesh(const std::string &source, Vec3 pos = {0.0f, 0.0f, 0.0f},
                   Quat quat = {0.0f, 0.0f, 0.0f, 1.0f},
                   Vec3 scale = {1.0f, 1.0f, 1.0f},
                   std::optional<Color> color = std::nullopt,
-                  const SceneNodeOptions &node = {});
+                  const SceneNodeOptions &node = {},
+                  const std::filesystem::path &assetRoot = {});
+  Handle loadMesh(const char *source, Vec3 pos = {0.0f, 0.0f, 0.0f},
+                  Quat quat = {0.0f, 0.0f, 0.0f, 1.0f},
+                  Vec3 scale = {1.0f, 1.0f, 1.0f},
+                  std::optional<Color> color = std::nullopt,
+                  const SceneNodeOptions &node = {},
+                  const std::filesystem::path &assetRoot = {});
+  Handle loadMesh(const std::filesystem::path &source, Vec3 pos = {0.0f, 0.0f, 0.0f},
+                  Quat quat = {0.0f, 0.0f, 0.0f, 1.0f},
+                  Vec3 scale = {1.0f, 1.0f, 1.0f},
+                  std::optional<Color> color = std::nullopt,
+                  const SceneNodeOptions &node = {},
+                  const std::filesystem::path &assetRoot = {});
+  Handle loadMesh(const WebUrl &source, Vec3 pos = {0.0f, 0.0f, 0.0f},
+                  Quat quat = {0.0f, 0.0f, 0.0f, 1.0f},
+                  Vec3 scale = {1.0f, 1.0f, 1.0f},
+                  std::optional<Color> color = std::nullopt,
+                  const SceneNodeOptions &node = {},
+                  const std::filesystem::path &assetRoot = {});
 
   // ─────────────────────────────────────────────────────────────────────────
   // Instancing
@@ -366,6 +407,12 @@ public:
   // View Configuration
   // ─────────────────────────────────────────────────────────────────────────
 
+  // Atomic View delta. Changing background never changes ui_theme.
+  void setEnvironment(const std::string &preset, const json &options = json::object());
+  json getEnvironment();
+  void setGround(const GroundOptions &options = {});
+  void clearGround();
+  void setPerformanceMode(const std::string &mode);
   void setViewConfig(const json &config);
 
   json getViewConfig();
@@ -458,6 +505,7 @@ public:
   void offWidgetChange(const Handle &widget);
 
   json getCameraView(CameraFrame frame = CameraFrame::World);
+  /// binding_epoch identifies this View/Scene association for equality only, not authorization.
   json getDisplayState(bool includeBounds = false);
   json listObjects(bool includeInternal = false);
   std::string describeScene(bool includeBounds = false);
@@ -525,6 +573,8 @@ private:
       std::optional<std::string> shareScene, int windowMode, bool autoEvents,
       const InitialViewOptions &initial);
   json target() const;
+  Handle loadSource(json args, Vec3 pos, Quat quat, Vec3 scale,
+                    std::optional<Color> color, const SceneNodeOptions &node);
   json send(const std::string &name, json args);
   EventHandler scoped(EventHandler handler, EventScope scope);
   std::string m_viewId;

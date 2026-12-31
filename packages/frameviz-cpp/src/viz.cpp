@@ -22,6 +22,7 @@ extern char **environ;
  */
 
 #include "frameviz/viz.hpp"
+#include "managed.hpp"
 #include "frameviz/host.hpp"
 #include "frameviz/protocol_version.hpp"
 #include "frameviz/internal/color_utils.hpp"
@@ -429,24 +430,9 @@ std::unique_ptr<Viz> Viz::openImpl(const Viz *source, const std::string &url, co
   auto viz = std::unique_ptr<Viz>(new Viz(std::move(client), scene_id, view_id, false, true,
                                           owns_scene, view_result.at("binding")));
   auto open_browser = [&]() {
-    if (!detail::isLocalWsUrl(resolved_url)) throw std::runtime_error("Viewer requires a local Host");
-    const auto endpoint = viz->m_client->sendCommand("get_render_endpoint", json::object());
-    int ws_port = getWsPortFromUrl(resolved_url);
-    std::string viewer_url =
-        buildViewerUrl(endpoint.at("viewer_url").get<std::string>(), view_id, ws_port, "balanced");
-
-    if (!std::regex_search(viewer_url, std::regex(R"(^https?://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?(/|$))"))) {
-      throw std::runtime_error("Automatic authenticated Viewer opening requires a loopback URL");
-    }
-    const auto token = viz->m_client->captureSession().second;
-    {
-      static const char hex[] = "0123456789ABCDEF";
-      std::string encoded;
-      for (unsigned char c : token) { encoded += '%'; encoded += hex[c >> 4]; encoded += hex[c & 15]; }
-      viewer_url = viewer_url.substr(0, viewer_url.find('#')) + "#token=" + encoded;
-    }
+    std::string viewer_url = viz->getViewerUrl();
     if (!detail::hasDesktop()) {
-      std::cout << "[FrameViz] Viewer URL: " << viewer_url << std::endl;
+      std::cout << "[FrameViz] Headless. Use getViewerUrl() in a private UI." << std::endl;
       return false;
     }
 #if defined(_WIN32) || defined(_WIN64)
@@ -650,10 +636,26 @@ json Viz::target() const {
   return m_binding->current;
 }
 
+static std::string missingHostFeature(const std::string &feature) {
+  return "The connected FrameViz Host lacks " + feature +
+      ". Save your work, then upgrade the Host or reopen it with a matching version.";
+}
+
 json Viz::send(const std::string &name, json args) {
   args["_target"] = target();
   if (m_binding->active()) args["_callback"] = true;
-  return m_client->sendCommand(name, args);
+  try {
+    return m_client->sendCommand(name, args);
+  } catch (const std::runtime_error &error) {
+    const std::string message(error.what());
+    if ((name == "get_sharing_policy" || name == "share_readonly" ||
+         name == "list_shares" || name == "revoke_share") &&
+        (message == "[ERR_INVALID_ARGS] Command not implemented: " + name ||
+         message.rfind("[ERR_UNKNOWN_COMMAND]", 0) == 0)) {
+      throw std::runtime_error(missingHostFeature("read-only sharing") + " " + message);
+    }
+    throw;
+  }
 }
 
 std::string Viz::sceneId() const { return target().at("scene_id").get<std::string>(); }
@@ -1029,12 +1031,82 @@ Handle Viz::addMesh(const std::vector<float> &vertices,
   return result.value("handle", "");
 }
 
-Handle Viz::loadMesh(const std::string &url, Vec3 pos, Quat quat, Vec3 scale,
-                     std::optional<Color> color, const SceneNodeOptions &node) {
-  json args = {{"scene_id", sceneId()},
-               {"url", url},
-               {"pose", {{"pos", toList(pos)}, {"quat", normalizeQuat(quat)}}},
-               {"scale", toList(scale)}};
+std::string Viz::getViewerUrl() {
+    const auto resolved_url = m_client->captureSession().first;
+    if (!detail::isLocalWsUrl(resolved_url)) throw std::runtime_error("Viewer requires a local Host");
+    const auto endpoint = m_client->sendCommand("get_render_endpoint", json::object());
+    int ws_port = getWsPortFromUrl(resolved_url);
+    std::string viewer_url =
+        buildViewerUrl(endpoint.at("viewer_url").get<std::string>(), viewId(), ws_port, "balanced");
+
+    if (!std::regex_search(viewer_url, std::regex(R"(^https?://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?(/|$))"))) {
+      throw std::runtime_error("Automatic authenticated Viewer opening requires a loopback URL");
+    }
+    const auto token = m_client->captureSession().second;
+    {
+      static const char hex[] = "0123456789ABCDEF";
+      std::string encoded;
+      for (unsigned char c : token) { encoded += '%'; encoded += hex[c >> 4]; encoded += hex[c & 15]; }
+      viewer_url = viewer_url.substr(0, viewer_url.find('#')) + "#token=" + encoded;
+    }
+    return viewer_url;
+}
+
+std::string Viz::getSharingPolicy() {
+  return send("get_sharing_policy", json::object()).at("policy").get<std::string>();
+}
+
+Invitation Viz::shareReadonly(const std::string &address, int ttlSeconds,
+                              int port, const std::string &managerKey) {
+  auto value = send("share_readonly", {{"view_id", viewId()}, {"address", address},
+                    {"ttl_seconds", ttlSeconds}, {"port", port}, {"manager_key", managerKey}});
+  return {value.at("id").get<std::string>(), value.at("url").get<std::string>()};
+}
+
+json Viz::listShares(const std::string &managerKey) {
+  return send("list_shares", {{"view_id",viewId()}, {"manager_key",managerKey}}).at("shares");
+}
+
+bool Viz::revokeShare(const std::string &id, const std::string &managerKey) {
+  return send("revoke_share", {{"view_id",viewId()}, {"id",id},
+                               {"manager_key",managerKey}}).at("inactive").get<bool>();
+}
+
+Handle Viz::loadMesh(const char *source, Vec3 p, Quat q, Vec3 scale,
+                     std::optional<Color> c, const SceneNodeOptions &node,
+                     const std::filesystem::path &root) {
+  if (!source) throw std::invalid_argument("Null mesh source");
+  return loadMesh(std::string(source), p, q, scale, c, node, root);
+}
+
+Handle Viz::loadMesh(const std::string &source, Vec3 p, Quat q, Vec3 scale,
+                     std::optional<Color> c, const SceneNodeOptions &node,
+                     const std::filesystem::path &root) {
+  if (managed::scheme(source)) return loadMesh(WebUrl{source}, p, q, scale, c, node, root);
+  return loadMesh(std::filesystem::u8path(source), p, q, scale, c, node, root);
+}
+
+Handle Viz::loadMesh(const WebUrl &source, Vec3 p, Quat q, Vec3 scale,
+                     std::optional<Color> c, const SceneNodeOptions &node,
+                     const std::filesystem::path &root) {
+  managed::validateWeb(source.value, root);
+  return loadSource({{"url",source.value}}, p, q, scale, c, node);
+}
+
+Handle Viz::loadMesh(const std::filesystem::path &source, Vec3 p, Quat q, Vec3 scale,
+                     std::optional<Color> c, const SceneNodeOptions &node,
+                     const std::filesystem::path &root) {
+  auto bundle = managed::Bundle(source, root).build();
+  if (!send("get_capabilities", json::object()).value("managed_mesh_v1", false))
+    throw std::runtime_error(missingHostFeature("managed mesh support for local files"));
+  return loadSource(std::move(bundle), p, q, scale, c, node);
+}
+
+Handle Viz::loadSource(json args, Vec3 pos, Quat quat, Vec3 scale,
+                       std::optional<Color> color, const SceneNodeOptions &node) {
+  args["scene_id"] = sceneId();
+  args["pose"] = {{"pos", toList(pos)}, {"quat", normalizeQuat(quat)}};
+  args["scale"] = toList(scale);
   if (color.has_value()) {
     args["color"] = colorToJson(color.value());
   }
@@ -1451,7 +1523,7 @@ CameraPose Viz::getCameraPose() {
       },
       std::chrono::seconds(2));
 
-  if (!event.has_value()) throw std::runtime_error("Viewer did not answer the correlated query");
+  if (!event.has_value()) throw std::runtime_error("Viewer did not answer the correlated query (camera). Show the window and request a fresh reading.");
   json data = host_result;
   const bool has_event = event.has_value() && event->is_object();
   if (has_event) {
@@ -1486,6 +1558,37 @@ void Viz::resetCamera(const std::string &mode, const std::string &fit_handle) {
 // ─────────────────────────────────────────────────────────────────────────────
 // View Configuration
 // ─────────────────────────────────────────────────────────────────────────────
+
+void Viz::setEnvironment(const std::string &preset, const json &options) {
+  if (!options.is_object() || options.contains("preset") || options.contains("ground"))
+    throw std::invalid_argument("Use setEnvironment(preset, options) and setGround");
+  json patch = options;
+  patch["preset"] = preset;
+  send("set_environment", {{"scene_id", sceneId()}, {"patch", patch}});
+}
+
+json Viz::getEnvironment() { return send("get_environment", {{"scene_id", sceneId()}}); }
+
+void Viz::setGround(const GroundOptions &g) {
+  json value = json::object();
+  if (g.z) value["z"] = *g.z;
+  if (g.size) value["size"] = *g.size;
+  if (g.grid_spacing) value["grid_spacing"] = *g.grid_spacing;
+  if (g.surface) value["surface"] = *g.surface;
+  if (g.grid) value["grid"] = *g.grid;
+  if (g.fade) value["fade"] = *g.fade;
+  if (g.color) value["color"] = *g.color;
+  if (g.grid_color) value["grid_color"] = *g.grid_color;
+  send("set_environment", {{"scene_id", sceneId()}, {"patch", {{"ground", value}}}});
+}
+
+void Viz::clearGround() {
+  send("set_environment", {{"scene_id", sceneId()}, {"patch", {{"ground", nullptr}}}});
+}
+
+void Viz::setPerformanceMode(const std::string &mode) {
+  send("set_performance_mode", {{"view_id", m_viewId}, {"mode", mode}});
+}
 
 void Viz::setViewConfig(const json &config) {
   json args = {{"view_id", m_viewId}, {"config", config}};
@@ -1701,8 +1804,17 @@ json Viz::getCameraView(CameraFrame frame) {
 }
 
 json Viz::getDisplayState(bool includeBounds) {
-  return send("get_display_state",
+  auto state = send("get_display_state",
       {{"view_id", m_viewId}, {"include_bounds", includeBounds}});
+  if (!state.contains("binding_epoch") || !state.at("binding_epoch").is_string() ||
+      state.at("binding_epoch").get_ref<const std::string &>().empty()) {
+    static std::once_flag warned;
+    std::call_once(warned, [] {
+      std::clog << missingHostFeature("binding_epoch")
+                << " Do not use this state to validate a copied reference.\n";
+    });
+  }
+  return state;
 }
 
 json Viz::listObjects(bool includeInternal) {

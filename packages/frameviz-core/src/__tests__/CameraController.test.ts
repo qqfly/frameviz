@@ -1,6 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as THREE from 'three';
 import { CameraController, VIEW_PRESETS } from '../CameraController';
+import { firstVisibleHit } from "../intersections";
+import { SceneEnvironment } from "../Environment";
 
 // Mock OrbitControls
 vi.mock('three/examples/jsm/controls/OrbitControls.js', () => {
@@ -127,29 +129,25 @@ describe('CameraController', () => {
   });
 
   describe('setView', () => {
-    it('should set camera to front view', (done) => {
+    it('should set camera to front view', async () => {
       controller.setView('front');
 
       // Wait for animation to complete
-      setTimeout(() => {
-        // Camera should be on +X axis looking at origin
-        expect(camera.position.x).toBeGreaterThan(0);
-        expect(camera.position.y).toBeCloseTo(0, 0);
-        expect(camera.position.z).toBeCloseTo(0, 0);
-        done();
-      }, 350);
+      await new Promise(resolve => setTimeout(resolve, 350));
+      // Camera should be on +X axis looking at origin
+      expect(camera.position.x).toBeGreaterThan(0);
+      expect(camera.position.y).toBeCloseTo(0, 0);
+      expect(camera.position.z).toBeCloseTo(0, 0);
     });
 
-    it('should set camera to top view', (done) => {
+    it('should set camera to top view', async () => {
       controller.setView('top');
 
-      setTimeout(() => {
-        // Camera should be on +Z axis looking at origin
-        expect(camera.position.z).toBeGreaterThan(0);
-        expect(camera.position.x).toBeCloseTo(0, 0);
-        expect(camera.position.y).toBeCloseTo(0, 0);
-        done();
-      }, 350);
+      await new Promise(resolve => setTimeout(resolve, 350));
+      // Camera should be on +Z axis looking at origin
+      expect(camera.position.z).toBeGreaterThan(0);
+      expect(camera.position.x).toBeCloseTo(0, 0);
+      expect(camera.position.y).toBeCloseTo(0, 0);
     });
 
     it('should handle invalid view name gracefully', () => {
@@ -160,7 +158,7 @@ describe('CameraController', () => {
       expect(camera.position.equals(originalPos)).toBe(true);
     });
 
-    it('should fit all objects when fitAll is true', (done) => {
+    it('should fit all objects when fitAll is true', async () => {
       const objects = new Map<string, THREE.Object3D>();
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(10, 10, 10),
@@ -171,15 +169,13 @@ describe('CameraController', () => {
 
       controller.setView('front', true, objects);
 
-      setTimeout(() => {
-        // Camera should be farther away to fit the large box
-        const distance = camera.position.length();
-        expect(distance).toBeGreaterThan(10);
-        done();
-      }, 350);
+      await new Promise(resolve => setTimeout(resolve, 350));
+      // Camera should be farther away to fit the large box
+      const distance = camera.position.length();
+      expect(distance).toBeGreaterThan(10);
     });
 
-    it('should ignore NaN positions when fitting', (done) => {
+    it('should ignore NaN positions when fitting', async () => {
       const objects = new Map<string, THREE.Object3D>();
       const geometry = new THREE.BufferGeometry();
       const positions = new Float32Array([Number.NaN, Number.NaN, Number.NaN, 1, 1, 1]);
@@ -189,29 +185,25 @@ describe('CameraController', () => {
 
       controller.setView('home', true, objects);
 
-      setTimeout(() => {
-        expect(Number.isFinite(camera.position.x)).toBe(true);
-        expect(Number.isFinite(camera.position.y)).toBe(true);
-        expect(Number.isFinite(camera.position.z)).toBe(true);
-        done();
-      }, 350);
+      await new Promise(resolve => setTimeout(resolve, 350));
+      expect(Number.isFinite(camera.position.x)).toBe(true);
+      expect(Number.isFinite(camera.position.y)).toBe(true);
+      expect(Number.isFinite(camera.position.z)).toBe(true);
     });
   });
 
   describe('resetView', () => {
-    it('should reset to home view', (done) => {
+    it('should reset to home view', async () => {
       // First move camera somewhere else
       camera.position.set(1, 0, 0);
 
       controller.resetView();
 
-      setTimeout(() => {
-        // Should be back to isometric view (equal components)
-        expect(camera.position.x).toBeGreaterThan(0);
-        expect(camera.position.y).toBeGreaterThan(0);
-        expect(camera.position.z).toBeGreaterThan(0);
-        done();
-      }, 350);
+      await new Promise(resolve => setTimeout(resolve, 350));
+      // Should be back to isometric view (equal components)
+      expect(camera.position.x).toBeGreaterThan(0);
+      expect(camera.position.y).toBeGreaterThan(0);
+      expect(camera.position.z).toBeGreaterThan(0);
     });
   });
 
@@ -350,7 +342,7 @@ describe('CameraController', () => {
   });
 
   describe('fitToObjects', () => {
-    it('should fit camera to single object', (done) => {
+    it('should fit camera to single object', async () => {
       const mesh = new THREE.Mesh(
         new THREE.BoxGeometry(10, 10, 10),
         new THREE.MeshBasicMaterial()
@@ -359,20 +351,18 @@ describe('CameraController', () => {
 
       controller.fitToObjects([mesh]);
 
-      setTimeout(() => {
-        // Camera should be positioned to see the box
-        const distance = camera.position.length();
-        expect(distance).toBeGreaterThan(10);
+      await new Promise(resolve => setTimeout(resolve, 350));
+      // Camera should be positioned to see the box
+      const distance = camera.position.length();
+      expect(distance).toBeGreaterThan(10);
 
-        // Target should be at box center
-        expect(controller.controls.target.x).toBeCloseTo(0, 0);
-        expect(controller.controls.target.y).toBeCloseTo(0, 0);
-        expect(controller.controls.target.z).toBeCloseTo(0, 0);
-        done();
-      }, 350);
+      // Target should be at box center
+      expect(controller.controls.target.x).toBeCloseTo(0, 0);
+      expect(controller.controls.target.y).toBeCloseTo(0, 0);
+      expect(controller.controls.target.z).toBeCloseTo(0, 0);
     });
 
-    it('should fit camera to multiple objects', (done) => {
+    it('should fit camera to multiple objects', async () => {
       const mesh1 = new THREE.Mesh(
         new THREE.BoxGeometry(1, 1, 1),
         new THREE.MeshBasicMaterial()
@@ -387,12 +377,10 @@ describe('CameraController', () => {
 
       controller.fitToObjects([mesh1, mesh2]);
 
-      setTimeout(() => {
-        // Camera should be positioned to see both boxes
-        const distance = camera.position.length();
-        expect(distance).toBeGreaterThan(10);
-        done();
-      }, 350);
+      await new Promise(resolve => setTimeout(resolve, 350));
+      // Camera should be positioned to see both boxes
+      const distance = camera.position.length();
+      expect(distance).toBeGreaterThan(10);
     });
 
     it('should handle empty object list', () => {
@@ -424,5 +412,42 @@ describe('CameraController', () => {
       controller.dispose();
       expect(removeListenerSpy).toHaveBeenCalledWith('wheel', expect.any(Function));
     });
+  });
+});
+
+
+describe.each(['perspective', 'orthographic'])('ground visibility, %s', mode => {
+  const camera = mode === 'perspective' ? new THREE.PerspectiveCamera() : new THREE.OrthographicCamera();
+  const layer = new SceneEnvironment(new THREE.Scene());
+  layer.apply({background:[1,1,1], lighting:'studio', finish:false, smooth:false, projections:[],
+    ground:{surface:true, grid:false, size:10, z:0, color:[1,1,1], grid_color:[0,0,0], grid_spacing:1, fade:false}},
+    new Map());
+  const line = new THREE.Line();
+  const hit = (x:number,y:number,z:number) => ({object:line, point:new THREE.Vector3(x,y,z), distance:1});
+  beforeEach(() => {
+    camera.near=.01; camera.far=10;
+    camera.position.set(0,-2,2); camera.lookAt(0,0,0); camera.updateMatrixWorld();
+  });
+  it('skips the hidden segment and keeps the next visible candidate', () => {
+    const first = hit(0,-.007,-.005), next = hit(0,.007,.005);
+    expect(firstVisibleHit([first,next],camera,layer.surfaceDepth)).toBe(next);
+  });
+  it('uses the transformed vertex even if the ray point is above ground', () => {
+    const object = new THREE.Points(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,-.007,0)]));
+    object.position.z=-.005; object.updateMatrixWorld();
+    const point = {...hit(0,0,.001), object, index:0};
+    expect(firstVisibleHit([point],camera,layer.surfaceDepth)).toBeUndefined();
+  });
+  it('keeps a clipped floor from hiding a visible point', () => {
+    camera.near=2.83;
+    const point=hit(0,.004,-.004);
+    expect(firstVisibleHit([point],camera,layer.surfaceDepth)).toBe(point);
+    camera.near=2.84;
+    expect(firstVisibleHit([point],camera,layer.surfaceDepth)).toBeUndefined();
+  });
+  it('respects the finite edge even for grazing views', () => {
+    camera.position.set(5,-2,.0001); camera.lookAt(5,0,0); camera.updateMatrixWorld();
+    const outer=hit(5.003,.02,-.000001);
+    expect(firstVisibleHit([hit(4.997,.02,-.000001),outer],camera,layer.surfaceDepth)).toBe(outer);
   });
 });

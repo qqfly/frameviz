@@ -58,7 +58,7 @@ def test_installed_standalone_cold_start_without_runtime_path_or_token(local_use
         assert info['viewer_url'] and info['version']=='0.6.0'
         if sys.platform.startswith('linux'):
             output=capsys.readouterr().out
-            assert info['viewer_url'] in output and '#token='+info['token'] in output
+            assert 'get_viewer_url' in output and info['token'] not in output
     finally:viz.close()
     host.stop_host()
     assert process.poll() is not None

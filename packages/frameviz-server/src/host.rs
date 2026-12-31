@@ -191,6 +191,7 @@ pub struct BufferSnapshot {
 #[derive(Clone, Debug, Serialize)]
 pub struct SceneSnapshot {
     pub scene_id: String,
+    pub environment: Value,
     pub objects: Vec<SceneObject>,
     pub buffers: HashMap<String, BufferSnapshot>,
     pub(crate) widgets: Vec<Widget>,
@@ -230,6 +231,7 @@ pub struct Host {
     overlays: HashMap<String, ViewOverlay>,
     views: HashMap<String, ViewInfo>,
     scenes: HashMap<String, u64>,
+    environments: HashMap<String, Value>,
     widgets: Widgets,
     logs: Vec<LogEntry>,
     log_seq: u64,
@@ -239,23 +241,42 @@ pub struct Host {
 }
 
 impl Host {
+    fn environment(&self, id: &str) -> Value {
+        self.environments.get(id).cloned().unwrap_or_else(crate::environment::default_state)
+    }
+
+    // Normalize only the incoming delta. Inherited defaults have no precedence.
+    fn view_delta(value: &Value) -> Result<serde_json::Map<String, Value>, HostError> {
+        let mut delta = value.as_object().cloned().ok_or_else(||
+            HostError::new("ERR_INVALID_ARGS", "view config must be an object"))?;
+        for (old, key) in [("axes_size", "axes_length")] {
+            if let Some(value) = delta.remove(old) { delta.entry(key).or_insert(value); }
+        }
+        for (key, value) in &delta {
+            let valid = match key.as_str() {
+                "performance_mode" => matches!(value.as_str(), Some("quality" | "balanced" | "performance")),
+                "scene_tree" => matches!(value.as_str(), Some("hidden" | "collapsed" | "expanded")),
+                "ui_theme" => matches!(value.as_str(), Some("light" | "dark")),
+                "show_orientation_axis" | "show_widgets" | "show_axes" => value.is_boolean(),
+                "show_grid" | "show_ground" | "grid_color" | "grid_sub_color" | "background" =>
+                    return Err(HostError::new("ERR_INVALID_ARGS", format!("Move {key} to set_environment / set_ground"))),
+                _ => true,
+            };
+            if !valid { return Err(HostError::new("ERR_INVALID_ARGS", &format!("Invalid view config: {key}"))); }
+        }
+        Ok(delta)
+    }
+
     fn default_view_config() -> serde_json::Map<String, Value> {
         let mut config = serde_json::Map::new();
-        config.insert("show_grid".to_string(), Value::Bool(false));
-        config.insert("show_ground".to_string(), Value::Bool(false));
         config.insert("show_axes".to_string(), Value::Bool(true));
+        config.insert("scene_tree".into(), json!("collapsed"));
+        config.insert("ui_theme".into(), json!("light"));
+        config.insert("show_orientation_axis".into(), json!(true));
         config.insert("show_widgets".to_string(), Value::Bool(true));
-        config.insert(
-            "grid_color".to_string(),
-            json!([0.27, 0.27, 0.27]),
-        );
-        config.insert(
-            "grid_sub_color".to_string(),
-            json!([0.2, 0.2, 0.2]),
-        );
         config.insert("axes_length".to_string(), json!(0.2));
         config.insert("axes_radius".to_string(), json!(0.002));
-        config.insert("background".to_string(), json!([1.0, 1.0, 1.0]));
+        config.insert("performance_mode".into(), json!("balanced"));
         config
     }
 
@@ -291,6 +312,7 @@ impl Host {
             overlays: HashMap::new(),
             views: HashMap::new(),
             scenes: HashMap::new(),
+            environments: HashMap::new(),
             widgets: Widgets::default(),
             logs: Vec::with_capacity(LOG_BUFFER_LIMIT),  // P3-3: Pre-allocate log buffer
             log_seq: 0,
@@ -396,6 +418,7 @@ impl Host {
 
         Ok(SceneSnapshot {
             scene_id: scene_id.to_string(),
+            environment: self.environment(scene_id),
             objects: objects.into_iter().cloned().collect(),
             buffers,
             widgets: self.widgets.list(scene_id).into_iter().cloned().collect(),
@@ -434,6 +457,32 @@ impl Host {
         self.views.contains_key(view_id)
     }
 
+    // The object owns the immutable bundle. Capture packets hold their own
+    // frozen copy. No shared file namespace or independently usable asset IDs.
+    fn check_assets(&self, url: &str, files: &Value) -> Result<(), HostError> {
+        let bad = || HostError::new("ERR_INVALID_ARGS", "Invalid managed mesh or resource quota exceeded");
+        let map = files.as_object().ok_or_else(bad)?;
+        if !matches!(url, "model.stl" | "model.dae") || !map.contains_key(url) || map.len()>33 {
+            return Err(bad());
+        }
+        let mut total = 0;
+        for (name, value) in map {
+            if name != url && !name.split_once('.').is_some_and(|(stem, ext)|
+                stem.strip_prefix('t').is_some_and(|n| n.parse::<u8>().is_ok_and(|i|i<32)) &&
+                matches!(ext,"png"|"jpg"|"jpeg"|"webp")) { return Err(bad()); }
+            let bytes = value.as_str().filter(|v| !v.is_empty() && v.len()<=5592408).ok_or_else(bad)?;
+            let size = BASE64.decode(bytes).map_err(|_| bad())?.len();
+            total += size;
+            if size>4194304 || total>6291456 { return Err(bad()); }
+        }
+        let resident = self.objects.values().filter_map(|o| o.data.as_ref()?.get("managed")?.as_object())
+            .flat_map(|m|m.values()).filter_map(Value::as_str).map(str::len).sum::<usize>();
+        if resident + map.values().filter_map(Value::as_str).map(str::len).sum::<usize>() > 64*1024*1024 {
+            return Err(bad());
+        }
+        Ok(())
+    }
+
     pub fn view_snapshot(&self, view_id: &str) -> Value {
         let view = self.views.get(view_id);
         json!({
@@ -448,7 +497,7 @@ impl Host {
         })
     }
 
-    fn camera_view(&self, view_id: &str) -> Result<Value, HostError> {
+    pub(crate) fn camera_view(&self, view_id: &str) -> Result<Value, HostError> {
         let view = self.views.get(view_id)
             .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "View not found"))?;
         self.camera_state(view, false)
@@ -525,7 +574,7 @@ impl Host {
             "scene_id": scene_id, "view_id": view_id, "width": view.width, "height": view.height,
             "camera_view": self.camera_view(view_id)?, "view_config": view.view_config,
             "render_mode": view.render_mode,
-            "objects": objects, "widgets": self.widgets.list(scene_id),
+            "environment": self.environment(scene_id), "objects": objects, "widgets": self.widgets.list(scene_id),
             "overlays": self.overlays.values().filter(|overlay| overlay.view_id == view_id).collect::<Vec<_>>(),
         }))
     }
@@ -707,8 +756,7 @@ impl Host {
                     view.camera_controls.extend(controls.clone());
                 }
                 if let Some(config) = args.get("view_config") {
-                    let config = config.as_object().ok_or_else(|| HostError::new("ERR_INVALID_ARGS", "view_config must be an object"))?;
-                    view.view_config.extend(config.clone());
+                    view.view_config.extend(Self::view_delta(config)?);
                 }
                 self.ensure_scene(&scene_id);
                 if let Some(source_id) = args["capture_from"].as_str() {
@@ -797,6 +845,7 @@ impl Host {
                 }
                 self.scenes.remove(&scene_id);
                 self.widgets.destroy_scene(&scene_id);
+                self.environments.remove(&scene_id);
                 Ok(json!({}))
             }
             "destroy_view" => {
@@ -884,6 +933,18 @@ impl Host {
                 });
                 Ok(json!({ "views": views }))
             }
+            "get_environment" | "set_environment" => {
+                let id = self.require_string(args, "scene_id")?;
+                if !self.has_scene(&id) { return Err(HostError::new("ERR_NOT_FOUND","Scene not found")); }
+                let state = self.environment(&id);
+                if name == "get_environment" { return Ok(state); }
+                let next = crate::environment::update(&state, &args["patch"])?;
+                if let Some(handles) = args["patch"]["projections"].as_array() {
+                    for h in handles { self.check_loaded_mesh(&id,h.as_str().unwrap())?; }
+                }
+                self.environments.insert(id,next.clone());
+                Ok(next)
+            }
             "get_view_config" => {
                 let view_id = self.require_string(args, "view_id")?;
                 if let Some(view) = self.views.get(&view_id) {
@@ -892,7 +953,7 @@ impl Host {
                     Err(HostError::new("ERR_NOT_FOUND", format!("View not found: {}", view_id)))
                 }
             }
-            "get_capabilities" => Ok(json!({"camera_view_v2":true})),
+            "get_capabilities" => Ok(json!({"camera_view_v2":true,"managed_mesh_v1":true})),
             "get_camera_view" => {
                 let view_id = self.require_string(args, "view_id")?;
                 let view = self.views.get(&view_id)
@@ -1195,7 +1256,12 @@ impl Host {
                 let url = self.require_string(args, "url")?;
                 let color = self.get_optional_color(args, "color")?;
                 self.assert_color_range(color.as_ref(), "load_mesh.color")?;
-                self.add_scene_object(scene_id, "loaded_mesh", args, color, json!({"url": url}))
+                let mut data = json!({"url":url});
+                if let Some(files) = args.get("managed") {
+                    self.check_assets(&url, files)?;
+                    data["managed"] = files.clone();
+                }
+                self.add_scene_object(scene_id, "loaded_mesh", args, color, data)
             }
             "add_text_3d" => {
                 let scene_id = self.require_scene_id(args, name)?;
@@ -1378,6 +1444,9 @@ impl Host {
                     .get(&handle)
                     .ok_or_else(|| HostError::new("ERR_NOT_FOUND", format!("Object not found: {}", handle)))?
                     .clone();
+                if let Some(files) = source.data.as_ref().and_then(|d| d.get("managed")) {
+                    self.check_assets(source.data.as_ref().unwrap()["url"].as_str().unwrap_or_default(), files)?;
+                }
                 args["scene_id"] = json!(source.scene_id);
                 let new_handle = format!("h_{}", self.next_handle_id());
                 let mut cloned = source.clone();
@@ -1465,6 +1534,7 @@ impl Host {
                     // Clear vertex colors flag when converting to uniform color
                     if let Some(data) = &mut obj.data {
                         if let Some(data_obj) = data.as_object_mut() {
+                            data_obj.remove("alpha_override");
                             data_obj.remove("colors");
                             if let Some(chunks) = data_obj.get_mut("chunks").and_then(Value::as_array_mut) {
                                 for chunk in chunks {
@@ -1491,6 +1561,12 @@ impl Host {
 
                 let obj = self.objects.get_mut(&handle)
                     .ok_or_else(|| HostError::new("ERR_NOT_FOUND", "Object not found"))?;
+                // File material slots have no single RGB. Preserve absence of tint
+                // on clones, snapshot restoration and independent alpha writes.
+                if obj.object_type == "loaded_mesh" && obj.color.is_none() {
+                    obj.data.get_or_insert_with(|| json!({}))["alpha_override"] = json!(alpha);
+                    return Ok(json!({}));
+                }
                 let mut rgba = obj.color.take().unwrap_or_else(|| vec![1.0; 4]);
                 rgba.resize(4, 1.0);
                 rgba[3] = alpha;
@@ -1563,7 +1639,10 @@ impl Host {
                         return Ok(json!({ "has_vertex_colors": true }));
                     }
                 }
-                let mut rgba = obj.color.clone().unwrap_or_else(|| vec![1.0, 1.0, 1.0, 1.0]);
+                let mut rgba = obj.color.clone().unwrap_or_else(|| {
+                    let a = obj.data.as_ref().and_then(|v| v["alpha_override"].as_f64()).unwrap_or(1.0);
+                    vec![1.0, 1.0, 1.0, a]
+                });
                 if rgba.len() == 3 {
                     rgba.push(1.0);
                 }
@@ -1575,8 +1654,8 @@ impl Host {
                     .objects
                     .get(&handle)
                     .ok_or_else(|| HostError::new("ERR_NOT_FOUND", format!("Object not found: {}", handle)))?;
-                let alpha = obj.color.as_ref()
-                    .and_then(|c| if c.len() >= 4 { Some(c[3]) } else { None })
+                let alpha = obj.color.as_ref().and_then(|c| c.get(3).copied())
+                    .or_else(|| obj.data.as_ref()?.get("alpha_override")?.as_f64())
                     .unwrap_or(1.0);
                 Ok(json!({ "alpha": alpha }))
             }
@@ -1845,27 +1924,10 @@ impl Host {
                 Ok(json!({}))
             }
             "set_view_config" => {
+                let updates = Self::view_delta(&args["config"])?;
                 if let Some(view_id) = self.get_optional_string(args, "view_id") {
                     if let Some(view) = self.views.get_mut(&view_id) {
-                        if let Some(config) = args.get("config").and_then(|v| v.as_object()) {
-                            let mut updates = config.clone();
-                            if updates.contains_key("show_ground") && !updates.contains_key("show_grid") {
-                                if let Some(value) = updates.get("show_ground").cloned() {
-                                    updates.insert("show_grid".to_string(), value);
-                                }
-                            }
-                            if updates.contains_key("axes_size") && !updates.contains_key("axes_length") {
-                                if let Some(value) = updates.get("axes_size").cloned() {
-                                    updates.insert("axes_length".to_string(), value);
-                                }
-                            }
-                            for (key, value) in updates {
-                                if key == "axes_size" {
-                                    continue;
-                                }
-                                view.view_config.insert(key, value);
-                            }
-                        }
+                        view.view_config.extend(updates);
                     }
                 }
                 self.add_log(
@@ -1877,6 +1939,9 @@ impl Host {
                 Ok(json!({}))
             }
             "set_performance_mode" => {
+                let id = self.require_string(args,"view_id")?;
+                let delta = Self::view_delta(&json!({"performance_mode":args["mode"]}))?;
+                self.views.get_mut(&id).ok_or_else(||HostError::new("ERR_NOT_FOUND","View not found"))?.view_config.extend(delta);
                 self.add_log(
                     "debug",
                     "core",
@@ -2085,6 +2150,9 @@ impl Host {
                     stack.extend(children);
                 }
             }
+        }
+        for state in self.environments.values_mut() {
+            crate::environment::forget_removed(state, &removed);
         }
         let detached: Vec<_> = self.views.iter()
             .filter(|(_,view)| view.camera_mount.as_ref().is_some_and(|mount| removed.contains(&mount.frame)))

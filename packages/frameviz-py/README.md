@@ -1,5 +1,7 @@
 # FrameViz
 
+The 0.7.0 preview includes Timeline, URDF and Skeleton. Use your matching local wheel for this preview. The public command below applies to published releases.
+
 FrameViz brings interactive 3D visualization to Python scripts and IPython. Plot point clouds, meshes, coordinate frames and trajectories as you work.
 
 Leave your program running and connect from another terminal to inspect a pose or mark a point in the same scene. A coding agent can use the same Python API. FrameViz also works with C++ programs through a separate SDK.
@@ -17,19 +19,36 @@ Select an image or title to try the demo in your browser. No installation requir
 
 ## Install
 
-Use Python 3.9 or newer on Apple Silicon macOS or x86-64 Ubuntu 22.04 or 24.04.
+The Windows x64 preview still needs verification with its own desktop App and requires WebView2 Runtime. Use the matching local [Windows kit](https://github.com/qqfly/frameviz/blob/main/docs/INSTALLATION.md#windows-x64-preview).
+
+For the published package on Apple Silicon macOS or x86-64 Ubuntu 22.04 or 24.04, use Python 3.9 or newer.
 
 ```sh
 python -m pip install frameviz
 ```
 
-The wheel includes the Python SDK, local Host and browser Viewer. You can start offline after installation. `fv.open()` uses a matching desktop app if available. Otherwise it opens a browser or prints a private Viewer URL on headless Linux.
+The wheel includes the Python SDK, local Host and browser Viewer. You can start offline after installation. `fv.open()` uses a matching desktop app if available. Otherwise it opens a browser or stays manual on headless Linux. Use `viz.get_viewer_url()` privately.
 
-- **Optional native window:** run `python -m frameviz install-host` once to download and verify the matching desktop app ([offline setup](https://github.com/qqfly/frameviz/blob/main/docs/INSTALLATION.md#optional-desktop-app)).
+- **Optional native window on macOS and Ubuntu:** run `python -m frameviz install-host` once to download and verify the matching desktop app ([offline setup](https://github.com/qqfly/frameviz/blob/main/docs/INSTALLATION.md#optional-desktop-app)).
 - **C++ interop:** install the companion [C++ SDK](https://github.com/qqfly/frameviz/releases) to share the same Host and live scenes with Python.
 - **Upgrading from 0.5:** protocol 0.6 is incompatible with 0.5—upgrade the SDKs, Host, and Viewer together and rebuild C++ clients.
 
 Testing on Ubuntu hardware with a physical mouse and GPU is still pending.
+
+## Plot a trajectory with Tools
+
+From 0.7.0 the same installation includes Timeline, URDF and Skeleton. Basic plots can still use only `import frameviz as fv`. No ROS installation or robot runtime is required.
+
+```python
+from frameviz import tools as ft
+
+tl = ft.Timeline([0.0, 0.5, 2.0])
+tl.points("tip", [[0, 0, 0], [0.5, 0, 1], [1, 0, 0]])
+tl.curve("height", [0, 1, 0], unit="m")
+tl.show()
+```
+
+Select the peak to inspect the second sample at 0.5 s. For a robot, try the [offline two-link model](https://github.com/qqfly/frameviz/tree/main/examples/tools) with `ft.urdf` or pass parent-child pairs to `ft.skeleton`. FR3 and G1 model assets are separate.
 
 ## Start in Python or IPython
 

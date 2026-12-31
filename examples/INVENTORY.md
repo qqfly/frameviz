@@ -1,5 +1,9 @@
 # FrameViz 案例清单
 
+**36 对 / 36 pairs** · 28 SDK + [environment](../docs/ENVIRONMENT.md) + [5 离线与 2 组模型 / 5 offline and 2 model labs](tools/README.md). SDK trajectory_error uses a slider. Tools trajectory_error uses a chart and an event. Build them in separate directories. 滑块与曲线两例同名，请分目录编译。Apps 和 view_controls 另列。
+
+另有 [Tools 双语言示例（5 组离线、FR3 与 G1 两组需独立模型）](tools/README.md)，与基础绘图共用一次安装。原有 28 组 SDK 示例和 Vue、Apps 入口保持独立。
+
 28 个 SDK 案例各有 Python 和 C++ 入口。按[示例首页](README.md)准备运行环境，再选择想做的操作。
 
 | 案例 | Python | C++ | 观察步骤 |
@@ -55,3 +59,8 @@
 - 用两个 SDK 分别启动同一个 Vue 嵌入页，确认组件卸载、重新挂载后恢复原 View。滑条应用和六轴应用的两种后端均在浏览器中完成连接和滑条操作。
 - 定向回归覆盖拾取、双 View 刷新、控件、场景树、SO-101、截图和 HTML。使用新构建的 wheel 与安装到隔离前缀的 C++ SDK 复核了 C++ 输出。[C++ 输出回归](../tests/acceptance/test_cpp_capture.py)
 - 六段新 WebP 已在 Chrome 解码。图元总览、外观和 Vue 滑条沿用原媒体，出处见[采集记录](../docs/media/README.md)。
+
+## Additional entry points / 补充入口
+
+28 对之外，基础 environment 单独演示场景。另有 5 对离线 Tools 及 2 对模型实验，共 36 对。SDK 的 07_debugging/trajectory_error 用滑条，tools/trajectory_error 用曲线事件，分目录构建。另见 examples/python/view_controls.py 与 examples/cpp/view_controls.cpp，额外的 view_controls 不计入 36 对。
+Build the supplementary view_controls target with cmake --build basic --target view_controls. Supply a dedicated, authorized Host address as its only argument. Keep that address private. The Python variant uses local discovery. Neither requires Tools.

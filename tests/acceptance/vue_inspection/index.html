@@ -1,0 +1,22 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>FrameViz · opt-in inspection</title>
+<div id="app"></div>
+<script type="module">
+import { createApp, h, ref } from '../../../examples/apps/simple_slider/node_modules/vue/dist/vue.esm-bundler.js';
+import { FrameVizViewer } from '../../../examples/apps/simple_slider/node_modules/@frameviz/vue/dist/index.js';
+const query = new URLSearchParams(location.search);
+const revision = ref(0);
+window.loaded = 0;
+window.viewers = {};
+window.remount = () => revision.value++;
+createApp(() => h('main', { style: 'display:flex' }, ['first', 'second'].map((name,i) =>
+  h(FrameVizViewer, {
+    key: i ? revision.value : 'default', name, viewId: query.get(name),
+    locale:i?'en':'zh',uiTheme:i?'light':'dark',
+    inspection: i ? { tree:true, axis:true, pick:true, focus:false } : undefined,
+    onReady: core => window.viewers[name] = core,
+    onRegistered: () => window.loaded++, style: 'width:50%;height:640px;position:relative'
+  })
+))).mount('#app');
+</script>

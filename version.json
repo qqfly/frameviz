@@ -1,8 +1,8 @@
 {
-  "release_version": "0.6.0",
-  "protocol_version": "0.6.0",
-  "min_compatible_version": "0.6.0",
-  "release_status": "released",
+  "release_version": "0.7.0",
+  "protocol_version": "0.7.0",
+  "min_compatible_version": "0.7.0",
+  "release_status": "development",
   "copyright_holder": "qqfly",
   "license": "MIT",
   "project_id": "qqfly.frameviz"

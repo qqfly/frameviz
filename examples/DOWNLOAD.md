@@ -1,14 +1,22 @@
 # FrameViz 示例包 / Examples ZIP
 
+**本机先读 / Private kit** · [校验并安装 / Verify and install](../docs/INSTALLATION.md) → [按数据选例 / Find your example](README.md) → [换一行数据 / Edit a sample](tools/README.md).
+
+在解压根目录检查 source-manifest.json 的 documentation_ref 与本批源码树标识。验收时还需与独立批次表比对。The revision is local. Read the bundled docs here. A matching file name and a checksum list from the same mirror alone cannot prove this is the intended build.
+
+本机候选用同批 `FrameViz-0.7.0-examples.zip`，勿从公开站取同名文件。For this private build verify SHA256SUMS and use the local archive. Public links below apply to published versions only.
+
+另有 [5 组离线及 2 组独立模型 Tools 双语言示例](tools/README.md)，与基础绘图共用一次安装。原有 28 组 SDK 示例和 Vue、Apps 入口保持独立。
+
 从 [GitHub Release](https://github.com/qqfly/frameviz/releases) 下载配套示例 ZIP 和 `SHA256SUMS`。包里有配对的 Python／C++ 示例、CMake 和合成点云。从解压目录的根目录运行以下命令。[案例清单](INVENTORY.md)
 
 Download the matching examples ZIP and `SHA256SUMS` from the [GitHub Release](https://github.com/qqfly/frameviz/releases). The ZIP includes paired Python/C++ examples, CMake files and a sample point cloud. Run commands from the unpacked ZIP root. [Example index](INVENTORY.md)
 
 ## Python
 
-在 Apple 芯片 Mac 或 Ubuntu x86-64 的虚拟环境运行 `python -m pip install frameviz==0.6.0`，然后使用同一环境运行示例。Windows 使用[试用环境](../docs/INSTALLATION.md#windows-x64-trial)。
+在虚拟环境安装与示例同批的 Python wheel，再用同一环境运行示例。0.7.0 预览使用本地候选包。Windows 用户请看 [x64 离线安装](../docs/INSTALLATION.md#windows-x64-preview)。
 
-On Apple Silicon macOS or Ubuntu x86-64, run `python -m pip install frameviz==0.6.0` in your virtual environment and use that interpreter for the examples. On Windows use the [trial setup](../docs/INSTALLATION.md#windows-x64-trial).
+Install the matching wheel in a virtual environment and run examples with that interpreter. For the 0.7.0 preview use the local candidate wheel. See [Windows x64 offline setup](../docs/INSTALLATION.md#windows-x64-preview).
 
 ```sh
 python examples/python/01_basic_primitives/hello_world.py

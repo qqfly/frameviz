@@ -4,8 +4,9 @@ import { DEFAULT_PICK_CONFIG } from './PickingManager.js';
 /** One replay path for both standalone and embedded viewers. */
 export function applySceneSnapshot(core: FrameVizCore, snapshot: any): void {
   if (!core.acceptRevision(snapshot.revision)) return;
-  core.handleCommand('clear_scene', { scene_id: snapshot.scene_id });
+  core.clearForSnapshot(snapshot.binding_epoch);
   core.createScene(snapshot.scene_id);
+  if (snapshot.environment) core.handleCommand('set_environment', {}, snapshot.environment);
   for (const [bufferId, info] of Object.entries(snapshot.buffers ?? {}) as Array<[string, any]>) {
     core.handleCommand('create_buffer', info, { buffer_id: bufferId });
     if (info.data_base64 !== undefined) {
@@ -14,7 +15,7 @@ export function applySceneSnapshot(core: FrameVizCore, snapshot: any): void {
   }
   for (const object of snapshot.objects ?? []) restoreSceneObject(core, object);
   core.restoreWidgets(snapshot.widgets ?? []);
-  if (snapshot.view_config) core.handleCommand('set_view_config', { config: snapshot.view_config });
+  if (snapshot.view_config) core.handleCommand('set_view_config', { config: snapshot.view_config, snapshot: true });
   if (snapshot.camera_controls) core.handleCommand('set_camera_controls', snapshot.camera_controls);
   if (snapshot.camera_view) core.handleCommand('set_camera_view', { camera_view: snapshot.camera_view });
   else if (snapshot.camera_pose) core.handleCommand('set_camera_pose', snapshot.camera_pose);
@@ -40,10 +41,11 @@ export function restoreSceneObject(core: FrameVizCore, object: any): void {
   const command = commands[object.object_type];
   if (!command) return;
   const pose = object.pose && { ...object.pose, scale: object.geometry_scale ?? object.pose.scale };
-  const args = { ...object.data, scene_id: object.scene_id, parent: object.parent, pose,
+  const args = { ...object.data, name: object.name, scene_id: object.scene_id, parent: object.parent, pose,
     pos: object.pose?.pos, color: object.color ?? object.data?.color, group_id: object.group_id };
   core.handleCommand(command, args, { handle: object.handle, data_seq: object.data_seq });
   if (pose) core.handleCommand('set_transform', { handle: object.handle, pose });
-  if (object.color) core.handleCommand('set_alpha', { handle: object.handle, alpha: object.color[3] ?? 1 });
+  const alpha = object.color ? object.color[3] ?? 1 : object.data?.alpha_override;
+  if (alpha !== undefined) core.handleCommand('set_alpha', { handle: object.handle, alpha });
   core.handleCommand('set_visible', { handle: object.handle, visible: object.visible });
 }

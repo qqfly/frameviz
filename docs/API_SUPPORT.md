@@ -95,3 +95,5 @@ This table records command-name literals in the implementation. Presence does no
 | `update_text_2d` | present | present | present | not directly referenced |
 | `update_text_3d` | present | present | present | present |
 | `upload_buffer_chunk` | present | not directly referenced | present | not directly referenced |
+
+[Viewer settings](VIEWER_INSPECTION.md) · [查看端配置](VIEWER_INSPECTION.zh-CN.md) · Python `set_view_config` / C++ `setViewConfig` / `InitialViewOptions::view_config`

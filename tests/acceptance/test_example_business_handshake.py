@@ -39,9 +39,7 @@ def test_python_example_selects_business_protocol_and_retains_auth(example, monk
     else:
         monkeypatch.setattr(module, "WS_PORT", port)
         monkeypatch.setattr(module, "parse_args", lambda: argparse.Namespace(path=None))
-        monkeypatch.setattr(module, "_get_mesh_base_urls", lambda path: ("http://127.0.0.1/visual", "http://127.0.0.1/collision", None))
-        monkeypatch.setattr(module, "_maybe_start_asset_server", lambda: None)
-        monkeypatch.setattr(module, "_wait_asset_server_ready", lambda: None)
+        monkeypatch.setattr(module, "_model_dirs", lambda path: ("visual", "collision"))
         start = module.main
 
     async def scenario():

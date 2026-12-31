@@ -42,7 +42,8 @@ std::string reason(Vec3 point, bool filled) {
 }
 
 void build(Viz &viz) {
-    viz.setViewConfig({{"show_grid", false}, {"show_axes", false}});
+    viz.setEnvironment("minimal");
+    viz.setViewConfig({{"show_axes", false}});
     CameraViewOptions camera;
     camera.look_at = CameraPose{{1.65f,-3.3f,2.1f}, {0.05f,0,0.43f}, {0,0,1}};
     viz.setCameraView(camera);

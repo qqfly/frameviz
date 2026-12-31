@@ -444,7 +444,7 @@ fn main() {
             });
 
             let menu = tauri::menu::Menu::default(app.handle())?;
-            let guide = tauri::menu::MenuItem::with_id(app.handle(), "show_welcome", "使用指南", true, None::<&str>)?;
+            let guide = tauri::menu::MenuItem::with_id(app.handle(), "show_welcome", if frameviz_server::language::chinese() { "使用指南" } else { "User guide" }, true, None::<&str>)?;
             if let Some(item) = menu.get(tauri::menu::HELP_SUBMENU_ID) {
                 if let Some(help) = item.as_submenu() { help.append(&guide)?; }
             } else {

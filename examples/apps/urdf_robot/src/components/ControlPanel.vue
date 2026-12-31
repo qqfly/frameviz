@@ -1,15 +1,15 @@
 <template>
   <div class="control-panel">
-    <h2>Controls</h2>
+    <h2>{{ t('122') }}</h2>
     
     <div class="section">
-      <h3>Joint Control</h3>
+      <h3>{{ t('132a') }}</h3>
       <div class="slider-group" v-for="i in 6" :key="i">
         <label>J{{ i }}</label>
         <input 
           type="range" 
-          :min="-180" 
-          :max="180" 
+          :min="limits[i-1][0]" 
+          :max="limits[i-1][1]" 
           v-model.number="joints[i-1]"
           @input="onJointChange"
         />
@@ -18,21 +18,17 @@
     </div>
     
     <div class="section">
-      <h3>Actions</h3>
+      <h3>{{ t('132b') }}</h3>
       <button @click="emit('command', { name: 'home', args: {} })">
-        🏠 Home
-      </button>
-      <button @click="emit('command', { name: 'start_welding', args: {} })">
-        ⚡ Start Welding
-      </button>
-      <button @click="emit('command', { name: 'stop', args: {} })">
-        ⏹ Stop
+        {{ t('133') }}
       </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
+import { messages } from '@frameviz/vue'
+const t=messages()
 import { ref, watch } from 'vue'
 
 const props = defineProps<{
@@ -43,6 +39,8 @@ const emit = defineEmits<{
   (e: 'command', cmd: { name: string; args: Record<string, any> }): void
 }>()
 
+// Whole degrees inside each sample joint limit.
+const limits = [[-169,169],[-99,130],[-200,70],[-269,269],[-130,130],[-359,359]]
 const joints = ref([0, 0, 0, 0, 0, 0])
 
 // Watch for external joint position updates (e.g., from backend)
@@ -83,7 +81,7 @@ function onJointChange() {
   margin: 0 0 12px 0;
   font-size: 14px;
   font-weight: 400;
-  color: #888;
+  color: #b5c5d7;
 }
 
 .slider-group {
@@ -96,12 +94,12 @@ function onJointChange() {
 
 .slider-group label {
   font-size: 12px;
-  color: #888;
+  color: #b5c5d7;
 }
 
 .slider-group input[type="range"] {
   width: 100%;
-  accent-color: #e94560;
+  accent-color: #75e2d2;
 }
 
 .slider-group span {
@@ -114,8 +112,8 @@ button {
   width: 100%;
   padding: 10px;
   margin-bottom: 8px;
-  background: #0f3460;
-  border: 1px solid #16213e;
+  background: #14554f;
+  border: 1px solid #24303c;
   border-radius: 6px;
   color: #eee;
   font-size: 14px;
@@ -124,6 +122,6 @@ button {
 }
 
 button:hover {
-  background: #1a4f8b;
+  background: #17685f;
 }
 </style>

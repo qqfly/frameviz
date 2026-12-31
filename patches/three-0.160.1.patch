@@ -1,0 +1,12 @@
+diff --git a/examples/jsm/controls/OrbitControls.js b/examples/jsm/controls/OrbitControls.js
+--- a/examples/jsm/controls/OrbitControls.js
++++ b/examples/jsm/controls/OrbitControls.js
+@@ -411,4 +411,8 @@
+ 		this.dispose = function () {
+ 
++			// Detach the document listeners even when disposal happens with Ctrl held.
++			document.removeEventListener( 'keydown', interceptControlDown, true );
++			document.removeEventListener( 'keyup', interceptControlUp, true );
++
+ 			scope.domElement.removeEventListener( 'contextmenu', onContextMenu );
+ 

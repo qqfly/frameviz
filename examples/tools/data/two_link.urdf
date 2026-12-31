@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<robot name="two_link">
+  <link name="base">
+    <visual>
+      <geometry><cylinder radius="0.075" length="0.05"/></geometry>
+      <material name="base"><color rgba="0.21 0.32 0.46 1"/></material>
+    </visual>
+  </link>
+  <link name="upper">
+    <visual>
+      <origin xyz="0.2 0 0"/>
+      <geometry><box size="0.4 0.069 0.046"/></geometry>
+      <material name="blue"><color rgba="0.05 0.46 0.79 1"/></material>
+    </visual>
+  </link>
+  <link name="lower">
+    <visual>
+      <geometry><cylinder radius="0.044" length="0.066"/></geometry>
+      <material name="hub"><color rgba=".15 .23 .32 1"/></material>
+    </visual>
+    <visual>
+      <origin xyz="0 0 .034"/>
+      <geometry><cylinder radius=".022" length=".004"/></geometry>
+      <material name="cap"><color rgba=".8 .87 .92 1"/></material>
+    </visual>
+    <visual>
+      <origin xyz="0.15 0 0"/>
+      <geometry><box size="0.3 0.054 0.038"/></geometry>
+      <material name="orange"><color rgba="1 0.45 0.12 1"/></material>
+    </visual>
+  </link>
+  <link name="tool0">
+    <visual><geometry><sphere radius="0.026"/></geometry></visual>
+  </link>
+  <joint name="shoulder" type="revolute">
+    <parent link="base"/><child link="upper"/><axis xyz="0 0 1"/>
+    <limit lower="-3.14" upper="3.14" velocity="2" effort="1"/>
+  </joint>
+  <joint name="elbow" type="continuous">
+    <parent link="upper"/><child link="lower"/><origin xyz="0.4 0 0"/><axis xyz="0 0 1"/>
+  </joint>
+  <joint name="tip" type="fixed">
+    <parent link="lower"/><child link="tool0"/><origin xyz="0.3 0 0"/>
+  </joint>
+</robot>

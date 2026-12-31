@@ -3,6 +3,7 @@ import { ColladaLoader } from "three/examples/jsm/loaders/ColladaLoader.js";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 
 export interface MeshLoadOptions {
+  managed?: Record<string, string>;
   color?: [number, number, number];
 }
 
@@ -14,6 +15,20 @@ export class MeshLoader {
       return Promise.reject(new Error(`Unsupported mesh format: ${ext}`));
     }
     const manager = new THREE.LoadingManager();
+    // Resolve inside this immutable object only. Never fall back to a network path.
+    const blobs = new Map<string, string>();
+    const files = options.managed;
+    if (files) manager.setURLModifier(path => {
+      const key = path.replace(/^\.\//, "");
+      if (!Object.prototype.hasOwnProperty.call(files, key)) throw new Error("Unknown model dependency");
+      if (!blobs.has(key)) {
+        const bytes = Uint8Array.from(atob(files[key]), c => c.charCodeAt(0));
+        const type = /\.jpe?g$/.test(key) ? "image/jpeg" : key.endsWith(".png") ? "image/png"
+          : key.endsWith(".webp") ? "image/webp" : "application/octet-stream";
+        blobs.set(key, URL.createObjectURL(new Blob([bytes], { type })));
+      }
+      return blobs.get(key)!;
+    });
     const resources = new Promise<void>((resolve, reject) => {
       manager.onLoad = resolve;
       manager.onError = () => reject(new Error("A model resource failed to load"));
@@ -25,8 +40,12 @@ export class MeshLoader {
     manager.itemStart(parse);
     const model = ext === "dae" ? this.loadCollada(url, options, manager)
                                : this.loadStl(url, options, manager);
-    const [object] = await Promise.all([model.finally(() => manager.itemEnd(parse)), resources]);
-    return object;
+    try {
+      const [object] = await Promise.all([model.finally(() => manager.itemEnd(parse)), resources]);
+      return object;
+    } finally {
+      blobs.forEach(value => URL.revokeObjectURL(value));
+    }
   }
 
   private loadCollada(url: string, options: MeshLoadOptions,
@@ -97,7 +116,9 @@ export class MeshLoader {
             color: new THREE.Color(c[0], c[1], c[2]),
             flatShading: true,
           });
-          resolve(new THREE.Mesh(geometry, material));
+          const obj = new THREE.Mesh(geometry, material);
+          obj.userData.facetSurface = true;
+          resolve(obj);
         },
         undefined,
         (err) => reject(err ?? new Error(`Failed to load STL: ${url}`))

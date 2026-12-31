@@ -195,6 +195,7 @@ class SimpleSliderBackend:
 
         try:
             self.viz.clear()
+            self.viz.set_camera_view(eye=[5, -6, 5], target=[0, 0, .3], up=[0, 0, 1])
             self.viz.add_axes(length=1.0)
             self.viz.add_plane(
                 width=6.0,

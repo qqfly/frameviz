@@ -1,6 +1,29 @@
 # Installation
 
+**0.7.0 本机预览 · Private Mac kit** · Apple Silicon, macOS 14+ and CPython 3.14 for the supplied NumPy wheel. Use the matching Host. Keep 0.6 in another environment.
+
+0.7.0 一次安装包含基础绘图、Timeline、URDF 和 Skeleton。发布后只需 `pip install frameviz`。预览阶段请在空目录中核对同批文件和校验表，再按下方安装。即使旧版预览也标为 0.7.0，仍应新建环境。完整发行目录把 `--find-links .` 换成 `--find-links wheelhouse`。
+
+Use a fresh environment and the verified files below for this private preview. The same wheel provides drawing and tools. If you have a complete distribution directory, replace `--find-links .` with `--find-links wheelhouse`. Use the public command only after release.
+
+~~~sh
+shasum -a 256 -c SHA256SUMS
+python3.14 -m venv .venv
+source .venv/bin/activate
+python -m pip install --no-index --find-links . frameviz==0.7.0
+python -c "import frameviz as fv; from frameviz import tools as ft; print(fv.__version__, ft.Timeline)"
+unzip FrameViz-0.7.0-examples.zip -d lessons
+~~~
+
+[双语言练习 / Start with a plot](../examples/tools/README.md) · [完整发行目录和 C++ / Complete kit and C++](../docs/CANDIDATE.md)
+
+[0.7.0 本地安装、曲线回放与迁移 · Private kit, Tools and migration](../docs/CANDIDATE.md) · Unreleased. Use the local kit first. Public installation commands apply to released versions only.
+
+[Remote development and sharing](REMOTE.md) · [远程开发与分享](REMOTE.zh-CN.md)
+
 ## Python on macOS and Ubuntu
+
+### Published 0.6.0 only
 
 FrameViz 0.6.0 supports Python 3.9 or newer on Apple Silicon macOS and Ubuntu 22.04/24.04 x86-64. Install from [PyPI](https://pypi.org/project/frameviz/0.6.0/) or download the matching platform wheel from [GitHub Releases](https://github.com/qqfly/frameviz/releases/tag/v0.6.0).
 
@@ -12,13 +35,13 @@ python3 -m venv .venv
 .venv/bin/python -c 'import frameviz as fv; viz = fv.open(); viz.add_box(); viz.keep_running()'
 ```
 
-The wheel contains the local Host and browser Viewer. By default, `fv.open()` opens a native window if a desktop App from the same FrameViz release is available. Otherwise it warns with the install or update command and opens the browser. On a headless machine it prints a private Viewer link. Once installed, the wheel can start the browser workflow offline.
+The wheel contains the local Host and browser Viewer. By default, `fv.open()` opens a native window if a desktop App from the same FrameViz release is available. Otherwise it warns with the install or update command and opens the browser. On a headless machine use `viz.get_viewer_url()` privately. Once installed, the wheel can start the browser workflow offline.
 
 | Option | Behavior |
 | --- | --- |
 | Omit `window_mode` | Prefer a matching desktop App, or open the browser. |
 | `window_mode=0` | Create the View without opening a window. |
-| `window_mode=1` | Open the browser, or print its link on a headless machine. |
+| `window_mode=1` | Open the browser, or stay manual without a desktop. |
 | `window_mode=2` | Try a protocol-compatible desktop App, then fall back to the browser. |
 
 Press Ctrl+C to finish the standalone script. For interactive Python, run `viz.close()` when finished. Remote connections use the supplied endpoint.
@@ -49,6 +72,10 @@ When downloading, `install-host` reports progress on stderr and confirms the arc
 
 ## C++ SDK
 
+For 0.7.0, extract the [single SDK](CANDIDATE.md) for your platform once. Use `find_package(frameviz CONFIG REQUIRED)` and `frameviz::cpp` for basic drawing. For playback request `COMPONENTS timeline` and link `frameviz::timeline`. The other components are `skeleton` and `urdf`. Only URDF needs XML. See the [component examples](../packages/frameviz-tools/README.md).
+
+### Previous release (0.6.0)
+
 From the [matching release](https://github.com/qqfly/frameviz/releases), download `FrameViz-0.6.0-cpp-sdk-macos-arm64.tar.gz` or `FrameViz-0.6.0-cpp-sdk-linux-x86_64.tar.gz`. Check the archive against `SHA256SUMS` before extracting it. It contains the CMake package, headers, libraries and a matching standalone Host.
 
 Run `./install-runtime.sh` from the SDK directory to install its Host for your user. If you already have a compatible FrameViz App or have started the bundled Python Host from the same release, C++ can reuse that runtime. Set `CMAKE_PREFIX_PATH` to the extracted SDK directory and link `frameviz::cpp` via `find_package(frameviz CONFIG REQUIRED)`.
@@ -68,7 +95,7 @@ Prepare the Viewer as shown in [Build from source](../README.md#build-from-sourc
 
 The GitHub Release also offers an Ubuntu `.deb`. An SDK built locally can use an installed runtime as documented below.
 
-C++ source installation:
+The full C++ source build needs CMake 3.18+, a C++17 compiler and LibXml2 development files (libxml2-dev on Ubuntu). For a core-only source build use `-DFRAMEVIZ_BUILD_TOOLS=OFF`. SDK consumers can use the same complete archive without linking any Tools components.
 
 ```sh
 cmake -S packages/frameviz-cpp -B .cache/cpp-release \
@@ -90,7 +117,7 @@ One Host owns each state directory. To run multiple Hosts, give every process an
 
 `fv.open()` first authenticates a compatible running runtime. Only a missing local service may trigger startup; an incompatible version or a rejected token is reported without launching a replacement. Automatic startup checks known installations and source builds for compatible versions. An older installed App is skipped when a compatible candidate is available. An explicit `FRAMEVIZ_HOST_PATH` or `FRAMEVIZ_TAURI_APP` reports incompatibility for that runtime. Explicit WebSocket targets retain the requested endpoint.
 
-On Linux without `DISPLAY` or `WAYLAND_DISPLAY`, the standalone executable is preferred. Its installed locations are `/usr/bin/frameviz-server`, `/usr/local/bin/frameviz-server`, and `~/.local/bin/frameviz-server`; arbitrary `PATH` entries remain excluded. With no display, `fv.open()` prints a private browser link and returns the scene context. With a desktop it prefers Tauri and uses a browser if a window cannot be opened. The Viewer address is read after startup, including automatically assigned ports.
+On Linux without `DISPLAY` or `WAYLAND_DISPLAY`, the standalone executable is preferred. Its installed locations are `/usr/bin/frameviz-server`, `/usr/local/bin/frameviz-server`, and `~/.local/bin/frameviz-server`; arbitrary `PATH` entries remain excluded. With no display, `fv.open()` returns the scene context. With a desktop it prefers Tauri and uses a browser if a window cannot be opened. The Viewer address is read after startup, including automatically assigned ports.
 
 The SDK leaves externally started runtimes under external management. A runtime started by the SDK stays alive while its launcher is running or any client is connected. After the launcher exits and the final client disconnects, the runtime discards its in-memory scenes and exits.
 
@@ -112,7 +139,27 @@ This describes the discovery contract, not a claim that a particular Ubuntu inst
 
 Apple Silicon native preview installation, signing status, paired SDKs and source reproduction are documented in [MACOS.md](MACOS.md).
 
-## Windows x64 trial
+## Windows x64 preview
+
+The planned Windows preview (unverified) requires the native App, WebView2 loader and standalone Host. The Microsoft Edge WebView2 Runtime must be available on the machine. Use a local desktop session with x64 Python. No separate FrameViz MSI or runtime path override is needed for this wheel.
+
+For the **offline test kit**, unzip the full kit, open PowerShell at its root and use standard CPython 3.14 x64 to match the bundled dependency wheels. Finish your old FrameViz sessions first.
+
+```powershell
+py -3.14 -m venv .venv
+$Py = ".\.venv\Scripts\python.exe"
+& $Py -m pip install --no-index --find-links ".\验证\wheelhouse" frameviz==0.7.0
+& $Py -m pip check
+& $Py -c "import frameviz as fv; v = fv.open(); v.add_box(); v.keep_running()"
+```
+
+Expect a standalone FrameViz window. If the desktop environment or runtime is unavailable, record any warning and whether a browser opened. You can request a browser with `fv.open(window_mode=fv.WindowMode.Browser)`. A remote SSH session cannot demonstrate a local desktop launch. [Remote development](REMOTE.md) explains how to keep the Host on the workstation.
+
+The two packaged Vue applications in the test kit use their own Tauri windows and bundled backends. They can run independently of the Python wheel. Keep their model directories beside the executables.
+
+### Earlier 0.6.0 Windows trial
+
+The following steps apply only to the earlier universal wheel and separate trial installer.
 
 Install the matching Windows App and use a desktop PowerShell session. The x64 trial needs Microsoft Edge WebView2 Runtime. Open the directory with the prebuilt examples and run `.\hello_world.exe` or `.\scene_slider.exe`. The C++ SDK can start the installed App. Use Ctrl+C in the example's PowerShell to close its Viewer.
 
@@ -161,7 +208,7 @@ The standalone `frameviz-server` binary serves the bundled Viewer without Tauri,
 ./frameviz-server --ws-port 9527 --http-port 8080
 ```
 
-With no HTTP port argument it chooses a free port. The original positional WebSocket port (`./frameviz-server 9527`) is still accepted. The printed Viewer URL includes the WebSocket port and a temporary authentication token in its `#token=...` fragment. Keep the complete link private; the token is not sent as an HTTP query parameter. The current user's discovery file contains both ports so local Python clients can find them automatically. Startup fails if a requested port cannot be bound or the standalone Host cannot write its discovery file.
+With no HTTP port argument it chooses a free port. The original positional WebSocket port (`./frameviz-server 9527`) is still accepted. The URL from `viz.get_viewer_url()` or `viz->getViewerUrl()` includes the WebSocket port and a temporary authentication token in its `#token=...` fragment. Keep the complete link private; the token is not sent as an HTTP query parameter. The current user's discovery file contains both ports so local Python clients can find them automatically. Startup fails if a requested port cannot be bound or the standalone Host cannot write its discovery file.
 
 For a remote machine, keep the default loopback binding and forward **both** ports:
 
@@ -169,7 +216,7 @@ For a remote machine, keep the default loopback binding and forward **both** por
 ssh -N -L 8080:127.0.0.1:8080 -L 9527:127.0.0.1:9527 user@remote-machine
 ```
 
-Open the Host's printed URL on your local machine. If you choose different local ports, change the URL's HTTP port and `ws_port` query value to the forwarded local ports. No public network listener is enabled. A link without a valid token cannot read the scene or send commands.
+Open the SDK's private URL on your local machine. If you choose different local ports, change the URL's HTTP port and `ws_port` query value to the forwarded local ports. No public network listener is enabled. A link without a valid token cannot read the scene or send commands.
 
 To build the standalone executable from source, prepare its embedded Viewer first:
 

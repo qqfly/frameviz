@@ -38,7 +38,8 @@ def test_offline_static_and_animation_embed_and_use_real_pointer(tree_viz, model
     from playwright.sync_api import expect, sync_playwright
 
     viz, info = tree_viz
-    viz.set_view_config(show_axes=False, background="white")
+    viz.set_environment("minimal")
+    viz.set_view_config(show_axes=False)
     viz.set_camera_view(eye=[3, -4, 3], target=[0, 0, 0], fov=42)
     parent = viz.add_node(name="root")
     box = viz.add_box(parent=parent, size=[.7, .5, .4], color="red", position=[-.8, 0, 0])
@@ -93,7 +94,7 @@ def test_offline_static_and_animation_embed_and_use_real_pointer(tree_viz, model
             frame = page.frame_locator("iframe")
             play = frame.get_by_role("button", name="Play", exact=True)
             expect(play).to_be_visible()
-            seek = frame.get_by_role("slider", name="Animation progress")
+            seek = frame.get_by_role("slider", name="Playback position")
             canvas = frame.locator("canvas")
             start = canvas.screenshot()
             seek.press("End")
@@ -102,6 +103,7 @@ def test_offline_static_and_animation_embed_and_use_real_pointer(tree_viz, model
             play.click()
             pause = frame.get_by_role("button", name="Pause", exact=True)
             expect(pause).to_be_visible()
+            expect(seek).not_to_have_value("0")
             bounds = canvas.bounding_box()
             x0, y0 = bounds["x"] + 300, bounds["y"] + 200
             page.mouse.move(x0, y0)
