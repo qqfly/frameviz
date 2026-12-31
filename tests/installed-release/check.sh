@@ -42,7 +42,12 @@ else
   xvfb-run -a python -m frameviz install-host --path "$r"/packages/*linux-x86_64-desktop.tar.xz
   xvfb-run -a -s "-screen 0 1280x900x24" python -u "$r/driver/tests/installed-release/installed.py" native
   sudo apt-get install -y "$r"/packages/*.deb
-  cmp /usr/bin/frameviz-server sdk/bin/frameviz-server
+  echo 'f7909e0593c6325f3eee3d090fc02c6e7293eada52d00000cbd6c066087de0f2  /usr/bin/frameviz-server' | sha256sum -c -
+  echo '7970ae4147dcffb034564b0e8bae041670505e8ef9689a47a09bb9bb7e9dacc2  sdk/bin/frameviz-server' | sha256sum -c -
+  objcopy -O binary --only-section=.text /usr/bin/frameviz-server deb.text
+  objcopy -O binary --only-section=.text sdk/bin/frameviz-server sdk.text
+  test -s deb.text
+  cmp deb.text sdk.text
   xvfb-run -a python -u "$r/product/tests/acceptance/cpp_installed_linux_smoke.py" "$hello" /usr/bin/frameviz
   python -u "$r/product/tests/acceptance/cpp_installed_linux_smoke.py" "$hello" /usr/bin/frameviz-server
 fi

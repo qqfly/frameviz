@@ -1,7 +1,7 @@
 name: Installed release verification
 on:
   push:
-    branches: ['ci/0.7.0-verify']
+    branches: ['ci/0.7.0-win-verify']
 permissions:
   actions: read
   contents: write
@@ -11,33 +11,6 @@ env:
   PYTHONUTF8: '1'
   PYTHONUNBUFFERED: '1'
 jobs:
-  apple:
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          path: driver
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.PRODUCT }}
-          path: product
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Fetch hash-pinned release inputs from the draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: python driver/tests/installed-release/get.py macos examples.zip
-
-      - run: bash driver/tests/installed-release/check.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: apple-window
-          path: ${{ runner.temp }}/logs/view-*.png
   ubuntu:
     strategy:
       fail-fast: false
@@ -73,3 +46,67 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y xvfb xdotool libxml2-dev zlib1g-dev libwebkit2gtk-4.1-0
           bash driver/tests/installed-release/check.sh
+
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 28
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.PRODUCT }}
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Fetch hash-pinned release inputs from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python driver/tests/installed-release/get.py examples.zip
+
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53029676040
+          name: msi
+          path: kit/
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 53029378326
+          name: sdk-windows-2025
+          path: kit/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10.27.0'
+      - name: Build comparison Viewer
+        working-directory: product
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm --filter @frameviz/protocol build
+          pnpm --filter @frameviz/core build
+          pnpm --filter @frameviz/web-viewer build
+      - name: Clean install and compilation
+        id: win
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install playwright psutil
+          python -m playwright install --only-shell chromium
+          vcpkg install "libxml2[core]:x64-windows" zlib:x64-windows --disable-metrics
+          python driver/tests/installed-release/windows.py install
+      - if: "!cancelled() && steps.win.outcome == 'success'"
+        run: python driver/tests/installed-release/windows.py browser
+      - if: "!cancelled() && steps.win.outcome == 'success'"
+        run: python driver/tests/installed-release/windows.py native
+      - if: "!cancelled() && steps.win.outcome == 'success'"
+        run: python driver/tests/installed-release/windows.py cold
+      - if: "!cancelled() && steps.win.outcome == 'success'"
+        run: python driver/tests/installed-release/windows.py uninstall
