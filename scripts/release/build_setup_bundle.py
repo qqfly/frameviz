@@ -8,13 +8,17 @@ def main():
     p.add_argument('version');p.add_argument('input',type=pathlib.Path);p.add_argument('output',type=pathlib.Path,nargs='?',default=pathlib.Path('release-final'))
     a=p.parse_args()
     if not re.fullmatch(r'v?\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?',a.version): p.error('Invalid version')
-    if a.version.lstrip('v').split('-')[0] != json.loads((ROOT/'version.json').read_text())['protocol_version']: p.error('Version does not match version.json')
+    if a.version.lstrip('v') != json.loads((ROOT/'version.json').read_text())['release_version']: p.error('Version does not match version.json')
     candidates=[f for f in a.input.rglob('*') if f.is_file() and not f.is_symlink()]
     a.output.mkdir(parents=True,exist_ok=True); created=[]
-    for platform, patterns in [('macOS-arm64',('FrameViz*.dmg','frameviz*.dmg','FrameViz*.app.tar.gz','*cpp-sdk*macos*.tar.gz')),('Linux-x64',('*frameviz*.deb','*FrameViz*.deb','*cpp-sdk*linux*x64*.tar.gz'))]:
+    for platform, wheel, patterns in [
+        ('macOS-arm64', '*macosx_*_arm64.whl', ('FrameViz*.dmg','frameviz*.dmg','FrameViz*.app.tar.gz','*cpp-sdk*macos*.tar.gz')),
+        ('Linux-x64', '*linux*x86_64.whl', ('*frameviz*amd64.deb','*FrameViz*amd64.deb','*cpp-sdk*linux*x64*.tar.gz','*cpp-sdk*linux*x86_64*.tar.gz')),
+        ('Linux-arm64', '*linux*aarch64.whl', ('*cpp-sdk-linux-arm64.tar.gz','*-linux-arm64-standalone.tar.xz')),
+    ]:
         selected=[f for f in candidates if any(f.match(pattern) for pattern in patterns)]
         if not selected: continue
-        selected += [f for f in candidates if f.match('*.whl')]
+        selected += [f for f in candidates if f.match(wheel)]
         names=[f.name for f in selected]
         if len(names)!=len(set(names)): raise ValueError('Ambiguous duplicate artifact names')
         output=a.output/f'FrameViz-{a.version}-{platform}-bundle.tar.gz'

@@ -1,6 +1,10 @@
-# FrameViz 0.7.0 · Python 安装与分发
+# FrameViz 0.7.1 · Python 安装与分发
 
-在新环境执行 `pip install frameviz`。如需复现本版示例，指定 `frameviz==0.7.0`。基础绘图使用 `import frameviz as fv`，上层工具使用 `from frameviz import tools as ft`。同一个 wheel 包含 Timeline 页面、独立 Host 和浏览器 Viewer。[安装、离线使用与升级](INSTALLATION.md)
+[Ubuntu ARM64](UBUNTU_ARM64.md) 是 0.7.1 的新增平台。22.04 和 24.04 使用独立 Host、浏览器 Viewer 和完整 C++ SDK，可通过 SSH 查看。此架构不提供原生桌面应用。
+
+[Ubuntu ARM64](UBUNTU_ARM64.md) is supported on 22.04 and 24.04 starting with 0.7.1. The standalone Host serves a browser Viewer over SSH. This package has no ARM Linux desktop app.
+
+在新环境执行 `pip install frameviz`。如需复现本版示例，指定 `frameviz==0.7.1`。基础绘图使用 `import frameviz as fv`，上层工具使用 `from frameviz import tools as ft`。同一个 wheel 包含 Timeline 页面、独立 Host 和浏览器 Viewer。[安装、离线使用与升级](INSTALLATION.md)
 
 Use a fresh environment and install FrameViz once. The same wheel includes the built-in tools. Select a wheel matching the target machine. Robot models, a desktop app and the Chromium environment for export are separate. See the [robot labs](../examples/tools/README.md) for local model preparation.
 

@@ -5,7 +5,7 @@
     "cpp": "cpp/timeline_points/main.cpp",
     "data": [],
     "dependencies": [
-      "frameviz==0.7.0"
+      "frameviz==0.7.1"
     ],
     "targets": [
       "frameviz::timeline"
@@ -18,7 +18,7 @@
     "cpp": "cpp/timeline_callback/main.cpp",
     "data": [],
     "dependencies": [
-      "frameviz==0.7.0"
+      "frameviz==0.7.1"
     ],
     "targets": [
       "frameviz::timeline"
@@ -31,7 +31,7 @@
     "cpp": "cpp/trajectory_error/main.cpp",
     "data": [],
     "dependencies": [
-      "frameviz==0.7.0"
+      "frameviz==0.7.1"
     ],
     "targets": [
       "frameviz::timeline"
@@ -46,7 +46,7 @@
       "data/two_link.urdf"
     ],
     "dependencies": [
-      "frameviz==0.7.0"
+      "frameviz==0.7.1"
     ],
     "targets": [
       "frameviz::urdf"
@@ -62,7 +62,7 @@
       "data/arm_motion.csv"
     ],
     "dependencies": [
-      "frameviz==0.7.0"
+      "frameviz==0.7.1"
     ],
     "targets": [
       "frameviz::timeline",
@@ -84,7 +84,7 @@
       "data/samples.py"
     ],
     "dependencies": [
-      "frameviz==0.7.0"
+      "frameviz==0.7.1"
     ],
     "targets": [
       "frameviz::timeline",
@@ -107,7 +107,7 @@
       "data/samples.py"
     ],
     "dependencies": [
-      "frameviz==0.7.0"
+      "frameviz==0.7.1"
     ],
     "targets": [
       "frameviz::timeline",

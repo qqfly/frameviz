@@ -2,7 +2,7 @@
 
 [安装与迁移 / Install and upgrade](../docs/INSTALLATION.md) · [按数据选例 / Choose a lesson](README.md)
 
-两种语言共用 `FrameViz-0.7.0-examples.zip`。先与同一版本的 `SHA256SUMS` 核对，再解压到新目录。`source-manifest.json` 列出每个文件的摘要和对应源码标识。
+两种语言共用 `FrameViz-0.7.1-examples.zip`。先与同一版本的 `SHA256SUMS` 核对，再解压到新目录。`source-manifest.json` 列出每个文件的摘要和对应源码标识。
 
 Both languages use the same ZIP. Verify the archive against the matching release checksums and extract it into a new directory. The manifest records individual files and the source reference.
 
@@ -14,7 +14,9 @@ Download the matching examples ZIP and `SHA256SUMS` from the [GitHub Release](ht
 
 ## Python
 
-在已安装 `frameviz==0.7.0` 的虚拟环境里，从示例包根目录运行。Run from the ZIP root with the Python interpreter that has FrameViz 0.7.0 installed.
+Ubuntu ARM64 用户请参阅[本地安装及 SSH](../docs/UBUNTU_ARM64.md)。On headless Ubuntu, use `examples/tools/python/urdf_pose.py --no-window` for the first check.
+
+在已安装 `frameviz==0.7.1` 的虚拟环境里，从示例包根目录运行。Run from the ZIP root with the Python interpreter that has the matching FrameViz version installed.
 
 ```sh
 python examples/python/01_basic_primitives/hello_world.py

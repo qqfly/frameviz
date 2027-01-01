@@ -2,13 +2,13 @@
 
 先运行 timeline_points，点击下方曲线最高处，查看 #50 和三维球心。上方只用于观察和转动相机。输入序号后按 Enter 确认，Esc 或移开焦点会丢弃草稿。
 
-本组示例配套 FrameViz 0.7.0。以下命令在解压后的 `examples/tools` 下执行，两种语言任选一种。`SDK` 为解压后的 C++ SDK 绝对路径。离线安装或从 0.6 迁移见[安装说明](../../docs/INSTALLATION.md)。
+本组示例配套 FrameViz 0.7.1。以下命令在解压后的 `examples/tools` 下执行，两种语言任选一种。`SDK` 为解压后的 C++ SDK 绝对路径。离线安装或从 0.6 迁移见[安装说明](../../docs/INSTALLATION.md)。
 
 Run from `examples/tools`. Choose either language. Set `SDK` to the absolute path of the extracted C++ SDK. See [installation](../../docs/INSTALLATION.md) for offline use.
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install frameviz==0.7.0
+.venv/bin/python -m pip install frameviz==0.7.1
 .venv/bin/python python/timeline_points.py
 ```
 

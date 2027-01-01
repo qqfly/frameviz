@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="271" height="22" viewBox="0 0 271 22">
+<title>Python 3.9+ · C++17 · MIT</title>
+<g fill="#37485b"><rect width="94" height="22" rx="4"/><rect x="101" width="69" height="22" rx="4"/><rect x="177" width="94" height="22" rx="4"/></g>
+<path fill="#286eb8" d="M54 0h36q4 0 4 4v14q0 4-4 4H54Z"/><path fill="#286eb8" d="M144 0h22q4 0 4 4v14q0 4-4 4h-22Z"/><path fill="#0b8069" d="M235 0h32q4 0 4 4v14q0 4-4 4h-32Z"/>
+<g fill="white" font-family="Verdana,Arial,sans-serif" font-size="12" text-anchor="middle"><text x="27" y="15">Python</text><text x="74" y="15">3.9+</text><text x="122" y="15">C++</text><text x="157" y="15">17</text><text x="206" y="15">License</text><text x="253" y="15">MIT</text></g></svg>

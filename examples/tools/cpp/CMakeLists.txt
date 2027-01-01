@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.18)
 project(tools_examples LANGUAGES CXX)
-find_package(frameviz 0.7.0 EXACT CONFIG REQUIRED COMPONENTS timeline skeleton urdf)
+find_package(frameviz 0.7.1 EXACT CONFIG REQUIRED COMPONENTS timeline skeleton urdf)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 set(data_output "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
 if(CMAKE_CONFIGURATION_TYPES)

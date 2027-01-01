@@ -9,6 +9,7 @@ import re
 import tarfile
 import zipfile
 
+from linux_abi import verify_archive
 from build_runtime_wheel import standalone_runtime
 from runtime_metadata import check_pair
 
@@ -34,7 +35,7 @@ def verify_tools(sdk, *, windows=False):
 def build(sdk, host, notices, output, revision, *, source_digest=None):
     platform, runtime, (info,) = standalone_runtime(host, notices, revision)
     tag = {'macosx_11_0_arm64': 'macos-arm64', 'linux_x86_64': 'linux-x86_64',
-           'win_amd64': 'windows-x64'}[platform]
+           'linux_aarch64': 'linux-arm64', 'win_amd64': 'windows-x64'}[platform]
     vendor = 'Apple Clang' if tag == 'macos-arm64' else 'GCC with libstdc++'
     windows = platform == 'win_amd64'
     if windows:
@@ -55,7 +56,14 @@ def build(sdk, host, notices, output, revision, *, source_digest=None):
         raise ValueError('CMake version mismatch')
     check_pair(expected, protocol, info)
     verify_tools(sdk, windows=windows)
+    if platform.startswith('linux_'):
+        archives = sorted(sdk.rglob('*.a'))
+        if not any(p.name == 'libixwebsocket.a' for p in archives):
+            raise ValueError('Expected bundled IXWebSocket')
+        for library in archives:
+            verify_archive(library, platform[len('linux_'):])
     install_script = (Path(__file__).with_name('install-cpp-runtime.sh')).read_text()
+    install_script = install_script.replace('@FRAMEVIZ_PLATFORM@', tag)
     install_script = install_script.replace('@FRAMEVIZ_RELEASE@', release)
     install_script = install_script.replace('@FRAMEVIZ_HOST_SHA256@', info['sha256'])
     metadata = dict(release=release, protocol=protocol, platform=tag, toolchain=vendor,

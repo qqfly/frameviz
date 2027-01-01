@@ -1,4 +1,4 @@
-# FrameViz Tools · 0.7.0
+# FrameViz Tools · 0.7.1
 
 [安装 / Installation](../../docs/INSTALLATION.md) · [先读一帧 / Inspect one sample](../../examples/tools/README.md)
 
@@ -6,11 +6,11 @@
 
 A connection can precede mesh loading. The solid line tracks the last successful sample. Dashes show a preview or request. A callback can write part of a scene before failing. Check the error and actual poses before retrying. Reload pauses playback.
 
-[五组离线与两组可选双语言示例](../../examples/tools/README.md)使用 0.7.0 SDK 与兼容的本机 Host。用户程序只需自己的数组和浏览器，无需 ROS、Robotics Runtime、前端开发工具或 GPU 计算库。Tools 持有 Manual View，用公开 SDK URL 嵌入标准 Viewer。单文件网页不依赖外部资源。
+[五组离线与两组可选双语言示例](../../examples/tools/README.md)使用同版 SDK 与兼容的本机 Host。用户程序只需自己的数组和浏览器，无需 ROS、Robotics Runtime、前端开发工具或 GPU 计算库。Tools 持有 Manual View，用公开 SDK URL 嵌入标准 Viewer。单文件网页不依赖外部资源。
 
 ## 安装与构建
 
-`pip install frameviz` 一次安装基础绘图和 Tools。绘图只需 `import frameviz as fv`，需要工具时再写 `from frameviz import tools as ft`。C++ 使用同一份完整 SDK，按需链接。无需 ROS。复现本版示例时指定 `frameviz==0.7.0`。
+`pip install frameviz` 一次安装基础绘图和 Tools。绘图只需 `import frameviz as fv`，需要工具时再写 `from frameviz import tools as ft`。C++ 使用同一份完整 SDK，按需链接。无需 ROS。复现本版示例时指定 `frameviz==0.7.1`。
 
 [One installation](../../docs/INSTALLATION.md) includes all three tools. Python and C++ use the same built-in Timeline page. The installed C++ SDK works without Python.
 

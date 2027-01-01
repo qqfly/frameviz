@@ -1,12 +1,14 @@
 # Remote development and live sharing
 
+[Ubuntu ARM64](UBUNTU_ARM64.md) is supported on 22.04 and 24.04 starting with 0.7.1. The standalone Host serves a browser Viewer over SSH. This package has no ARM Linux desktop app.
+
 In the standard Viewer, press **H** to open or close shortcut help when shortcuts are enabled.
 
 [Working with a coding agent](../README.md#working-with-a-coding-agent) · [Inspect and copy](VIEWER_INSPECTION.md)
 
-[中文](REMOTE.zh-CN.md) · Candidate behavior, protocol 0.6. Use the matching SDK, Host and Viewer. Published 0.6.0 packages predate these additions.
+[中文](REMOTE.zh-CN.md) · Protocol 0.7. Use the matching SDK, Host and Viewer. Published 0.6.0 packages predate these additions.
 
-**Check the combination first.** An old SDK on a new Host may fetch a bare filename from the web and load a different model with the same name. A new SDK on an old Host cannot register local files or confirm sharing policy. Even if both report protocol 0.6.0, verify the imported wheel, linked C++ library, running process and served Viewer. If uncertain stop the affected operation. Do not switch sources or start a substitute Host.
+**Check the combination first.** An old SDK on a new Host may fetch a bare filename from the web and load a different model with the same name. A new SDK on an old Host cannot register local files or confirm sharing policy. Even if both report protocol 0.7.0, verify the imported wheel, linked C++ library, running process and served Viewer. If uncertain stop the affected operation. Do not switch sources or start a substitute Host.
 
 ## See the original drawing
 

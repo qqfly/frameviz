@@ -6,8 +6,11 @@ permissions:
 jobs:
   checks:
     uses: ./.github/workflows/ci.yml
-  source:
+  arm64:
     needs: checks
+    uses: ./.github/workflows/linux-arm64.yml
+  source:
+    needs: [checks, arm64]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

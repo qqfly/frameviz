@@ -78,6 +78,7 @@ def test_viewer_address_is_read_after_cold_start(context,monkeypatch):
 
 
 @pytest.mark.parametrize('app_release', [None, '0.7.0'])
+@pytest.mark.usefixtures("desktop_platform")
 def test_omitted_mode_warns_and_opens_browser_without_matching_app(
     context, monkeypatch, tmp_path, app_release,
 ):
@@ -106,6 +107,7 @@ def test_omitted_mode_warns_and_opens_browser_without_matching_app(
     browser.assert_called_once()
 
 
+@pytest.mark.usefixtures("desktop_platform")
 def test_automatic_native_skips_older_app_and_starts_matching_release(context, monkeypatch, tmp_path):
     client, _ = context
     older = tmp_path / 'old-frameviz'
@@ -147,6 +149,7 @@ def test_explicit_window_mode_skips_new_automatic_policy(context, monkeypatch, m
     assert native.call_count == (mode == 2)
 
 
+@pytest.mark.usefixtures("desktop_platform")
 def test_automatic_browser_starts_next_to_incompatible_host(context, monkeypatch):
     client, discovery = context
     discovery.write_text(json.dumps({'pid': os.getpid(), 'port': 9527, 'version': '0.4.0'}))
@@ -274,7 +277,9 @@ def test_explicit_environment_endpoint_is_not_replaced_by_discovery(context, mon
 @pytest.mark.parametrize("desktop,ssh", [(False, False), (True, False), (True, True)])
 @pytest.mark.parametrize("mode", [None, 0, 1, 2, *list(__import__("frameviz").WindowMode)],
                          ids=["auto","0","1","2","manual","browser","prefer"])
-def test_remote_window_policy(context, monkeypatch, capsys, desktop, ssh, mode):
+@pytest.mark.parametrize("arm_linux", [False, True])
+def test_remote_window_policy(context, monkeypatch, capsys, desktop, ssh, mode, arm_linux):
+    monkeypatch.setattr(host._host_install, "linux_arm64", lambda: arm_linux)
     if ssh:
         monkeypatch.setenv("SSH_CONNECTION", "local fixture")
         monkeypatch.setenv("DISPLAY", "test:0")
@@ -286,7 +291,7 @@ def test_remote_window_policy(context, monkeypatch, capsys, desktop, ssh, mode):
     monkeypatch.setattr(implementation, "_try_open_tauri_window", native)
     monkeypatch.setattr(implementation, "_wait_for_viewer", MagicMock(side_effect=[False,True]))
     implementation.open(window_mode=mode)
-    assert mismatch.call_count == int(desktop and mode is None)
+    assert mismatch.call_count == int(desktop and mode is None and not arm_linux)
     assert browser.call_count == int(desktop and mode in (None,1))
     assert native.call_count == int(desktop and mode == 2)
     output = capsys.readouterr()

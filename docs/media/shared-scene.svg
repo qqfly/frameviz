@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="370" viewBox="0 0 1200 370" role="img"><title>One shared scene, two independent views</title>
+ <defs><pattern id="grid" patternUnits="userSpaceOnUse" width="22" height="22"><path d="M22 0H0V22" stroke="#bdd1e8" stroke-width="1" fill="none"/></pattern>
+ <marker id="arr" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="14" refX="8" refY="7" orient="auto-start-reverse"><path d="M2 2L8 7L2 12" fill="none" stroke="#547696" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+ <g id="cube"><path d="M0 0L35 -17L0 -34L-35 -17Z" fill="#87bdff"/><path d="M0 0V39L-35 21V-17Z" fill="#347ae0"/><path d="M0 0V39L35 21V-17Z" fill="#184fa1"/></g></defs>
+ <rect width="1200" height="370" rx="18" fill="#f3f7fb"/>
+ <g font-family="system-ui,-apple-system,'PingFang SC','Noto Sans CJK SC',sans-serif" fill="#152d48">
+<rect x="28" y="34" width="318" height="130" rx="14" fill="#fff" stroke="#c9d8e9" stroke-width="1.6"/>
+<rect x="854" y="34" width="318" height="130" rx="14" fill="#fff" stroke="#c9d8e9" stroke-width="1.6"/>
+<path d="M360 99h80" stroke="#547696" stroke-width="2.6" fill="none" marker-start="url(#arr)" marker-end="url(#arr)"/><path d="M760 99h80" stroke="#547696" stroke-width="2.6" fill="none" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<rect x="28" y="206" width="318" height="130" rx="14" fill="#fff" stroke="#c9d8e9" stroke-width="1.6"/>
+<rect x="854" y="206" width="318" height="130" rx="14" fill="#fff" stroke="#c9d8e9" stroke-width="1.6"/>
+<path d="M360 271h80" stroke="#547696" stroke-width="2.6" fill="none" marker-start="url(#arr)" marker-end="url(#arr)"/><path d="M760 271h80" stroke="#547696" stroke-width="2.6" fill="none" marker-start="url(#arr)" marker-end="url(#arr)"/>
+<rect x="51" y="74" width="56" height="50" rx="9" fill="#e9f1fd"/><path d="M67 90l10 9 -10 9m14 0h11" stroke="#2469c0" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" fill="none"/>
+<rect x="51" y="246" width="56" height="50" rx="9" fill="#e9f1fd"/><path d="M67 262l10 9 -10 9m14 0h11" stroke="#2469c0" stroke-linecap="round" stroke-linejoin="round" stroke-width="4" fill="none"/>
+<text x="125" y="91" font-size="25" fill="#102d4a" font-weight="600" text-anchor="start">C++ program</text>
+<text x="125" y="126" font-size="20" fill="#455d77" font-weight="440" text-anchor="start">Update poses</text>
+<text x="125" y="263" font-size="25" fill="#102d4a" font-weight="600" text-anchor="start">Python session</text>
+<text x="125" y="298" font-size="20" fill="#455d77" font-weight="440" text-anchor="start">Inspect and annotate</text>
+<rect x="454" y="34" width="292" height="302" rx="14" fill="#112f50" stroke="#112f50" stroke-width="1.6"/>
+<text x="600" y="85" font-size="29" fill="#ffffff" font-weight="650" text-anchor="middle">FrameViz Host</text>
+<path d="M487 203l113 -54 113 54 -113 54Z M487 180l113 -54 113 54 -113 54Z" fill="#2a5483" stroke="#779ac5" stroke-width="1.6"/>
+ <use href="#cube" transform="translate(600 176) scale(1.21)"/>
+ <circle cx="660" cy="204" r="11" fill="#ff914d" stroke="#fff" stroke-width="3"/>
+<text x="600" y="301" font-size="25" fill="#e2f1ff" font-weight="540" text-anchor="middle">Shared scene</text>
+<rect x="874" y="55" width="114" height="88" rx="9" fill="#f2f7fe"/><rect x="874" y="55" width="114" height="88" rx="9" fill="url(#grid)"/>
+<rect x="874" y="227" width="114" height="88" rx="9" fill="#f2f7fe"/><rect x="874" y="227" width="114" height="88" rx="9" fill="url(#grid)"/>
+<use href="#cube" transform="translate(920 99) scale(.8)"/><circle cx="961" cy="117" r="8.3" fill="#f7742b" stroke="white" stroke-width="2"/>
+ <rect x="895" y="249" width="45" height="45" fill="#538fe9"/><circle cx="964" cy="271" r="8.3" fill="#f7742b" stroke="white" stroke-width="2"/>
+<text x="1007" y="91" font-size="25" fill="#102d4a" font-weight="600" text-anchor="start">View A</text>
+<text x="1007" y="126" font-size="20" fill="#455d77" font-weight="460" text-anchor="start">Oblique</text>
+<text x="1007" y="263" font-size="25" fill="#102d4a" font-weight="600" text-anchor="start">View B</text>
+<text x="1007" y="298" font-size="20" fill="#455d77" font-weight="460" text-anchor="start">Top view</text>
+</g></svg>

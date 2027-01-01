@@ -3,6 +3,10 @@
 # The C++ SDK packager supplies the release and archive checksum.
 set -eu
 umask 077
+case "@FRAMEVIZ_PLATFORM@:$(uname -s):$(uname -m)" in
+    linux-arm64:Linux:aarch64|linux-arm64:Linux:arm64|linux-x86_64:Linux:x86_64|linux-x86_64:Linux:amd64|macos-arm64:Darwin:arm64) ;;
+    *) echo "This FrameViz SDK requires @FRAMEVIZ_PLATFORM@. Check the OS and CPU architecture." >&2; exit 1 ;;
+esac
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 binary="$root/bin/frameviz-server"

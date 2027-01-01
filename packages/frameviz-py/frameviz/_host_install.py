@@ -17,6 +17,7 @@ from urllib.parse import quote
 from urllib.request import urlopen
 
 from ._internal import _get_macos_app_executable
+from ._linux_arch import elf_arch, linux_arch
 from ._linux_runtime import _unpack
 from .client import PROTOCOL_VERSION
 from .discovery import get_discovery_path
@@ -33,17 +34,24 @@ def _sdk_release():
         return None
 
 
+def linux_arm64():
+    return sys.platform == 'linux' and linux_arch() == 'aarch64'
+
+
 def _platform_key(role):
     arch = platform.machine().lower()
     if sys.platform == 'darwin' and arch == 'arm64' and role == 'desktop':
         return 'macos-arm64-desktop'
-    if sys.platform == 'linux' and arch == 'x86_64':
+    if sys.platform == 'linux' and linux_arch(arch):
+        if linux_arm64() and role != 'standalone':
+            return None
         try:
             system = dict(line.split('=', 1) for line in Path('/etc/os-release').read_text().splitlines() if '=' in line)
         except OSError:
             return None
         if system.get('ID', '').strip('"') == 'ubuntu' and system.get('VERSION_ID', '').strip('"') in ('22.04', '24.04'):
-            return f'linux-x86_64-{role}'
+            cpu = 'arm64' if linux_arm64() else 'x86_64'
+            return f'linux-{cpu}-{role}'
     return None
 
 
@@ -93,6 +101,16 @@ def _binary(path):
 
 def _read_build_info(binary):
     """Read the structured metadata, including for an incompatible runtime."""
+    if sys.platform == 'linux' and binary.is_file():
+        with binary.open('rb') as stream:
+            header = stream.read(64)
+        if header.startswith(b'\x7fELF'):
+            try:
+                arch = elf_arch(header)
+            except ValueError as error:
+                raise RuntimeError(f'Invalid Linux runtime {binary}: {error}') from error
+            if arch != linux_arch():
+                raise RuntimeError(f'Cannot run {arch} Host on Linux {linux_arch()}: {binary}')
     try:
         result = subprocess.run([binary, '--build-info', '--version'], stdin=subprocess.DEVNULL,
                                 capture_output=True, text=True, check=True, timeout=10,
@@ -158,7 +176,7 @@ def _destination(asset):
 
 def _shared_standalone_path(release):
     discovery = get_discovery_path()
-    if discovery is None or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', release or ''):
+    if discovery is None or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc|dev)\.[0-9]+)?', release or ''):
         return None
     return discovery.parent / 'runtimes' / release / 'frameviz-server'
 
@@ -178,9 +196,9 @@ def share_bundled_standalone(binary):
             raise ValueError('invalid release or checksum')
     except (OSError, ValueError, TypeError, KeyError) as error:
         raise RuntimeError(f'Invalid bundled FrameViz Host receipt: {receipt}. Reinstall FrameViz.') from error
-    target = _shared_standalone_path(release)
+    # Use the same SemVer directory as install-runtime.sh and the C++ build.
+    target = _shared_standalone_path(runtime.get('release', release) if linux_arm64() else release)
     if target is None:
-        # CMake's version is numeric. A prerelease can still start its own Host.
         return binary
 
     target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -318,7 +336,7 @@ def install_host(path=None):
     """
     from . import host
 
-    role = 'desktop' if host._desktop_available() else 'standalone'
+    role = 'desktop' if host._desktop_available() and not linux_arm64() else 'standalone'
     if path is not None:
         path = Path(path).expanduser().resolve()
         if not path.name.endswith('.tar.xz'):
@@ -346,7 +364,7 @@ def runtime_info():
     """Describe the local startup selection without starting a service."""
     from . import host
 
-    desktop = host._desktop_available()
+    desktop = host._desktop_available() and not linux_arm64()
     role = 'desktop' if desktop else 'standalone'
     lines = [f'SDK: {_sdk_release() or "source checkout"}', f'Target: {role}']
     if desktop:

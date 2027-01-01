@@ -1,6 +1,6 @@
 # FrameViz C++ SDK
 
-**0.7.0** · One SDK includes all components. For drawing use `frameviz::cpp`. To play a trajectory and drive a model, include `<frameviz/tools/timeline.hpp>` and `<frameviz/tools/urdf.hpp>`. Types are in `frameviz::tools`.
+**0.7.1** · One SDK includes all components. For drawing use `frameviz::cpp`. To play a trajectory and drive a model, include `<frameviz/tools/timeline.hpp>` and `<frameviz/tools/urdf.hpp>`. Types are in `frameviz::tools`.
 
 ```cmake
 find_package(frameviz CONFIG REQUIRED COMPONENTS timeline urdf)
@@ -11,7 +11,7 @@ For an external FK tree alone, request `skeleton` and link `frameviz::skeleton`.
 
 [安装与迁移 / Installation and migration](../../docs/INSTALLATION.md)
 
-FrameViz 0.7.0 uses protocol 0.7.0. Recompile your C++17 application against the matching SDK. The SDK includes nlohmann/json and uses IXWebSocket for transport. First-party code is MIT licensed, copyright qqfly. Preserve the third-party notices.
+FrameViz 0.7.1 uses protocol 0.7.0. Recompile your C++17 application against the matching SDK. The SDK includes nlohmann/json and uses IXWebSocket for transport. First-party code is MIT licensed, copyright qqfly. Preserve the third-party notices.
 
 See [prebuilt SDK downloads](../../docs/INSTALLATION.md#c-sdk) and [source installation](../../docs/INSTALLATION.md#source-and-standalone-installations). Configure consumers with `-DCMAKE_PREFIX_PATH=/your/frameviz-sdk`, `find_package(frameviz CONFIG REQUIRED)`, and `target_link_libraries(app PRIVATE frameviz::cpp)`.
 

@@ -18,7 +18,8 @@ from packaging.utils import parse_wheel_filename
 from packaging.version import Version
 from wheel.wheelfile import WheelFile
 
-from runtime_metadata import build_info, check_pair, file_hash, sdk_protocol, sha256
+from linux_abi import audit_arm_wheel, native_host
+from runtime_metadata import archive_runtime, build_info, check_pair, file_hash, sdk_protocol, sha256
 
 
 def mac_runtime(app, revision):
@@ -150,13 +151,13 @@ def standalone_runtime(host, notices, revision):
         header = stream.read(20)
     if header[:8] == struct.pack('<II', 0xfeedfacf, 0x0100000c):
         platform = 'macosx_11_0_arm64'
-    elif header[:6] == b'\x7fELF\x02\x01' and header[18:20] == b'\x3e\x00':
-        platform = 'linux_x86_64'
+    elif header.startswith(b'\x7fELF'):
+        platform = native_host(host)
     elif header[:2] == b'MZ':
         check_windows_pe(host, dll=False)
         platform = 'win_amd64'
     else:
-        raise ValueError('Expected an arm64 macOS or x86-64 Linux or Windows standalone Host')
+        raise ValueError('Expected an macOS arm64, Linux x86-64/arm64 or Windows x64 standalone Host')
     if (platform == 'win_amd64') != (host.name == 'frameviz-server.exe'):
         raise ValueError('Wrong Host filename for this platform')
     if not all((notices / name).is_file() for name in ('LICENSE', 'NOTICE', 'runtime-dependencies.json')):
@@ -184,6 +185,13 @@ def verify_tools(source):
 def build_wheel(sdk, output, platform, runtime, native, revision, *, source_digest=None):
     if not re.fullmatch(r'[a-f0-9]{40}', revision):
         raise ValueError('Use a full FrameViz source commit SHA')
+    if platform.startswith(('linux_', 'manylinux_')):
+        expected = native_host(runtime['frameviz-server'])
+        if platform == 'linux_aarch64':
+            platform = 'manylinux_2_35_aarch64'
+        if platform != {'linux_x86_64': 'linux_x86_64',
+                        'linux_aarch64': 'manylinux_2_35_aarch64'}[expected]:
+            raise ValueError('Host architecture does not match wheel tag')
     with WheelFile(sdk) as source:
         if not sdk.name.startswith('frameviz-') or not sdk.name.endswith('-py3-none-any.whl'):
             raise ValueError('Expected the universal FrameViz SDK wheel')
@@ -222,7 +230,20 @@ def build_wheel(sdk, output, platform, runtime, native, revision, *, source_dige
             staged = Path(directory) / destination.name
             replaced = {f'{dist_info}/WHEEL', source.record_path,
                         f'{source.record_path}.jws', f'{source.record_path}.p7s'}
+            arm_archive = None
+            if platform == 'manylinux_2_35_aarch64':
+                key = 'linux-arm64-standalone'
+                if 'frameviz/runtime-assets.json' in source.namelist():
+                    raise ValueError('Build ARM64 from the unstamped SDK wheel')
+                arm_archive = Path(directory) / f'FrameViz-{version}-{key}.tar.xz'
+                archive_runtime(arm_archive, runtime)
+                host, = native
+                asset = dict(host, binary_sha256=host['sha256'], sha256=file_hash(arm_archive),
+                             size=arm_archive.stat().st_size)
+                manifest = dict(release=str(version), source_revision=revision, assets={key: asset})
             with WheelFile(staged, 'w') as wheel:
+                if arm_archive:
+                    wheel.writestr('frameviz/runtime-assets.json', json.dumps(manifest, indent=2))
                 for entry in source.infolist():
                     if entry.filename not in replaced:
                         wheel.writestr(entry, source.read(entry))
@@ -233,6 +254,9 @@ def build_wheel(sdk, output, platform, runtime, native, revision, *, source_dige
                 if 'desktop.tar.xz' in runtime:
                     wheel.writestr('frameviz/_binaries/desktop.sha256',
                                    file_hash(runtime['desktop.tar.xz']) + '\n')
+            if platform == 'manylinux_2_35_aarch64':
+                audit_arm_wheel(staged)
+                (output / arm_archive.name).hardlink_to(arm_archive)
             destination.hardlink_to(staged)
     return destination
 

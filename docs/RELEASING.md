@@ -1,6 +1,8 @@
 # Releasing
 
-[FrameViz 0.7.0 安装、曲线回放与迁移 · Installation, Tools and migration](CANDIDATE.md)
+[Ubuntu ARM64 build and acceptance](UBUNTU_ARM64.md) is a separate, mandatory Linux release lane for 0.7.1. Build once on Jammy, consume the same SDK and wheel on Jammy and Noble. Desktop/AppDir instructions apply only to existing desktop targets. Include the ARM64 wheel, SDK and standalone archive in the final inventory, and keep one shared examples ZIP.
+
+[FrameViz 0.7.1 安装、曲线回放与迁移 · Installation, Tools and migration](CANDIDATE.md)
 
 ## Browser wheel and C++ SDK artifacts
 
@@ -46,7 +48,7 @@ For reference, the [0.5.2 PyPI release](https://pypi.org/project/frameviz/0.5.2/
 
 `python3 scripts/release/export_source.py /new/output/source` works without Git and uses an explicit source manifest. The manifest is refreshed by `python3 scripts/update_source_manifest.py` after intentional source changes. `local-release.sh` requires a new output directory and fails on build errors. The repository has no inherited commit history; old project provenance stays in the private transition records, not the new distributable history.
 
-From a clean candidate checkout, run `python3 scripts/release/build_examples_zip.py /new/output/FrameViz-0.7.0-examples.zip` to build the shared Python/C++ examples archive. When building from an exported source tree, pass `--source-ref` with its candidate commit to pin links to repository-only documentation. Extract the produced ZIP to a path with spaces and use the installed SDK to test the documented commands. The [examples guide](../examples/DOWNLOAD.md) lists the required runtime and optional renderer.
+From a clean candidate checkout, run `python3 scripts/release/build_examples_zip.py /new/output/FrameViz-0.7.1-examples.zip` to build the shared Python/C++ examples archive. When building from an exported source tree, pass `--source-ref` with its candidate commit to pin links to repository-only documentation. Extract the produced ZIP to a path with spaces and use the installed SDK to test the documented commands. The [examples guide](../examples/DOWNLOAD.md) lists the required runtime and optional renderer.
 
 To prepare the native download manifest for both platform wheels, build the intermediate SDK-only wheel, the App from the [Developer ID signing workflow](MACOS.md), and the two native Linux runtimes from the [Ubuntu AppDir recipe](PYTHON_LINUX_RELEASE.md). On the Mac with `wheel` installed, run:
 

@@ -1,6 +1,8 @@
 """Linux runtime discovery, independent of a checkout and arbitrary PATH entries."""
 import json
 import pathlib
+import platform
+import struct
 
 import pytest
 
@@ -17,7 +19,9 @@ def installation(tmp_path, monkeypatch):
     binary.write_text('#!/bin/sh\nexit 0\n')
     binary.chmod(0o755)
     real_path = pathlib.Path
+    # The fixture includes a native desktop package, available on x86-64 Linux.
     monkeypatch.setattr(internal.sys, 'platform', 'linux')
+    monkeypatch.setattr(platform, 'machine', lambda: 'x86_64')
     monkeypatch.setattr(internal, 'Path', lambda value: binary if str(value) == '/usr/bin/frameviz' else real_path(value))
     for module in [internal, host, viz]:
         monkeypatch.setattr(module, '_get_repo_root', lambda: None)
@@ -43,6 +47,18 @@ def test_headless_wheel_host_is_preferred_only_for_the_headless_path(installatio
     assert host.find_host_executable(native_only=True) == installation
     monkeypatch.delenv("DISPLAY", raising=False)
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+    with pytest.raises(RuntimeError, match="ELF"):
+        host.find_host_executable(prefer_browser=True)
+
+    # Exercise the actual architecture check. Avoid executing a synthetic binary.
+    header = bytearray(64)
+    header[:7] = bytes.fromhex("7f454c46020101")
+    struct.pack_into("<HHI", header, 16, 3, 62, 1)
+    struct.pack_into("<H", header, 52, 64)
+    standalone.write_bytes(header)
+    probe = host._host_install._read_build_info
+    monkeypatch.setattr(host._host_install, "_read_build_info", lambda path:
+        dict(role="standalone", release="0.7.1", protocol="0.7.0") if path == standalone else probe(path))
     assert host.find_host_executable(prefer_browser=True) == standalone
 
 
