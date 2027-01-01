@@ -31,6 +31,7 @@ DOCS = TOOLS_FILES | {
     'data/models/pointcloud/synthetic_cloud.pcd',
     'docs/ENVIRONMENT.md',
     'docs/INSTALLATION.md',
+    'docs/UBUNTU_ARM64.md',
     'docs/PYTHON_DISTRIBUTION.md',
     'docs/SCENE_TREE.md',
     'docs/TROUBLESHOOTING.md',

@@ -1,10 +1,14 @@
-# FrameViz 0.7.0 · 安装 / Installation
+# FrameViz 0.7.1 · 安装 / Installation
+
+[Ubuntu ARM64](UBUNTU_ARM64.md) 是 0.7.1 的新增平台。22.04 和 24.04 使用独立 Host、浏览器 Viewer 和完整 C++ SDK，可通过 SSH 查看。此架构不提供原生桌面应用。
+
+[Ubuntu ARM64](UBUNTU_ARM64.md) is supported on 22.04 and 24.04 starting with 0.7.1. The standalone Host serves a browser Viewer over SSH. This package has no ARM Linux desktop app.
 
 一次安装包含绘图、Timeline、URDF 和 Skeleton。FR3 与 G1 模型另行准备。[选择示例](../examples/README.md) · [模型与外部 FK](../examples/tools/README.md)
 
 **升级前**，保存工作并结束旧调试会话。0.6 与 0.7 协议不兼容。请使用同一发行版的 SDK、Host 和 Viewer。即使版本号相同，换包时也请使用新虚拟环境、空的 SDK 目录和新的 CMake 构建目录。
 
-Save your work and end older sessions before upgrading. Use matching 0.7.0 components, refresh any open Viewer and recompile C++ consumers. A running 0.6 Host cannot serve the 0.7 SDK.
+Save your work and end older sessions before upgrading. Use matching components, refresh any open Viewer and recompile C++ consumers. A running 0.6 Host cannot serve the 0.7 SDK.
 
 ## Python on macOS and Ubuntu
 
@@ -12,7 +16,7 @@ Save your work and end older sessions before upgrading. Use matching 0.7.0 compo
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install frameviz==0.7.0
+.venv/bin/python -m pip install frameviz==0.7.1
 .venv/bin/python -c "import frameviz as fv; from frameviz import tools as ft; print(fv.__version__, ft.Timeline)"
 .venv/bin/python -m frameviz runtime-info
 ```
@@ -25,13 +29,13 @@ Collect the matching wheels for the target system and interpreter. Compare each 
 
 ```sh
 python3 -m venv .venv
-.venv/bin/python -m pip install --no-index --find-links "$WHEELS" frameviz==0.7.0
+.venv/bin/python -m pip install --no-index --find-links "$WHEELS" frameviz==0.7.1
 .venv/bin/python -m pip check
 ```
 
 [解压并运行双语言示例 / Run the examples](../examples/DOWNLOAD.md) · [Python 依赖 / Dependencies](PYTHON_DISTRIBUTION.md)
 
-The wheel contains the local Host and browser Viewer. By default, `fv.open()` opens a native window if a desktop App from the same FrameViz release is available. Otherwise it warns with the install or update command and opens the browser. On a headless machine use `viz.get_viewer_url()` privately. Once installed, the wheel can start the browser workflow offline.
+The wheel contains the local Host and browser Viewer. On desktop-supported platforms, `fv.open()` opens a native window if a desktop App from the same FrameViz release is available. Otherwise it warns with the install or update command and opens the browser. On a headless machine use `viz.get_viewer_url()` privately. Once installed, the wheel can start the browser workflow offline.
 
 | Option | Behavior |
 | --- | --- |
@@ -101,7 +105,7 @@ One Host owns each state directory. To run multiple Hosts, give every process an
 
 `fv.open()` first authenticates a compatible running runtime. Only a missing local service may trigger startup; an incompatible version or a rejected token is reported without launching a replacement. Automatic startup checks known installations and source builds for compatible versions. An older installed App is skipped when a compatible runtime is available. An explicit `FRAMEVIZ_HOST_PATH` or `FRAMEVIZ_TAURI_APP` reports incompatibility for that runtime. Explicit WebSocket targets retain the requested endpoint.
 
-On Linux without `DISPLAY` or `WAYLAND_DISPLAY`, the standalone executable is preferred. Its installed locations are `/usr/bin/frameviz-server`, `/usr/local/bin/frameviz-server`, and `~/.local/bin/frameviz-server`; arbitrary `PATH` entries remain excluded. With no display, `fv.open()` returns the scene context. With a desktop it prefers Tauri and uses a browser if a window cannot be opened. The Viewer address is read after startup, including automatically assigned ports.
+On Linux without `DISPLAY` or `WAYLAND_DISPLAY`, the standalone executable is preferred. Its installed locations are `/usr/bin/frameviz-server`, `/usr/local/bin/frameviz-server`, and `~/.local/bin/frameviz-server`; arbitrary `PATH` entries remain excluded. With no display, `fv.open()` returns the scene context. On x86-64 with a desktop it prefers Tauri and uses a browser if a window cannot be opened. The Viewer address is read after startup, including automatically assigned ports.
 
 The SDK leaves externally started runtimes under external management. A runtime started by the SDK stays alive while its launcher is running or any client is connected. After the launcher exits and the final client disconnects, the runtime discards its in-memory scenes and exits.
 
@@ -125,7 +129,7 @@ This describes the discovery contract, not a claim that a particular Ubuntu inst
 
 ## Windows x64
 
-Install the x64 wheel with `py -m pip install frameviz==0.7.0`. The optional MSI needs WebView2. For C++ extract `FrameViz-0.7.0-cpp-sdk-windows-x64.zip` and use MSVC x64 Release. Install zlib and, for URDF, libxml2 via vcpkg (`zlib:x64-windows`, `libxml2[core]:x64-windows`). Pass the vcpkg toolchain file and the extracted SDK prefix to CMake. Set `FRAMEVIZ_HOST_PATH` to the SDK's `bin\frameviz-server.exe` for standalone use. Use `.venv\Scripts\python.exe` instead of `.venv/bin/python` and the `Release` subdirectory of a multi-configuration build. A native desktop package may require the WebView2 Runtime. A standalone Host does not require a desktop installation.
+Install the x64 wheel with `py -m pip install frameviz==0.7.1`. The optional MSI needs WebView2. For C++ extract `FrameViz-0.7.1-cpp-sdk-windows-x64.zip` and use MSVC x64 Release. Install zlib and, for URDF, libxml2 via vcpkg (`zlib:x64-windows`, `libxml2[core]:x64-windows`). Pass the vcpkg toolchain file and the extracted SDK prefix to CMake. Set `FRAMEVIZ_HOST_PATH` to the SDK's `bin\frameviz-server.exe` for standalone use. Use `.venv\Scripts\python.exe` instead of `.venv/bin/python` and the `Release` subdirectory of a multi-configuration build. A native desktop package may require the WebView2 Runtime. A standalone Host does not require a desktop installation.
 
 ## Installed runtime discovery for C++
 

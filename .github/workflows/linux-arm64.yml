@@ -1,0 +1,57 @@
+name: Ubuntu ARM64 candidate
+on:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config cmake libxml2-dev python3-venv
+          python3 -m venv "$RUNNER_TEMP/build-env"
+          echo "$RUNNER_TEMP/build-env/bin" >> "$GITHUB_PATH"
+      - run: |
+          python3 -m pip install --upgrade pip
+          python3 -m pip install 'setuptools>=77' wheel build packaging 'auditwheel==6.4.2' twine
+          python3 -m pip install 'pytest>=8,<9' numpy websocket-client
+          PYTHONPATH=packages/frameviz-py python3 -m pytest -q tests/acceptance/test_linux_arch.py \
+            packages/frameviz-py/tests/test_{host,host_install,linux_runtime,open_startup,tools_package,version_compatibility}.py
+          pnpm install --frozen-lockfile
+          bash scripts/release/build-linux-preview.sh "$RUNNER_TEMP/batch" "$GITHUB_SHA"
+          python3 -m twine check --strict "$RUNNER_TEMP"/batch/*.whl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jammy-arm64-candidate
+          path: ${{ runner.temp }}/batch
+          if-no-files-found: error
+  consume:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        ubuntu: ['22.04', '24.04']
+    runs-on: ubuntu-${{ matrix.ubuntu }}-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: jammy-arm64-candidate
+          path: ${{ runner.temp }}/batch
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake build-essential libxml2-dev python3-venv
+          PATH=/usr/bin:/bin bash scripts/release/verify-linux-arm64.sh "$RUNNER_TEMP/batch" "$RUNNER_TEMP/consumer"

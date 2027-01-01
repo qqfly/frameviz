@@ -2621,7 +2621,9 @@ def open(
     native_runtime = None
     if automatic:
         window_mode = 2
-        if desktop and source is None and sys.platform != "win32":
+        if desktop and host._host_install.linux_arm64():
+            window_mode = 1
+        elif desktop and source is None and sys.platform != "win32":
             native_runtime, reason = host._automatic_desktop_runtime()
             if reason:
                 warnings.warn(f'{reason} Opening the browser. {host._desktop_install_command()}',

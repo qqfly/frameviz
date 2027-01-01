@@ -19,6 +19,15 @@ import pytest
 from frameviz.client import PROTOCOL_VERSION
 
 
+@pytest.fixture
+def desktop_platform(monkeypatch):
+    """Exercise Linux's desktop-capable x86 policy even on an ARM runner."""
+    import platform
+    import sys
+    if sys.platform == "linux":
+        monkeypatch.setattr(platform, "machine", lambda: "x86_64")
+
+
 # =============================================================================
 # Mock WebSocket Server
 # =============================================================================

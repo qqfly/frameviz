@@ -15,6 +15,7 @@ import frameviz as fv
 from frameviz import host
 
 
+@pytest.mark.usefixtures("desktop_platform")
 def test_bundled_standalone_fallback_preserves_native_preference(tmp_path, monkeypatch):
     from frameviz import _host_install as installer
 
@@ -30,6 +31,17 @@ def test_bundled_standalone_fallback_preserves_native_preference(tmp_path, monke
     binary = tmp_path / 'frameviz-server'
     binary.write_text('#!/bin/sh\necho \'{"role":"standalone","release":"0.7.1","protocol":"0.7.0"}\'\n')
     binary.chmod(0o755)
+    if sys.platform == 'linux':
+        # This is a simulated x86-64 wheel. Never execute a fixture as a native binary.
+        import struct
+        header = bytearray(64)
+        header[:7] = b'\x7fELF\x02\x01\x01'
+        struct.pack_into('<HHI', header, 16, 3, 62, 1)
+        struct.pack_into('<H', header, 52, 64)
+        binary.write_bytes(header)
+        probe = installer._read_build_info
+        monkeypatch.setattr(installer, '_read_build_info', lambda p:
+            dict(role='standalone', release='0.7.1', protocol='0.7.0') if p == binary else probe(p))
     assert host.find_host_executable() == binary
     assert host.find_host_executable(native_only=True) is None
     assert host.find_host_executable(prefer_browser=True) == binary
@@ -105,6 +117,7 @@ def test_runtime_info_reports_legacy_release_and_unknown_protocol(tmp_path, monk
     assert fv.install_host() == binary
 
 
+@pytest.mark.usefixtures("desktop_platform")
 def test_local_host_can_be_registered_for_later_discovery(tmp_path, monkeypatch):
     monkeypatch.setenv('FRAMEVIZ_HOME', str(tmp_path / 'state'))
     monkeypatch.setenv('DISPLAY', ':8')
@@ -118,6 +131,7 @@ def test_local_host_can_be_registered_for_later_discovery(tmp_path, monkeypatch)
     assert host.find_host_executable(native_only=True) == binary
 
 
+@pytest.mark.usefixtures("desktop_platform")
 def test_editable_sdk_reuses_its_checkout_and_does_not_fetch_same_version(tmp_path, monkeypatch):
     from frameviz import _host_install as installer
 
@@ -144,6 +158,7 @@ def test_editable_sdk_reuses_its_checkout_and_does_not_fetch_same_version(tmp_pa
         fv.install_host()
 
 
+@pytest.mark.usefixtures("desktop_platform")
 def test_release_installer_does_not_reuse_older_desktop_app(tmp_path, monkeypatch):
     from frameviz import _host_install as installer
 
@@ -174,6 +189,7 @@ def test_release_installer_does_not_reuse_older_desktop_app(tmp_path, monkeypatc
     assert fv.install_host() == updated
 
 
+@pytest.mark.usefixtures("desktop_platform")
 def test_published_host_install_is_explicit_and_reusable(tmp_path, monkeypatch, capsys):
     from frameviz import _host_install as installer
     from frameviz.__main__ import main

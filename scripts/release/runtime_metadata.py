@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 import subprocess
+import tarfile
 
 from packaging.version import Version
 
@@ -61,3 +62,16 @@ def check_pair(sdk_release, sdk_wire, native):
         raise ValueError(f'{role} release {native["release"]} does not match SDK release {sdk_release}')
     if protocol(native['protocol'])[:2] != protocol(sdk_wire)[:2]:
         raise ValueError(f'{role} protocol {native["protocol"]} is not compatible with SDK protocol {sdk_wire}')
+
+
+def archive_runtime(path, files):
+    def metadata(entry):
+        entry.uid = entry.gid = entry.mtime = 0
+        entry.uname = entry.gname = ''
+        return entry
+
+    with tarfile.open(path, 'w:xz') as archive:
+        for name, source in sorted(files.items()):
+            if not source.is_file() or source.is_symlink():
+                raise ValueError(f'Expected a regular runtime file: {source}')
+            archive.add(source, arcname=name, recursive=False, filter=metadata)

@@ -1,6 +1,10 @@
-# FrameViz 0.7.0 · 安装与迁移 / Installation and migration
+# FrameViz 0.7.1 · 安装与迁移 / Installation and migration
 
-**一次安装。** 同一份 FrameViz 提供绘图、Timeline、URDF 和 Skeleton。首次练习可离线。看夹爪或抬手时才需要独立模型。支持 Apple Silicon、Ubuntu 22.04/24.04 x86-64 和 Windows x64。
+[Ubuntu ARM64](UBUNTU_ARM64.md) 是 0.7.1 的新增平台。22.04 和 24.04 使用独立 Host、浏览器 Viewer 和完整 C++ SDK，可通过 SSH 查看。此架构不提供原生桌面应用。
+
+[Ubuntu ARM64](UBUNTU_ARM64.md) is supported on 22.04 and 24.04 starting with 0.7.1. The standalone Host serves a browser Viewer over SSH. This package has no ARM Linux desktop app.
+
+**一次安装。** 同一份 FrameViz 提供绘图、Timeline、URDF 和 Skeleton。首次练习可离线。看夹爪或抬手时才需要独立模型。支持 Apple Silicon、Ubuntu 22.04/24.04 x86-64、ARM64 和 Windows x64。
 
 **Install once.** FrameViz includes drawing, Timeline, URDF and Skeleton. The first five labs work offline. Only the two robot labs use separate models. Choose the archive for your platform.
 
@@ -8,21 +12,21 @@
 
 ## 下载安装 / Download and install
 
-[下载发行包 / Release files](https://github.com/qqfly/frameviz/releases/tag/v0.7.0) · [各平台步骤 / Platform instructions](INSTALLATION.md)
+[下载发行包 / Release files](https://github.com/qqfly/frameviz/releases) · [各平台步骤 / Platform instructions](INSTALLATION.md)
 
 按 SHA256SUMS 核对下载的文件。以下示例使用 macOS，两个语言任选其一。Verify the selected files against SHA256SUMS. These commands use macOS. Extract the examples once.
 
 ```sh
-unzip FrameViz-0.7.0-examples.zip -d lessons
+unzip FrameViz-0.7.1-examples.zip -d lessons
 python3 -m venv lab
-lab/bin/python -m pip install frameviz==0.7.0
+lab/bin/python -m pip install frameviz==0.7.1
 lab/bin/python lessons/examples/python/environment.py
 lab/bin/python lessons/examples/tools/python/timeline_points.py
 ```
 
 ```sh
 mkdir sdk
-tar -xzf FrameViz-0.7.0-cpp-sdk-macos-arm64.tar.gz -C sdk --strip-components=1
+tar -xzf FrameViz-0.7.1-cpp-sdk-macos-arm64.tar.gz -C sdk --strip-components=1
 export SDK="$PWD/sdk" FRAMEVIZ_HOST_PATH="$PWD/sdk/bin/frameviz-server"
 cmake -S lessons/examples/cpp -B basic -DCMAKE_PREFIX_PATH="$SDK"
 cmake --build basic --target environment

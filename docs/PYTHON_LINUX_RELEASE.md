@@ -1,5 +1,7 @@
 # Ubuntu runtime build and PyPI readiness
 
+[Ubuntu ARM64 build and acceptance](UBUNTU_ARM64.md) is a separate, mandatory Linux release lane for 0.7.1. Build once on Jammy, consume the same SDK and wheel on Jammy and Noble. Desktop/AppDir instructions apply only to existing desktop targets. Include the ARM64 wheel, SDK and standalone archive in the final inventory, and keep one shared examples ZIP.
+
 For 0.6.0 the [platform wheel](RELEASING.md#browser-wheel-and-c-sdk-artifacts) includes the standalone Host and browser Viewer. The optional desktop App comes from the matching GitHub Release via `python -m frameviz install-host`. Use the first block to build the desktop archive. The combined desktop wheel and the size and compatibility results below describe an earlier experiment.
 
 ## Build the local Ubuntu candidate

@@ -5,6 +5,8 @@
 #include <deque>
 #ifndef _WIN32
 #include <spawn.h>
+#include <unistd.h>
+#include <iostream>
 #include <sys/wait.h>
 extern char **environ;
 #else
@@ -22,7 +24,7 @@ struct Page::Server {
     std::deque<Json> pending;
     uint64_t generation = 0;
     Json state = Json::object();
-    std::string url, host, origin, key, initial;
+    std::string url, host, origin, key, initial, private_link;
     Clock::time_point start = Clock::now(), last{};
 
     explicit Server(const Json& data) : initial(data.dump()) {
@@ -84,6 +86,9 @@ struct Page::Server {
         http.wait_until_ready();
     }
     ~Server() {
+#ifdef __linux__
+        if (!private_link.empty()) unlink(private_link.c_str());
+#endif
         http.stop();
         thread.join();
     }
@@ -102,7 +107,25 @@ void Page::launch() {
 #ifdef __APPLE__
     if (!launcher) launcher = "/usr/bin/open";
 #else
-    if (!launcher) launcher = "xdg-open";
+    if (!launcher || !*launcher) {
+        const auto display = std::getenv("DISPLAY");
+        const auto wayland = std::getenv("WAYLAND_DISPLAY");
+        if (!(display && *display) && !(wayland && *wayland)) {
+            // Never put the bearer URL in a noninteractive log.
+            std::string path = "/tmp/frameviz-timeline-XXXXXX";
+            const int fd = mkstemp(path.data());
+            if (fd < 0) throw std::runtime_error("Cannot create private Timeline link file");
+            server->private_link = path;
+            const auto data = server->url + "\n";
+            const auto written = write(fd, data.data(), data.size());
+            if (close(fd) || written != static_cast<ssize_t>(data.size()))
+                throw std::runtime_error("Cannot write private Timeline link file");
+            std::cerr << "Timeline private link file: " << path
+                      << " (forward Timeline, HTTP and WebSocket ports within 120 s)" << std::endl;
+            return;
+        }
+        launcher = "xdg-open";
+    }
 #endif
     char* args[] = {const_cast<char*>(launcher), server->url.data(), nullptr};
     pid_t pid;
@@ -121,7 +144,7 @@ bool Page::active() {
     std::lock_guard lock(server->mutex);
     auto now = Clock::now();
     if (server->last != Clock::time_point{}) return now - server->last < 12s;
-    if (now - server->start > 30s) throw std::runtime_error("Browser did not connect");
+    if (now - server->start > (server->private_link.empty() ? 30s : 120s)) throw std::runtime_error("Browser did not connect");
     return true;
 }
 

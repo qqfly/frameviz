@@ -4,7 +4,7 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 cmake_minimum_required(VERSION 3.16)
-project(frameviz-cpp VERSION 0.7.0 LANGUAGES CXX)
+project(frameviz-cpp VERSION 0.7.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -109,7 +109,15 @@ target_link_libraries(frameviz-cpp
     PRIVATE
         ixwebsocket::ixwebsocket
 )
-target_compile_definitions(frameviz-cpp PRIVATE FRAMEVIZ_SDK_RELEASE="${PROJECT_VERSION}")
+# The runtime directory uses the full SemVer, including prerelease suffixes.
+set(_frameviz_release "${PROJECT_VERSION}")
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../../version.json")
+    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../../version.json" _release_line REGEX [=["release_version"]=])
+    if(_release_line MATCHES [=["release_version"[ \t]*:[ \t]*"([^"]+)"]=])
+        set(_frameviz_release "${CMAKE_MATCH_1}")
+    endif()
+endif()
+target_compile_definitions(frameviz-cpp PRIVATE FRAMEVIZ_SDK_RELEASE="${_frameviz_release}")
 target_compile_features(frameviz-cpp PUBLIC cxx_std_17)
 if(APPLE)
     target_link_libraries(frameviz-cpp PRIVATE "-framework CoreFoundation")

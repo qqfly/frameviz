@@ -5,6 +5,8 @@ import os
 from collections import deque
 import secrets
 import subprocess
+import sys
+import tempfile
 import threading
 import time
 import webbrowser
@@ -14,6 +16,7 @@ from importlib.resources import files
 
 class Page:
     def __init__(self, data):
+        self.private_link = None
         self.commands = deque()
         self.lock = threading.Lock()
         self.generation = 0
@@ -120,12 +123,23 @@ class Page:
                 ok = subprocess.run([launcher, self.url], timeout=10).returncode == 0
             except (OSError, subprocess.TimeoutExpired):
                 ok = False
+        elif sys.platform == "linux" and not (os.getenv("DISPLAY") or os.getenv("WAYLAND_DISPLAY")):
+            # Keep the bearer URL out of SSH transcripts, CI output and process logs.
+            self.private_link = tempfile.NamedTemporaryFile(mode="w", prefix="frameviz-timeline-")
+            self.private_link.write(self.url + "\n")
+            self.private_link.flush()
+            if sys.stderr:
+                print("Timeline private link file:", self.private_link.name,
+                      "(forward Timeline, HTTP and WebSocket ports within 120 s)", file=sys.stderr, flush=True)
+            return
         else:
             ok = webbrowser.open(self.url)
         if not ok:
             raise RuntimeError("Cannot open Timeline browser")
 
     def __exit__(self, *args):
+        if self.private_link is not None:
+            self.private_link.close()
         self.server.shutdown()
         self.thread.join()
         self.server.server_close()

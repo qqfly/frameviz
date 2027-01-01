@@ -3,6 +3,13 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="${1:?Choose a new absolute output directory}"
+if [[ "$(uname -s)" == Linux && "$(uname -m)" =~ ^(aarch64|arm64)$ ]]; then
+    cd "$ROOT"
+    python3 scripts/check_source.py
+    node scripts/sync-version.mjs --check
+    node scripts/prepare_web_viewer_dist.mjs
+    exec bash scripts/release/build-linux-arm64.sh "$@"
+fi
 [[ "$(uname -s)" == Linux && "$(uname -m)" == x86_64 ]] || { echo 'Use an x86_64 Ubuntu builder.' >&2; exit 2; }
 [[ "$OUT" = /* && ! -e "$OUT" ]] || { echo 'Output must be a new absolute directory.' >&2; exit 2; }
 mkdir -p "$OUT"

@@ -68,8 +68,8 @@ const tools='packages/frameviz-tools'
 for(const file of ['examples/tools/cpp/CMakeLists.txt',tools+'/tests/CMakeLists.txt'])
  edit(file,[[/find_package\(frameviz [\d.]+ EXACT CONFIG REQUIRED COMPONENTS timeline skeleton urdf\)/,'find_package(frameviz '+releaseBase+' EXACT CONFIG REQUIRED COMPONENTS timeline skeleton urdf)']])
 edit(tools+'/README.md',[[/^# FrameViz Tools · \S+/m,'# FrameViz Tools · '+release],[/frameviz==[\w.]+/,'frameviz=='+pythonRelease]])
-edit('examples/tools/README.md',[[/配套 FrameViz [\w.]+/,'配套 FrameViz '+pythonRelease]])
-edit('examples/DOWNLOAD.md',[[/FrameViz-[\w.]+-examples.zip/,'FrameViz-'+pythonRelease+'-examples.zip']])
+edit('examples/tools/README.md',[[/配套 FrameViz [\w.]+/,'配套 FrameViz '+pythonRelease],[/frameviz==[\w.]+/,'frameviz=='+pythonRelease]])
+edit('examples/DOWNLOAD.md',[[/FrameViz-[\w.]+-examples.zip/,'FrameViz-'+pythonRelease+'-examples.zip'],[/frameviz==[\w.]+/,'frameviz=='+pythonRelease]])
 const casesPath=path.join(root,'examples/tools/cases.json')
 const cases=JSON.parse(fs.readFileSync(casesPath,'utf8'))
 const ids=['timeline_points','timeline_callback','trajectory_error','urdf_pose','robot_replay','fr3_gripper','g1_reach']

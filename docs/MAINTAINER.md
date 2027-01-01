@@ -1,5 +1,7 @@
 # Maintainer decisions
 
+[Ubuntu ARM64 build and acceptance](UBUNTU_ARM64.md) is a separate, mandatory Linux release lane for 0.7.1. Build once on Jammy, consume the same SDK and wheel on Jammy and Noble. Desktop/AppDir instructions apply only to existing desktop targets. Include the ARM64 wheel, SDK and standalone archive in the final inventory, and keep one shared examples ZIP.
+
 The first-party copyright holder is qqfly and the project license is MIT. Preserve the license and copyright statement in redistributed substantial copies, and preserve each third-party component's own notices. Synthetic datasets are generated under the same first-party license and do not include earlier model/point-cloud assets. The original project icon is restored at the maintainer's explicit request; its provenance, declared rights and hashes are recorded in artwork/icon-source.json.
 
 Use `version.json` for release and protocol versions. See [the release checklist](RELEASING.md) for evidence requirements. Updating a version does not upload or publish an artifact. Check the Git author identity, the exact contents of source and binary archives and the public release notes before publication.

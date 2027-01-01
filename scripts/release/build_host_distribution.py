@@ -8,7 +8,6 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
-import tarfile
 from tempfile import TemporaryDirectory
 
 from packaging.utils import parse_wheel_filename
@@ -16,20 +15,8 @@ from packaging.version import Version
 from wheel.wheelfile import WheelFile
 
 from build_runtime_wheel import linux_runtime, mac_runtime
-from runtime_metadata import check_pair, file_hash, sdk_protocol
+from runtime_metadata import archive_runtime as _archive, check_pair, file_hash, sdk_protocol
 
-
-def _archive(path, files):
-    def metadata(entry):
-        entry.uid = entry.gid = entry.mtime = 0
-        entry.uname = entry.gname = ''
-        return entry
-
-    with tarfile.open(path, 'w:xz') as archive:
-        for name, source in sorted(files.items()):
-            if not source.is_file() or source.is_symlink():
-                raise ValueError(f'Expected a regular runtime file: {source}')
-            archive.add(source, arcname=name, recursive=False, filter=metadata)
 
 
 def build(args):

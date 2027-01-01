@@ -202,7 +202,7 @@ class Timeline:
                     if now >= check:
                         ready = self.viz.is_viewer_ready()
                         check = now + .2
-                    if page.last is None and now-start > 30:
+                    if page.last is None and now-start > (120 if getattr(page, "private_link", None) else 30):
                         raise RuntimeError("Browser did not connect")
                     if page.last is not None and now-page.last > 12:
                         break

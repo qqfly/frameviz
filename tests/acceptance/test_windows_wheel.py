@@ -38,10 +38,10 @@ def windows(tmp_path, monkeypatch):
         path = tmp_path / name
         path.write_bytes(name.encode())
         path.chmod(0o755)
-        roles.append(dict(role=role, protocol='0.6.0', release='0.7.0',
+        roles.append(dict(role=role, protocol=host.PROTOCOL_VERSION, release='0.7.0',
                           sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
     (tmp_path/'build.json').write_text(json.dumps(dict(platform='win_amd64', sdk_release='0.7.0',
-                                                      sdk_protocol='0.6.0', runtimes=roles)))
+                                                      sdk_protocol=host.PROTOCOL_VERSION, runtimes=roles)))
     monkeypatch.setattr(host._host_install, '_read_build_info',
                         lambda p: dict(roles[int(p.name == 'frameviz-server.exe')]))
     return tmp_path

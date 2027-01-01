@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## [0.7.1](https://github.com/qqfly/frameviz/releases/tag/v0.7.1)
+
+- Add a native Ubuntu 22.04 ARM64 build and same-batch 22.04/24.04 consumer checks. The single Python wheel includes the standalone Host, Viewer and Tools. One relocatable C++ SDK supports selective linking.
+- Verify Linux ELF architecture and the ARM64 manylinux floor. Reject mismatched Linux SDK targets and mixed static archives.
+- Linux Timeline can hand off a private link file without a display. Existing URL receivers take precedence. The wire protocol stays at 0.7.0.
 
 ## [0.7.0](https://github.com/qqfly/frameviz/releases/tag/v0.7.0)
 

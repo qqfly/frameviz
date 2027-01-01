@@ -12,7 +12,7 @@
 
 [接口与限制](../packages/frameviz-tools/README.md) · [双语言示例](../examples/tools/README.md)。FR3 和 G1 的模型独立准备。
 
-0.7.0 开发候选使用 0.7.0 协议。新功能需要配套组件，参见[配置与检查](VIEWER_INSPECTION.zh-CN.md)、[模型与实时分享](REMOTE.zh-CN.md)。
+0.7.1 沿用 0.7.0 协议。新功能需要配套组件，参见[配置与检查](VIEWER_INSPECTION.zh-CN.md)、[模型与实时分享](REMOTE.zh-CN.md)。
 
 Inspect 新增接口与批次语义见 [INSPECT.md](INSPECT.md)。旧示例中的 0.5 协议号需要随客户端一起升级。
 

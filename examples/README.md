@@ -16,7 +16,7 @@
 
 解压包提供两种语言的示例。Vue 和完整应用请从对应版本源码运行。[安装](../docs/INSTALLATION.md) · [故障排查](../docs/TROUBLESHOOTING.md)
 
-**先核对版本。** 这组示例需要 0.7.0 SDK 和 Host。0.6 和 0.7 协议不互通，升级后请重新编译 C++ 程序。
+**先核对版本。** 这组示例需要 0.7.1 SDK 和 Host。0.6 和 0.7 协议不互通，升级后请重新编译 C++ 程序。
 
 [下载同版本示例 ZIP](DOWNLOAD.md) 或执行 `python -m frameviz download-examples --output ./frameviz-examples`，进入解压目录。
 

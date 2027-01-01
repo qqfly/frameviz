@@ -81,12 +81,14 @@ def _source_sdk(repo_root):
 
 
 def _installation_hint() -> str:
-    role = 'desktop' if _desktop_available() else 'standalone'
+    role = 'desktop' if _desktop_available() and not _host_install.linux_arm64() else 'standalone'
     if _host_install.can_install(role):
         return 'No compatible local FrameViz runtime was found. Run python -m frameviz install-host, then retry.'
     if sys.platform in ('darwin', 'linux') and _source_sdk(_get_repo_root()):
         return ('Build the FrameViz runtime from this checkout or run python -m frameviz install-host --path '
                 'with your local build. See docs/INSTALLATION.md.')
+    if _host_install.linux_arm64():
+        return 'Install the matching FrameViz manylinux aarch64 wheel with pip. The Host is included. See docs/INSTALLATION.md.'
     if sys.platform.startswith('win'):
         return (
             "Install the matching FrameViz win_amd64 runtime wheel or point "
@@ -204,12 +206,22 @@ def _bundled_candidate(native: bool) -> Optional[_HostRuntime]:
     binary = _executable(bundled)
     if binary is None:
         raise RuntimeError(f"Incomplete FrameViz runtime in the Python wheel: {bundled}. Reinstall the matching wheel.")
-    if sys.platform == "win32":
+    if sys.platform == "linux" and not native:
+        from ._linux_arch import elf_arch, linux_arch
+        try:
+            with binary.open("rb") as stream:
+                arch = elf_arch(stream.read(64))
+            if arch != linux_arch():
+                raise ValueError(f"expected {linux_arch()}, found {arch}")
+        except (ValueError, OSError) as err:
+            raise RuntimeError(f"Cannot use bundled Linux Host: {err}. Reinstall the matching wheel.") from err
+    if sys.platform == "win32" or (_host_install.linux_arm64() and not native):
         role = "desktop" if native else "standalone"
+        tag = "win_amd64" if sys.platform == "win32" else "manylinux_2_35_aarch64"
         try:
             receipt = json.loads((binary.parent / "build.json").read_text(encoding="utf-8"))
             item, = (r for r in receipt["runtimes"] if r["role"] == role)
-            if (receipt["platform"] != "win_amd64" or receipt["sdk_release"] != _host_install._sdk_release()
+            if (receipt["platform"] != tag or receipt["sdk_release"] != _host_install._sdk_release()
                     or receipt["sdk_protocol"] != PROTOCOL_VERSION
                     or hashlib.sha256(binary.read_bytes()).hexdigest() != item["sha256"]):
                 raise ValueError("wrong platform, SDK version or executable checksum")
@@ -225,7 +237,8 @@ def _bundled_candidate(native: bool) -> Optional[_HostRuntime]:
                 raise ValueError("runtime release differs from the Python SDK")
             return runtime
         except (KeyError, TypeError, ValueError, OSError) as err:
-            raise RuntimeError(f"Cannot use bundled {binary.name}: {err}. Reinstall the Windows wheel.") from err
+            target = "Windows" if sys.platform == "win32" else tag
+            raise RuntimeError(f"Cannot use bundled {binary.name}: {err}. Reinstall the {target} wheel.") from err
     receipt_protocol = _bundled_protocol(native=native)
     if receipt_protocol and (error := host_version_error(receipt_protocol, PROTOCOL_VERSION)):
         raise ProtocolError(f"{bundled}: {error}", code="ERR_PROTOCOL_VERSION")
@@ -250,7 +263,8 @@ def _matches_release(runtime: _HostRuntime, release: Optional[str]) -> bool:
 
 
 def _managed_candidate(native: bool, required_release: Optional[str] = None) -> Optional[_HostRuntime]:
-    if sys.platform == "win32":
+    prefer_wheel = sys.platform == "win32" or _host_install.linux_arm64()
+    if prefer_wheel:
         runtime = _bundled_candidate(native)
         if runtime and _matches_release(runtime, required_release):
             return runtime
@@ -258,7 +272,7 @@ def _managed_candidate(native: bool, required_release: Optional[str] = None) -> 
         runtime = _inspect_runtime(binary, binary, source)
         if _matches_release(runtime, required_release):
             return runtime
-    if sys.platform != "win32" and (runtime := _bundled_candidate(native)) and _matches_release(runtime, required_release):
+    if not prefer_wheel and (runtime := _bundled_candidate(native)) and _matches_release(runtime, required_release):
         return runtime
     return None
 
@@ -281,7 +295,8 @@ def _find_host_runtime(
     desktop = _desktop_available()
     # Prefer this environment's binaries for cold starts. Compatibility with
     # an already running endpoint is decided before discovery reaches here.
-    standalone_only = sys.platform == "win32" and (prefer_browser or not desktop)
+    prefer_browser = prefer_browser or _host_install.linux_arm64()
+    standalone_only = _host_install.linux_arm64() or (sys.platform == "win32" and (prefer_browser or not desktop))
     for native in (False, True) if prefer_browser else (True, False):
         if standalone_only and native:
             continue

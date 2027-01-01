@@ -1,6 +1,6 @@
 # Version management
 
-[FrameViz 0.7.0 安装、曲线回放与迁移 · Installation, Tools and migration](CANDIDATE.md)
+[FrameViz 0.7.1 安装、曲线回放与迁移 · Installation, Tools and migration](CANDIDATE.md)
 
 `version.json` is the source of truth. All components in the 0.7 series require protocol 0.7.x. Run `node scripts/sync-version.mjs --check` in CI and after packaging changes.
 
