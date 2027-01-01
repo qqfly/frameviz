@@ -7,7 +7,7 @@ from pathlib import Path
 import frameviz as fv
 from frameviz import host
 from contextlib import closing
-assert fv.__version__=='0.7.1' and Path(fv.__file__).is_relative_to(Path(sys.prefix)),fv.__file__
+assert fv.__version__==os.environ['CHECK_RELEASE'] and Path(fv.__file__).is_relative_to(Path(sys.prefix)),fv.__file__
 mode=sys.argv[1]
 state=Path(os.environ['FRAMEVIZ_HOME'])
 def port():
@@ -43,7 +43,16 @@ assert mode in ('native','mac')
 if mode=='mac':
     os.environ.update(FRAMEVIZ_HOST='ws://127.0.0.1:'+str(port()),FRAMEVIZ_TAURI_CONTROL_PORT=str(port()))
 title="FrameViz 070 package check"
+def observe(frame,event,arg):
+    if frame.f_code.co_filename.endswith('/frameviz/viz.py') and frame.f_code.co_name in ('_native_request','_wait_for_viewer'):
+        if event in ('call','return','exception'):
+            action=frame.f_locals.get('payload',{}).get('action')
+            print('native-check',round(time.monotonic(),4),frame.f_code.co_name,event,action,arg[0].__name__ if event=='exception' else arg,flush=True)
+        return observe
+    return None
+sys.settrace(observe)
 with closing(fv.open(title=title,width=800,height=600,x=80,y=100,timeout=40)) as a:
+    sys.settrace(None)
     assert a._opened_via_tauri and a.wait_for_viewer(35)
     proc=host._started_host_proc
     assert proc and Path(proc.args[0]).resolve().is_relative_to(state.resolve()),proc.args[0]

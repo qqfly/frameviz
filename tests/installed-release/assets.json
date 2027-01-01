@@ -66,5 +66,21 @@
   "runtime-assets.json": [
     983301420,
     "0c0075885b826b9a6728f585648d645ed6955bd627ce0857beb14eca2773790c"
+  ],
+  "FrameViz-0.7.0-cpp-sdk-macos-arm64.tar.gz": [
+    979940560,
+    "9bafd85d0a81164c2d766594aade2a2c58f2b630ddd72e642428e4788b9bdc1e"
+  ],
+  "FrameViz-0.7.0-examples.zip": [
+    980060056,
+    "a1d7a1bbc2d42057433cdfbd9a48cf0dd860f9131ce40d02f0588174d55e1999"
+  ],
+  "FrameViz-0.7.0-macos-arm64-desktop.tar.xz": [
+    979961709,
+    "e6c52cefc183d9ecbe555c5579d8436b74324eba7b039ce562c3fa89d4b7de04"
+  ],
+  "frameviz-0.7.0-py3-none-macosx_11_0_arm64.whl": [
+    979963696,
+    "9eb23cbe10ad7919a57829d2098fbc663d1d3aae31e20e283d5cbcc4d1286e28"
   ]
 }
