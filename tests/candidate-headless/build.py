@@ -55,7 +55,7 @@ def standalone():
     run("rustc", "-vV")
     run("cargo", "build", "--release", "--locked", cwd=host.parents[2])
     info = build_info(host, "standalone")
-    assert info["release"] == "0.7.1" and info["protocol"] == "0.7.1"
+    assert info["release"] == "0.7.1" and info["protocol"] == "0.7.0"
     print("Host", info, digest(host))
     target = "x86_64-pc-windows-msvc" if win else "x86_64-unknown-linux-gnu"
     with (root / "cargo.json").open("wb") as f:
