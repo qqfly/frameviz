@@ -75,7 +75,7 @@ def test_export_excludes_private_and_build_sentinels(tmp_path,monkeypatch):
 def test_setup_bundle_has_verifiable_installer_and_preserves_existing_prefix(tmp_path):
     import tarfile
     inputs=tmp_path/'inputs';inputs.mkdir();(inputs/'frameviz-cpp-sdk-macos-arm64.tar.gz').write_bytes(b'synthetic artifact')
-    version = json.loads((ROOT / 'version.json').read_text())['protocol_version']
+    version = json.loads((ROOT / 'version.json').read_text())['release_version']
     out = tmp_path / 'out'
     subprocess.run(['bash', str(ROOT / 'scripts/release/build-setup-bundle.sh'),
                     f'v{version}', str(inputs), str(out)], check=True, capture_output=True)
