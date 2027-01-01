@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.18)
+project(external_consumer LANGUAGES CXX)
+find_package(frameviz 0.7.1 EXACT CONFIG REQUIRED)
+if(TARGET frameviz::timeline OR TARGET frameviz::urdf OR TARGET frameviz::skeleton)
+  message(FATAL_ERROR "Core pulled Tools into the consumer")
+endif()
+add_executable(environment "${LESSONS}/examples/cpp/environment.cpp")
+target_link_libraries(environment PRIVATE frameviz::cpp)
+if(MSVC)
+  target_compile_options(environment PRIVATE /utf-8)
+endif()
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/linked-$<CONFIG>.txt"
+     CONTENT "$<TARGET_FILE:frameviz::frameviz-cpp>\n$<TARGET_FILE:ixwebsocket::ixwebsocket>\n")
